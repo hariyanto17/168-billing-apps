@@ -1,0 +1,19 @@
+{
+  "name": "billiard-app",
+  "version": "1.0.0",
+  "main": "index.js",
+  "author": "Hari",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "start": "node src/app.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^5.2.1",
+    "firebase-admin": "^13.6.0",
+    "node-windows": "^1.0.0-beta.8",
+    "serialport": "^13.0.0",
+    "socket.io": "^4.7.4"
+  }
+}
