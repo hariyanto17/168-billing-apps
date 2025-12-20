@@ -7,7 +7,7 @@ const useSocket = () => {
 
   React.useEffect(() => {
     const socketUrl =
-      process.env.NEXT_PUBLIC_SOCKET_URL || 'http://192.168.1.40:2104'
+      process.env.NEXT_PUBLIC_PS_SOCKET_URL || 'http://192.168.1.40:2104'
 
     const socketInstance = io(socketUrl, {
       transports: ['websocket'],

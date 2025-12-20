@@ -81,7 +81,7 @@ const PSRelayCard = ({
 
   const emitSocketEvent = (targetStatus: boolean, duration: number) => {
     if (socket && isConnected) {
-      socket.emit('control_relay', {
+      const data = {
         customerName,
         relay: relayNumber,
         on: targetStatus,
@@ -94,7 +94,14 @@ const PSRelayCard = ({
         startTime: targetStatus ? new Date().toISOString() : null,
         endTime: targetStatus ? null : new Date().toISOString(),
         paymentOption,
-      })
+        hourlyRate,
+        pricingTiers,
+        promos,
+        selectedPromoId,
+      }
+      console.log('data', data)
+
+      socket.emit('control_relay', data)
     } else {
       showWarningAlert('Koneksi ke server terputus.')
     }
@@ -110,7 +117,9 @@ const PSRelayCard = ({
 
     const BOOT_TIME_MS = 10 * 60 * 1000 // 10 menit untuk booting PlayStation
     const durationInMs =
-      selectedDuration === 'open' ? Infinity : selectedDuration * 3600 * 1000 + BOOT_TIME_MS
+      selectedDuration === 'open'
+        ? Infinity
+        : selectedDuration * 3600 * 1000 + BOOT_TIME_MS
 
     setShowPaymentForm(false)
     emitSocketEvent(true, durationInMs)
