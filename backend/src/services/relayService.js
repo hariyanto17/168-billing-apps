@@ -11,6 +11,8 @@ import {
 import { saveTransaction } from "./firebaseService.js";
 import { calculateFinalPayment } from "../priceCalculator.js";
 import { getSerialPort } from "../config/serial.js";
+import { MIN_TRANSACTION_AMOUNT } from "../config/constants.js";
+import { MIN_BILLABLE_MINUTES } from "../config/constants.js";
 
 export const saveStateToFile = () => {
   try {
@@ -109,12 +111,28 @@ export const handleRelayTimeout = async (relayNumber, broadcastFn) => {
       const paymentDetails = calculateFinalPayment(relay, runningTimeSeconds);
       const metadata = relay.metadata || {};
 
+      // Prevent client-provided metadata from overriding startTime/endTime
+      const safeMetadata = { ...metadata };
+      delete safeMetadata.startTime;
+      delete safeMetadata.endTime;
+
+      // Ensure amount is a valid number
+      const computedAmount = Number.isFinite(Number(paymentDetails.amount))
+        ? Number(paymentDetails.amount)
+        : 0;
+      // If running time is less than MIN_BILLABLE_MINUTES, allow zero amount (warm-up/short usage)
+      const runningSeconds = Math.round((Date.now() - relay.startTime) / 1000);
+      const finalAmount =
+        runningSeconds >= MIN_BILLABLE_MINUTES * 60
+          ? Math.max(computedAmount, MIN_TRANSACTION_AMOUNT)
+          : computedAmount;
+
       await saveTransaction({
         relay: relayNumber,
         startTime: relay.startTime,
         endTime: Date.now(),
-        ...metadata,
-        totalAmount: paymentDetails.amount,
+        ...safeMetadata,
+        totalAmount: finalAmount,
         pricingType: paymentDetails.pricingType,
         promoName: paymentDetails.promoName || undefined,
       });

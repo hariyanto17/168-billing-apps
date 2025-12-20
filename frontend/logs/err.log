@@ -1,0 +1,51 @@
+Error [InvariantError]: Invariant: Expected clientReferenceManifest to be defined. This is a bug in Next.js.
+    at f (.next/server/chunks/ssr/_25e6aab8._.js:1:4054)
+    at m (.next/server/chunks/ssr/_25e6aab8._.js:1:6844)
+    at o (.next/server/chunks/ssr/_25e6aab8._.js:2:2612)
+    at responseGenerator (.next/server/chunks/ssr/_25e6aab8._.js:2:2770)
+ ⨯ Error [InvariantError]: Invariant: Expected clientReferenceManifest to be defined. This is a bug in Next.js.
+    at f (.next/server/chunks/ssr/_25e6aab8._.js:1:4054)
+    at m (.next/server/chunks/ssr/_25e6aab8._.js:1:6844)
+    at o (.next/server/chunks/ssr/_25e6aab8._.js:2:2612)
+    at responseGenerator (.next/server/chunks/ssr/_25e6aab8._.js:2:2770)
+ ⨯ Error [InvariantError]: Invariant: Expected clientReferenceManifest to be defined. This is a bug in Next.js.
+    at f (.next/server/chunks/ssr/_25e6aab8._.js:1:4054)
+    at m (.next/server/chunks/ssr/_25e6aab8._.js:1:6844)
+    at o (.next/server/chunks/ssr/_25e6aab8._.js:2:2612)
+    at responseGenerator (.next/server/chunks/ssr/_25e6aab8._.js:2:2770)
+ ⨯ Error: Failed to load static file for page: /500 ENOENT: no such file or directory, open '/home/ps/168ps/apps/frontend/.next/server/pages/500.html'
+    at ignore-listed frames
+Error [InvariantError]: Invariant: Expected clientReferenceManifest to be defined. This is a bug in Next.js.
+    at f (.next/server/chunks/ssr/_25e6aab8._.js:1:4054)
+    at m (.next/server/chunks/ssr/_25e6aab8._.js:1:6844)
+    at o (.next/server/chunks/ssr/_25e6aab8._.js:2:2612)
+    at responseGenerator (.next/server/chunks/ssr/_25e6aab8._.js:2:2770)
+ ⨯ Error [InvariantError]: Invariant: Expected clientReferenceManifest to be defined. This is a bug in Next.js.
+    at f (.next/server/chunks/ssr/_25e6aab8._.js:1:4054)
+    at m (.next/server/chunks/ssr/_25e6aab8._.js:1:6844)
+    at o (.next/server/chunks/ssr/_25e6aab8._.js:2:2612)
+    at responseGenerator (.next/server/chunks/ssr/_25e6aab8._.js:2:2770)
+ ⨯ Error [InvariantError]: Invariant: Expected clientReferenceManifest to be defined. This is a bug in Next.js.
+    at f (.next/server/chunks/ssr/_25e6aab8._.js:1:4054)
+    at m (.next/server/chunks/ssr/_25e6aab8._.js:1:6844)
+    at o (.next/server/chunks/ssr/_25e6aab8._.js:2:2612)
+    at responseGenerator (.next/server/chunks/ssr/_25e6aab8._.js:2:2770)
+ ⨯ Error: Failed to load static file for page: /500 ENOENT: no such file or directory, open '/home/ps/168ps/apps/frontend/.next/server/pages/500.html'
+    at ignore-listed frames
+Error [InvariantError]: Invariant: Expected clientReferenceManifest to be defined. This is a bug in Next.js.
+    at f (.next/server/chunks/ssr/_25e6aab8._.js:1:4054)
+    at m (.next/server/chunks/ssr/_25e6aab8._.js:1:6844)
+    at o (.next/server/chunks/ssr/_25e6aab8._.js:2:2612)
+    at responseGenerator (.next/server/chunks/ssr/_25e6aab8._.js:2:2770)
+ ⨯ Error [InvariantError]: Invariant: Expected clientReferenceManifest to be defined. This is a bug in Next.js.
+    at f (.next/server/chunks/ssr/_25e6aab8._.js:1:4054)
+    at m (.next/server/chunks/ssr/_25e6aab8._.js:1:6844)
+    at o (.next/server/chunks/ssr/_25e6aab8._.js:2:2612)
+    at responseGenerator (.next/server/chunks/ssr/_25e6aab8._.js:2:2770)
+ ⨯ Error [InvariantError]: Invariant: Expected clientReferenceManifest to be defined. This is a bug in Next.js.
+    at f (.next/server/chunks/ssr/_25e6aab8._.js:1:4054)
+    at m (.next/server/chunks/ssr/_25e6aab8._.js:1:6844)
+    at o (.next/server/chunks/ssr/_25e6aab8._.js:2:2612)
+    at responseGenerator (.next/server/chunks/ssr/_25e6aab8._.js:2:2770)
+ ⨯ Error: Failed to load static file for page: /500 ENOENT: no such file or directory, open '/home/ps/168ps/apps/frontend/.next/server/pages/500.html'
+    at ignore-listed frames

@@ -94,7 +94,7 @@ const saveTransaction = async (data) => {
       }`
     );
   } catch (err) {
-    console.error("   [Firestore] Gagal menyimpan log:", err.message);
+    console.error("   [Firestore] Gagal menyimpan log:", err.message, new Date());
   }
 };
 

@@ -3,6 +3,10 @@ module.exports = {
         name: "billiard-be",
         script: "yarn",
         args: "start",
+        env: {
+            PORT: 2104,
+            HOST: "0.0.0.0"
+        },
         exp_backoff_restart_delay: 100,
         max_restarts: 10,
         error_file: "./logs/err.log",
@@ -11,7 +15,7 @@ module.exports = {
     {
         name: "billiard-fe",
         script: "yarn",
-        args: "start",
+        args: "start -H 0.0.0.0 -p 3000",
         exp_backoff_restart_delay: 100,
         max_restarts: 10,
         error_file: "./logs/err.log",

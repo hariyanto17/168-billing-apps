@@ -1,6 +1,5 @@
 import { getApp, getApps, initializeApp } from 'firebase/app'
 import { getAuth } from 'firebase/auth'
-import { getDatabase } from 'firebase/database'
 import { initializeFirestore, memoryLocalCache } from 'firebase/firestore'
 
 const firebaseConfig = {
@@ -31,7 +30,5 @@ export const firestoreDb = initializeFirestore(app, {
   localCache: memoryLocalCache(),
 })
 
-// Initialize Realtime Database
-export const realtimeDb = getDatabase(app)
 
 export const firebaseAuth = getAuth(app)

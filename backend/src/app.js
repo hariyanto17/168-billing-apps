@@ -11,9 +11,16 @@ import { BROADCAST_INTERVAL, SERVER_PORT, SERVER_HOST, RELAY_COUNT } from "./con
 // Service imports
 import { initializeRelayState, getRelayState } from "./services/relayState.js";
 import { loadStateFromFile, saveStateToFile } from "./services/relayService.js";
+import { initializePrisma } from "./services/prismaService.js";
+
+// Price calculator imports
+import { calculateHourlyRate, calculateCurrentPayment } from "./priceCalculator.js";
 
 // Socket handler imports
 import { setupSocketHandlers } from "./socket/socketHandler.js";
+
+// Route imports
+import kasirApiRouter from "./routes/kasirApi.js";
 
 // ===== INITIALIZE APP =====
 const app = express();
@@ -24,6 +31,8 @@ const io = new Server(httpServer, {
   cors: {
     origin: "*",
   },
+  transports: ["websocket", "polling"],
+  allowEIO3: true,
 });
 
 // ===== INITIALIZATION =====
@@ -31,6 +40,9 @@ console.log("\n=== Starting Server Initialization ===\n");
 
 // Initialize Firebase
 initializeFirebase();
+
+// Initialize Prisma PostgreSQL
+await initializePrisma();
 
 // Initialize Serial Port
 initializeSerialPort();
@@ -43,6 +55,7 @@ initializeRelayState();
 /**
  * Mengirimkan state publik ke semua client
  * State publik tidak mengandung timer object, hanya data yang aman dikirim
+ * Tambahan: mengirim hourlyRate dan currentPayment untuk ditampilkan di frontend
  */
 const getPublicState = () => {
   const state = {};
@@ -51,12 +64,27 @@ const getPublicState = () => {
 
   for (let i = 1; i <= RELAY_COUNT; i++) {
     const r = relayState[i];
+    const hourlyRate = calculateHourlyRate(r.pricingTiers || []);
+    
+    // Hitung running time dalam detik
+    const runningTimeSeconds = r.on && r.startTime ? Math.floor((now - r.startTime) / 1000) : 0;
+    
+    // Hitung current payment
+    const paymentData = calculateCurrentPayment(
+      r.metadata?.selectedPromoId || null,
+      r.promos || [],
+      runningTimeSeconds,
+      hourlyRate
+    );
+
     state[i] = {
       on: r.on,
       endTime: r.endTime,
       remaining: r.endTime ? Math.max(0, r.endTime - now) : 0,
-      running: r.on && r.startTime ? now - r.startTime : 0,
+      running: runningTimeSeconds * 1000, // konversi ke ms untuk konsistensi
       metadata: r.metadata,
+      hourlyRate,
+      currentPayment: paymentData.amount,
     };
   }
   return state;
@@ -79,6 +107,15 @@ setupSocketHandlers(io, broadcast);
 // ===== SETUP STATE PERSISTENCE =====
 // Load state dari file saat startup
 loadStateFromFile(broadcast);
+
+// ===== SETUP API ROUTES =====
+// Mount kasir offline-first API
+app.use("/api/kasir", kasirApiRouter);
+
+// Health check
+app.get("/health", (req, res) => {
+  res.json({ status: "ok", message: "Server is running" });
+});
 
 // ===== SETUP BROADCAST LOOP =====
 // Broadcast setiap X interval jika ada relay yang aktif

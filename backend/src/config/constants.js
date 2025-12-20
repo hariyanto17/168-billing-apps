@@ -19,3 +19,5 @@ export const SERIAL_BAUD_RATE = 115200;
 export const FIREBASE_SERVICE_ACCOUNT = "./serviceAccountKey.json";
 export const SERVER_PORT = process.env.PORT || 2104;
 export const SERVER_HOST = "0.0.0.0";
+export const MIN_TRANSACTION_AMOUNT = 1000; // minimal charged amount in IDR
+export const MIN_BILLABLE_MINUTES = 10; // jika durasi < ini, amount boleh 0

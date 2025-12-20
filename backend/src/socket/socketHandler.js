@@ -11,6 +11,8 @@ import {
 } from "../services/relayService.js";
 import { saveTransaction } from "../services/firebaseService.js";
 import { calculateFinalPayment } from "../priceCalculator.js";
+import { MIN_TRANSACTION_AMOUNT } from "../config/constants.js";
+import { MIN_BILLABLE_MINUTES } from "../config/constants.js";
 
 export const setupSocketHandlers = (io, broadcastFn) => {
   io.on("connection", (socket) => {
@@ -66,10 +68,10 @@ export const setupSocketHandlers = (io, broadcastFn) => {
         updateRelayState(relay, { on });
 
         if (on) {
-          // Relay dihidupkan
-          const startTime = Date.now();
+          // Relay dihidupkan - backend mencatat startTime sekarang
+          const nowMs = Date.now();
           updateRelayState(relay, {
-            startTime,
+            startTime: nowMs,
             metadata: {
               ...clientMetadata,
               selectedPromoId,
@@ -80,9 +82,12 @@ export const setupSocketHandlers = (io, broadcastFn) => {
         } else {
           // Relay dimatikan manual - hitung dan simpan transaction
           const relayData = relayState[relay];
+
           if (relayData.startTime) {
+            // Backend membuat endTime saat OFF diterima
+            const endTimeMs = Date.now();
             const runningTimeSeconds = Math.round(
-              (Date.now() - relayData.startTime) / 1000
+              (endTimeMs - relayData.startTime) / 1000
             );
             const paymentDetails = calculateFinalPayment(
               relayData,
@@ -90,15 +95,33 @@ export const setupSocketHandlers = (io, broadcastFn) => {
             );
             const metadata = relayData.metadata || {};
 
+            // Prevent client-provided metadata dari menyertakan startTime/endTime
+            const safeMetadata = { ...metadata };
+            delete safeMetadata.startTime;
+            delete safeMetadata.endTime;
+
+            // Ensure computed amount is valid and not zero
+            const computedAmount = Number.isFinite(Number(paymentDetails.amount))
+              ? Number(paymentDetails.amount)
+              : 0;
+            const finalAmount =
+              runningTimeSeconds >= MIN_BILLABLE_MINUTES * 60
+                ? Math.max(computedAmount, MIN_TRANSACTION_AMOUNT)
+                : computedAmount;
+
             await saveTransaction({
               relay,
               startTime: relayData.startTime,
-              endTime: Date.now(),
-              ...metadata,
-              totalAmount: paymentDetails.amount,
+              endTime: endTimeMs,
+              ...safeMetadata,
+              totalAmount: finalAmount,
               pricingType: paymentDetails.pricingType,
               promoName: paymentDetails.promoName || undefined,
             });
+          } else {
+            console.warn(
+              `   [Warning] Relay ${relay} off event but no startTime in state. Skipping transaction.`
+            );
           }
           resetRelay(relay);
         }

@@ -1,21 +1,18 @@
 'use client'
 
-import { firestoreDb, realtimeDb } from '@/config/firebase'
+import { firestoreDb } from '@/config/firebase'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
 import { tuyaApi } from '@/lib/redux/api/tuyaApi'
 import { RootState } from '@/lib/redux/store'
 import { ActiveSession, RelayCardProps } from '@/utils/interface'
 import {
-  ref as rtdbRef,
-  remove as rtdbRemove,
-  serverTimestamp as rtdbServerTimestamp,
-  set as rtdbSet,
-} from 'firebase/database'
-import {
   Timestamp,
   addDoc,
   collection,
-  serverTimestamp as firestoreServerTimestamp,
+  deleteDoc,
+  doc,
+  serverTimestamp,
+  setDoc,
 } from 'firebase/firestore'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSelector } from 'react-redux'
@@ -263,8 +260,8 @@ const RelayCard = ({
         setStatus('off')
 
         // Delete the active session from Firestore directly
-        const sessionRef = rtdbRef(realtimeDb, `activeSessions/${tableData.id}`)
-        await rtdbRemove(sessionRef)
+        const sessionRef = doc(firestoreDb, 'activeSessions', tableData.id)
+        await deleteDoc(sessionRef)
         showSuccessAlert(`${name} telah dimatikan.`)
       } catch (err) {
         showErrorAlert('Gagal mematikan perangkat atau menghapus sesi. [1]')
@@ -299,13 +296,13 @@ const RelayCard = ({
         commands: [{ code: `switch_${initialSwitch}`, value: true }],
       }).unwrap()
 
-      const sessionRef = rtdbRef(realtimeDb, `activeSessions/${tableData.id}`)
+      const sessionRef = doc(firestoreDb, 'activeSessions', tableData.id)
       const durationInSeconds =
         selectedDuration === 'open' ? 'open' : selectedDuration * 3600
 
       const sessionData: Partial<ActiveSession> = {
         customerName: customerName,
-        startTime: rtdbServerTimestamp() as any,
+        startTime: serverTimestamp() as any,
         durationSeconds: durationInSeconds,
         paymentType: 'later',
       }
@@ -315,7 +312,7 @@ const RelayCard = ({
         sessionData.promoId = selectedPromoId
         sessionData.promoPrice = promo?.price
       }
-      await rtdbSet(sessionRef, sessionData)
+      await setDoc(sessionRef, sessionData)
     } catch (err) {
       showErrorAlert('Gagal menyalakan perangkat Tuya.')
     }
@@ -364,8 +361,8 @@ const RelayCard = ({
                     activeSession.durationSeconds * 1000
                 )
               : // Untuk sesi 'open' atau saat perangkat dimatikan manual, endTime adalah sekarang.
-                firestoreServerTimestamp(),
-        createdAt: firestoreServerTimestamp(),
+                serverTimestamp(),
+        createdAt: serverTimestamp(),
       }
 
       const transactionsCollectionRef = collection(firestoreDb, 'transactions')
@@ -374,8 +371,8 @@ const RelayCard = ({
       // If paying later, delete the session. If paying now, turn on the light.
       if (paymentOption === 'later' || !paymentOption) {
         // !paymentOption is for when turning off a running session
-        const sessionRef = rtdbRef(realtimeDb, `activeSessions/${tableData.id}`)
-        await rtdbRemove(sessionRef)
+        const sessionRef = doc(firestoreDb, 'activeSessions', tableData.id)
+        await deleteDoc(sessionRef)
       } else if (paymentOption === 'now') {
         await turnOnLightAndCreateSession()
       }
@@ -429,13 +426,13 @@ const RelayCard = ({
         commands: [{ code: `switch_${initialSwitch}`, value: true }],
       }).unwrap()
 
-      const sessionRef = rtdbRef(realtimeDb, `activeSessions/${tableData.id}`)
+      const sessionRef = doc(firestoreDb, 'activeSessions', tableData.id)
       const durationInSeconds =
         selectedDuration === 'open' ? 'open' : selectedDuration * 3600
 
       const sessionData: Partial<ActiveSession> = {
         customerName: customerName,
-        startTime: rtdbServerTimestamp() as any,
+        startTime: serverTimestamp() as any,
         durationSeconds: durationInSeconds,
         paymentType: 'now',
       }
@@ -445,7 +442,7 @@ const RelayCard = ({
         sessionData.promoId = selectedPromoId
         sessionData.promoPrice = promo?.price
       }
-      await rtdbSet(sessionRef, sessionData)
+      await setDoc(sessionRef, sessionData)
     } catch (error) {
       showErrorAlert('Gagal menyalakan lampu setelah pembayaran.')
       console.error('Error turning on light post-payment:', error)
