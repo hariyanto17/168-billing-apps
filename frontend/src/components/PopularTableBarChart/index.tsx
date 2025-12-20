@@ -1,0 +1,162 @@
+'use client'
+
+import { TransactionDoc } from '@/utils/interface'
+import React, { useEffect, useRef, useState } from 'react'
+import * as d3 from 'd3'
+
+interface TransactionDetail extends TransactionDoc {
+  id: string
+}
+
+interface PopularTableBarChartProps {
+  transactions: TransactionDetail[]
+}
+
+interface TableData {
+  tableNumber: number
+  count: number
+}
+
+const PopularTableBarChart = ({ transactions }: PopularTableBarChartProps) => {
+  const svgRef = useRef<SVGSVGElement | null>(null)
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const tooltipRef = useRef<HTMLDivElement | null>(null)
+  const [dimensions, setDimensions] = useState({ width: 0, height: 0 })
+
+  useEffect(() => {
+    if (!containerRef.current) return
+
+    const resizeObserver = new ResizeObserver((entries) => {
+      if (!entries || entries.length === 0) return
+      const { width, height } = entries[0].contentRect
+      setDimensions({ width, height })
+    })
+
+    resizeObserver.observe(containerRef.current)
+
+    return () => resizeObserver.disconnect()
+  }, [])
+
+  useEffect(() => {
+    if (
+      !transactions ||
+      transactions.length === 0 ||
+      !svgRef.current ||
+      !tooltipRef.current ||
+      dimensions.width === 0
+    )
+      return
+
+    // 1. Proses Data: Agregasi jumlah transaksi per meja
+    const tableCounts: Record<number, number> = {}
+    transactions.forEach((trx) => {
+      if (trx.tableNumber) {
+        tableCounts[trx.tableNumber] = (tableCounts[trx.tableNumber] || 0) + 1
+      }
+    })
+
+    const data: TableData[] = Object.entries(tableCounts)
+      .map(([tableNumber, count]) => ({
+        tableNumber: parseInt(tableNumber),
+        count,
+      }))
+      .sort((a, b) => b.count - a.count) // Urutkan dari yang paling laris
+      .slice(0, 8)
+
+    // 2. Setup D3 Chart
+    const svg = d3.select(svgRef.current)
+    const tooltip = d3.select(tooltipRef.current)
+    svg.selectAll('*').remove() // Bersihkan SVG sebelum menggambar ulang
+
+    const margin = { top: 40, right: 30, bottom: 50, left: 40 }
+    const width = dimensions.width - margin.left - margin.right
+    const height = 300 - margin.top - margin.bottom
+
+    const chart = svg
+      .attr('width', width + margin.left + margin.right)
+      .attr('height', height + margin.top + margin.bottom)
+      .append('g')
+      .attr('transform', `translate(${margin.left},${margin.top})`)
+
+    // 3. Definisikan Skala (Scales)
+    const x = d3
+      .scaleBand()
+      .domain(data.map((d) => d.tableNumber.toString()))
+      .range([0, width])
+      .padding(0.2)
+
+    const y = d3
+      .scaleLinear()
+      .domain([0, d3.max(data, (d) => d.count) || 0])
+      .range([height, 0])
+
+    // 4. Gambar Sumbu (Axes)
+    const xAxis = d3.axisBottom(x)
+    const yAxis = d3.axisLeft(y).ticks(5)
+
+    chart
+      .append('g')
+      .attr('transform', `translate(0,${height})`)
+      .call(xAxis)
+      .selectAll('text')
+      .style('fill', '#9ca3af')
+    chart.append('g').call(yAxis).selectAll('text').style('fill', '#9ca3af')
+
+    // 5. Gambar Batang (Bars)
+    chart
+      .selectAll('.bar')
+      .data(data)
+      .enter()
+      .append('rect')
+      .attr('class', 'bar')
+      .attr('x', (d) => x(d.tableNumber.toString())!)
+      .attr('width', x.bandwidth())
+      .attr('fill', '#34d399')
+      // Atribut awal untuk animasi
+      .attr('y', height)
+      .attr('height', 0)
+      // Event listeners untuk tooltip
+      .on('mouseover', function (event, d) {
+        d3.select(this).attr('fill', '#a7f3d0') // Warna highlight
+        tooltip
+          .style('opacity', 1)
+          .html(
+            `Meja <strong>${d.tableNumber}</strong><br/><strong>${d.count}</strong> kunjungan`
+          )
+      })
+      .on('mousemove', function (event) {
+        const [xPos, yPos] = d3.pointer(event, containerRef.current)
+        tooltip.style('left', `${xPos + 15}px`).style('top', `${yPos - 28}px`)
+      })
+      .on('mouseout', function () {
+        d3.select(this).attr('fill', '#34d399') // Kembali ke warna asli
+        tooltip.style('opacity', 0)
+      })
+      // Animasi "tumbuh"
+      .transition()
+      .duration(800)
+      .delay((d, i) => i * 50) // Jeda agar bar muncul berurutan
+      .attr('y', (d) => y(d.count))
+      .attr('height', (d) => height - y(d.count))
+  }, [transactions, dimensions])
+
+  return (
+    <div
+      ref={containerRef}
+      className="card relative col-span-1 p-6 md:col-span-2"
+    >
+      <h2 className="text-accent-silver mb-4 text-xl font-semibold">
+        Grafik Meja Paling Laris
+      </h2>
+      <div className="flex w-full justify-center">
+        <svg ref={svgRef}></svg>
+      </div>
+      <div
+        ref={tooltipRef}
+        className="pointer-events-none absolute rounded-md bg-gray-800 p-2 text-sm text-white opacity-0 shadow-lg transition-opacity"
+      ></div>
+    </div>
+  )
+}
+
+export default PopularTableBarChart
