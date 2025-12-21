@@ -14,7 +14,7 @@ export const STATE_FILE = path.join(
 );
 export const BROADCAST_INTERVAL = 1000; // 1 detik
 export const DEFAULT_PORT =
-  process.platform === "win32" ? "COM3" : "/dev/ttyUSB0";
+  process.platform === "win32" ? "COM3" : "/dev/ttyUSB1";
 export const SERIAL_BAUD_RATE = 115200;
 export const FIREBASE_SERVICE_ACCOUNT = "./serviceAccountKey.json";
 export const SERVER_PORT = process.env.PORT || 2104;

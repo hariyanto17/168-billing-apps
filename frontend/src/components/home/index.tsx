@@ -43,6 +43,7 @@ const HomeComponent = () => {
               ...(doc.data() as Omit<Table, 'id'>),
             }))
             .sort((a, b) => a.name.localeCompare(b.name))
+            console.log('Fetched tables:', tablesArray)
           setTables(tablesArray as Table[])
         }
 
@@ -57,21 +58,21 @@ const HomeComponent = () => {
           setPromos(promosArray)
         }
 
-        // Fetch active sessions
-        const sessionsRef = collection(firestoreDb, 'activeSessions')
-        const sessionsSnapshot = await getDocs(sessionsRef)
-        const sessionsMap = new Map<string, ActiveSession>()
-        if (!sessionsSnapshot.empty) {
-          sessionsSnapshot.docs.forEach((doc) => {
-            sessionsMap.set(doc.id, {
-              id: doc.id,
-              ...(doc.data() as Omit<ActiveSession, 'id'>),
-            })
-          })
-        } else {
-          sessionsMap.clear()
-        }
-        setActiveSessions(sessionsMap)
+        // // Fetch active sessions
+        // const sessionsRef = collection(firestoreDb, 'activeSessions')
+        // const sessionsSnapshot = await getDocs(sessionsRef)
+        // const sessionsMap = new Map<string, ActiveSession>()
+        // if (!sessionsSnapshot.empty) {
+        //   sessionsSnapshot.docs.forEach((doc) => {
+        //     sessionsMap.set(doc.id, {
+        //       id: doc.id,
+        //       ...(doc.data() as Omit<ActiveSession, 'id'>),
+        //     })
+        //   })
+        // } else {
+        //   sessionsMap.clear()
+        // }
+        // setActiveSessions(sessionsMap)
       } catch (error) {
         console.error('Error fetching data:', error)
       } finally {

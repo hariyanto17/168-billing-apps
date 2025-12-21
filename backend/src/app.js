@@ -42,7 +42,7 @@ console.log("\n=== Starting Server Initialization ===\n");
 initializeFirebase();
 
 // Initialize Prisma PostgreSQL
-await initializePrisma();
+// await initializePrisma();
 
 // Initialize Serial Port
 initializeSerialPort();
