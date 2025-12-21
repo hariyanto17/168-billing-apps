@@ -112,7 +112,7 @@ const DailyIncomeBarChart = ({ transactions }: DailyIncomeBarChartProps) => {
       .attr('x', (d) => x(d.date)!)
       .attr('width', x.bandwidth())
       .attr('fill', (d) =>
-        d.totalIncome < 1000000 ? colorBelowThreshold : colorAboveThreshold
+        d.totalIncome < 150000 ? colorBelowThreshold : colorAboveThreshold
       )
       .attr('y', height)
       .attr('height', 0)

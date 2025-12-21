@@ -16,8 +16,6 @@ interface TransactionDetail extends TransactionDoc {
 const Analysis = () => {
   const [transactions, setTransactions] = useState<TransactionDetail[]>([])
   const [isLoading, setIsLoading] = useState(false)
-  const [busiestHours, setBusiestHours] = useState<number[]>([])
-  const [mostFrequentTables, setMostFrequentTables] = useState<number[]>([])
 
   const fetchTransactions = useCallback(async () => {
     setIsLoading(true)
@@ -29,8 +27,7 @@ const Analysis = () => {
       oneMonthAgo.setHours(0, 0, 0, 0)
       const transactionsQuery = query(
         transactionsCollection,
-        where('createdAt', '>=', oneMonthAgo),
-        where('transactionType', '==', 'table')
+        where('createdAt', '>=', oneMonthAgo)
       )
 
       const querySnapshot = await getDocs(transactionsQuery)
@@ -53,43 +50,6 @@ const Analysis = () => {
   useEffect(() => {
     fetchTransactions()
   }, [fetchTransactions])
-
-  useEffect(() => {
-    if (transactions.length === 0) return
-
-    // Analisis Jam Paling Ramai
-    const hourCounts: Record<number, number> = {}
-    transactions.forEach((trx) => {
-      const startHour = trx.startTime.toDate().getHours()
-      const endHour = trx.endTime.toDate().getHours()
-      // Loop dari jam mulai sampai jam berakhir
-      for (let hour = startHour; hour <= endHour; hour++) {
-        hourCounts[hour] = (hourCounts[hour] || 0) + 1
-      }
-    })
-
-    // Mengurutkan jam berdasarkan frekuensi (paling ramai dulu)
-    const sortedHours = Object.keys(hourCounts)
-      .map(Number)
-      .sort((a, b) => hourCounts[b] - hourCounts[a])
-      // Menyaring jam tutup (4 AM - 9 AM)
-      .filter((hour) => hour < 4 || hour > 9)
-    setBusiestHours(sortedHours)
-
-    // Analisis Meja Paling Sering Dimainkan
-    const tableCounts: Record<number, number> = {}
-    transactions.forEach((trx) => {
-      if (trx.tableNumber) {
-        tableCounts[trx.tableNumber] = (tableCounts[trx.tableNumber] || 0) + 1
-      }
-    })
-
-    // Mengurutkan meja berdasarkan frekuensi (paling laris dulu)
-    const sortedTables = Object.keys(tableCounts)
-      .map(Number)
-      .sort((a, b) => tableCounts[b] - tableCounts[a])
-    setMostFrequentTables(sortedTables)
-  }, [transactions])
 
   if (isLoading) {
     return <div className="text-center text-xl">Loading analysis...</div>

@@ -1,7 +1,6 @@
 'use client'
 
 import Button from '@/components/button'
-import Modal from '@/components/modal'
 import { firestoreDb } from '@/config/firebase'
 import { RootState } from '@/lib/redux/store'
 import { ProductItem, TransactionDoc } from '@/utils/interface'
@@ -30,9 +29,6 @@ const TransactionDetailsPage = () => {
 
   const [transactions, setTransactions] = useState<TransactionDetail[]>([])
   const [isLoading, setIsLoading] = useState(true)
-  const [isModalOpen, setIsModalOpen] = useState(false)
-  const [selectedTransaction, setSelectedTransaction] =
-    useState<TransactionDetail | null>(null)
   const [filterType, setFilterType] = useState<'all' | 'PS' | 'table'>('all')
 
   const date = params.date as string
@@ -101,7 +97,7 @@ const TransactionDetailsPage = () => {
           id: doc.id,
           ...(doc.data() as TransactionDoc),
         })) as TransactionDetail[]
-
+        console.log('fetchedTransactions', fetchedTransactions)
         setTransactions(fetchedTransactions)
       } catch (error) {
         console.error('Error fetching transaction details: ', error)
@@ -129,25 +125,6 @@ const TransactionDetailsPage = () => {
       setTransactions((prev) => prev.filter((trx) => trx.id !== transactionId))
     } catch (error) {
       console.error('Error deleting transaction: ', error)
-    }
-  }
-
-  const handleOpenModal = async (transaction: TransactionDetail) => {
-    if (transaction.transactionType === 'PS') {
-      try {
-        const itemsCollectionRef = collection(
-          firestoreDb,
-          'transactions',
-          transaction.id,
-          'items'
-        )
-        const itemsSnapshot = await getDocs(itemsCollectionRef)
-        const items = itemsSnapshot.docs.map((doc) => doc.data() as ProductItem)
-        setSelectedTransaction({ ...transaction, items })
-        setIsModalOpen(true)
-      } catch (error) {
-        console.error('Error fetching transaction items: ', error)
-      }
     }
   }
 
@@ -229,19 +206,17 @@ const TransactionDetailsPage = () => {
                 </div>
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between">
-                    <span className="text-gray-400">Tipe:</span>
-                    <span className="font-medium text-gray-200 capitalize">
-                      {trx.transactionType === 'PS' ? 'PS' : 'Meja'}
+                    <span className="text-gray-400">Nomor Meja:</span>
+                    <span className="font-medium text-gray-200">
+                      {trx.tableNumber}
                     </span>
                   </div>
-                  {trx.transactionType === 'table' && trx.tableNumber && (
-                    <div className="flex justify-between">
-                      <span className="text-gray-400">Nomor Meja:</span>
-                      <span className="font-medium text-gray-200">
-                        {trx.tableNumber}
-                      </span>
-                    </div>
-                  )}
+                  <div className="flex justify-between">
+                    <span className="text-gray-400">Nama Customer:</span>
+                    <span className="font-medium text-gray-200">
+                      {trx.customerName || '-'}
+                    </span>
+                  </div>
                   <div className="flex justify-between">
                     <span className="text-gray-400">Jam Mulai:</span>
                     <span className="font-medium text-gray-200">
@@ -294,56 +269,6 @@ const TransactionDetailsPage = () => {
           </p>
         </div>
       )}
-
-      <Modal show={isModalOpen} onClose={() => setIsModalOpen(false)}>
-        {selectedTransaction && (
-          <>
-            <div className="flex items-center justify-between pb-3">
-              <h2 className="text-accent-silver text-2xl font-bold">
-                Detail Produk
-              </h2>
-              <button
-                onClick={() => setIsModalOpen(false)}
-                className="text-gray-400 hover:text-white"
-              >
-                <svg
-                  className="h-6 w-6"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                  xmlns="http://www.w3.org/2000/svg"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M6 18L18 6M6 6l12 12"
-                  />
-                </svg>
-              </button>
-            </div>
-            <div className="mt-4 max-h-[calc(100vh-10rem)] space-y-3 overflow-y-auto">
-              {Array.isArray(selectedTransaction.items) &&
-                selectedTransaction.items.map((item, index) => (
-                  <div
-                    key={index}
-                    className="flex items-center justify-between rounded-md bg-gray-800 p-3"
-                  >
-                    <div>
-                      <p className="font-semibold text-gray-200">
-                        {item.productName}
-                      </p>
-                      <p className="text-sm text-gray-400">{`${item.quantity} x ${formatCurrency(item.price)}`}</p>
-                    </div>
-                    <p className="font-semibold text-gray-300">
-                      {formatCurrency(item.quantity * item.price)}
-                    </p>
-                  </div>
-                ))}
-            </div>
-          </>
-        )}
-      </Modal>
     </div>
   )
 }

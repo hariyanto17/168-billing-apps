@@ -78,7 +78,7 @@ const PSRelayCard = ({
         paymentType: paymentMethod,
         transactionType: 'PS',
         createBy: user.name,
-        tableNumber: name,
+        tableNumber: name.split(' ').pop(),
         paymentOption,
         pricingTiers,
         promos,
