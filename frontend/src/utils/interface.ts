@@ -22,6 +22,7 @@ export interface TransactionDoc {
   tableNumber?: number
   startTime: Timestamp
   endTime: Timestamp
+  customerName?: string
 }
 
 export interface ProductItem {
