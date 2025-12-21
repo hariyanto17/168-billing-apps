@@ -15,7 +15,7 @@ interface PaymentData {
   paymentType: 'tunai' | 'qris'
   timestamp: number
   slotId?: number
-  transactionType: 'table' | 'product'
+  transactionType: 'table' | 'PS'
 }
 
 const Finance = () => {
@@ -85,13 +85,16 @@ const Finance = () => {
 
           return {
             id: doc.id,
-            date: toYYYYMMDD(transactionDate), // Use the adjusted date
+            date: toYYYYMMDD(transactionDate),
             amount: data.totalAmount,
             paymentType: data.paymentType,
             timestamp: transactionDate.getTime(),
-            transactionType: data.transactionType, // Add transactionType
+            transactionType: data.transactionType,
+            startTime: data.startTime.toDate(),
+            endTime: data.endTime.toDate(),
           }
         })
+        console.log('fetchedPayments', fetchedPayments)
         setPayments(fetchedPayments.sort((a, b) => a.timestamp - b.timestamp))
       } catch (error: any) {
         console.error('Error fetching transactions: ', error)
@@ -156,7 +159,7 @@ const Finance = () => {
             daily.table.qris += payment.amount
             totals.tableQris += payment.amount
           }
-        } else if (payment.transactionType === 'product') {
+        } else if (payment.transactionType === 'PS') {
           if (payment.paymentType === 'tunai') {
             daily.product.tunai += payment.amount
             totals.productTunai += payment.amount
@@ -215,15 +218,13 @@ const Finance = () => {
           </p>
         </div>
         <div className="card p-5 text-center">
-          <p className="mb-2 text-sm text-gray-400">
-            Produk (Tunai) Minggu Ini
-          </p>
+          <p className="mb-2 text-sm text-gray-400">PS (Tunai) Minggu Ini</p>
           <p className="text-2xl font-bold text-white">
             {formatCurrency(weeklyTotals.productTunai)}
           </p>
         </div>
         <div className="card p-5 text-center">
-          <p className="mb-2 text-sm text-gray-400">Produk (QRIS) Minggu Ini</p>
+          <p className="mb-2 text-sm text-gray-400">PS (QRIS) Minggu Ini</p>
           <p className="text-2xl font-bold text-white">
             {formatCurrency(weeklyTotals.productQris)}
           </p>
@@ -254,10 +255,10 @@ const Finance = () => {
                 Meja (QRIS)
               </th>
               <th className="p-4 text-sm font-semibold text-gray-300">
-                Produk (Tunai)
+                PS (Tunai)
               </th>
               <th className="p-4 text-sm font-semibold text-gray-300">
-                Produk (QRIS)
+                PS (QRIS)
               </th>
               <th className="rounded-tr-lg p-4 text-sm font-semibold text-gray-300">
                 Total Harian

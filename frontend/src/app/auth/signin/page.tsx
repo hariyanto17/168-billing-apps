@@ -67,7 +67,7 @@ const SignIn = () => {
           return
         }
         if (userData.role === 'employee') router.push('/employee/home')
-        if (userData.role === 'admin') router.push('/admin/home')
+        if (userData.role === 'admin') router.push('/admin/finance')
       }
     } catch (error: unknown) {
       const message = errorMessage(error)

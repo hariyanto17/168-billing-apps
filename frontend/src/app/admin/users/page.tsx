@@ -81,11 +81,6 @@ const Users = () => {
     setCurrentUser(null)
   }
 
-  const filterdUsers = useMemo(() => {
-    if (users.length === 0) return []
-    return users.filter((user) => !user.email.includes('hari'))
-  }, [users])
-
   if (isLoading) {
     return (
       <div className="container mx-auto flex h-screen items-center justify-center py-8">
@@ -120,8 +115,8 @@ const Users = () => {
             </tr>
           </thead>
           <tbody>
-            {filterdUsers.length > 0 ? (
-              filterdUsers.map((user) => (
+            {users.length > 0 ? (
+              users.map((user) => (
                 <tr
                   key={user.id}
                   className="border-b border-gray-700 transition-colors duration-150 last:border-b-0 hover:bg-gray-700"
