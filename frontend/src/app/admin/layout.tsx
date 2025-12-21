@@ -4,7 +4,6 @@ import Layout from '@/components/layout'
 import React from 'react'
 
 const navItems = [
-  { name: 'Home', href: '/admin/home' },
   { name: 'Keuangan', href: '/admin/finance' },
   { name: 'User Management', href: '/admin/users' },
   { name: 'Product Management', href: '/admin/table' },

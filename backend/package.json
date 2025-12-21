@@ -9,11 +9,16 @@
     "start": "node src/app.js"
   },
   "dependencies": {
+    "@prisma/client": "^5.8.0",
     "cors": "^2.8.5",
     "express": "^5.2.1",
     "firebase-admin": "^13.6.0",
     "node-windows": "^1.0.0-beta.8",
+    "pg": "^8.11.3",
     "serialport": "^13.0.0",
     "socket.io": "^4.7.4"
+  },
+  "devDependencies": {
+    "prisma": "^5.8.0"
   }
 }

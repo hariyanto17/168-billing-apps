@@ -1,10 +1,10 @@
 'use client'
 import Input from '@/components/input'
-import { realtimeDb } from '@/config/firebase'
+import { firestoreDb } from '@/config/firebase'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
 import { RootState } from '@/lib/redux/store'
 import { PlaystationManagement, Table } from '@/utils/interface'
-import { get, onValue, ref, set, update } from 'firebase/database'
+import { collection, doc, getDocs, setDoc, updateDoc } from 'firebase/firestore'
 import { useEffect, useState } from 'react'
 import { useSelector } from 'react-redux'
 
@@ -23,19 +23,16 @@ const TableManagement = () => {
   const [filterType, setFilterType] = useState<'PS' | 'standard' | 'vip'>('PS')
 
   useEffect(() => {
-    const tablesRef = ref(realtimeDb, 'tables')
+    const tablesRef = collection(firestoreDb, 'tables')
 
     const initializeAndFetchTables = async () => {
       setLoading(true)
-      const snapshot = await get(tablesRef)
+      const snapshot = await getDocs(tablesRef)
 
-      if (!snapshot.exists() && user?.role === 'admin') {
-        const initialTablesData: {
-          [key: string]: Omit<PlaystationManagement, 'id'>
-        } = {}
+      if (snapshot.empty && user?.role === 'admin') {
         for (let i = 0; i < 8; i++) {
           const tableId = `PS-${i + 1}`
-          initialTablesData[tableId] = {
+          const tableData: Omit<PlaystationManagement, 'id'> = {
             name: `PS ${i + 1}`,
             pricingTiers: [
               { from: '10:00', to: '18:00', price: 15000 },
@@ -44,6 +41,7 @@ const TableManagement = () => {
             switch: (i % 3) + 1,
             type: 'PS',
           }
+          await setDoc(doc(firestoreDb, 'tables', tableId), tableData)
         }
         // // Generate Standard Billiard Tables
         // for (let i = 0; i < 8; i++) {
@@ -73,26 +71,18 @@ const TableManagement = () => {
         //     type: 'vip',
         //   }
         // }
-        await set(tablesRef, initialTablesData)
       }
+      
+      if (!snapshot.empty) {
+        const tablesArray = snapshot.docs
+          .map((doc) => ({ id: doc.id, ...(doc.data() as Omit<Table, 'id'>) }))
+          .sort((a, b) => a.name.localeCompare(b.name))
+        setTables(tablesArray as Table[])
+      }
+      setLoading(false)
     }
 
     initializeAndFetchTables()
-
-    const unsubscribe = onValue(tablesRef, (snapshot) => {
-      const data = snapshot.val()
-      if (data) {
-        const tablesArray = Object.keys(data)
-          .map((id) => ({ id, ...data[id] }))
-          .sort((a, b) => a.name.localeCompare(b.name))
-        setTables(tablesArray)
-      }
-      setLoading(false)
-    })
-
-    return () => {
-      unsubscribe()
-    }
   }, [user])
 
   const handlePriceChange = (
@@ -118,8 +108,8 @@ const TableManagement = () => {
   const handleSavePrice = async (id: string) => {
     const tableToUpdate = tables.find((table) => table.id === id)
     if (tableToUpdate && tableToUpdate.pricingTiers) {
-      const tableRef = ref(realtimeDb, `tables/${id}`)
-      await update(tableRef, { pricingTiers: tableToUpdate.pricingTiers })
+      const tableRef = doc(firestoreDb, 'tables', id)
+      await updateDoc(tableRef, { pricingTiers: tableToUpdate.pricingTiers })
       showSuccessAlert(`Harga untuk ${tableToUpdate.name} berhasil diperbarui!`)
     }
   }

@@ -4,11 +4,7 @@ import { useAppDispatch } from '@/hooks/useAppDispatch'
 import { RootState } from '@/lib/redux/store'
 import { formatTime } from '@/utils/formatTime'
 import { PlaystationManagement, Promo } from '@/utils/interface'
-import {
-  calculateCurrentPayment,
-  calculateHourlyRate,
-} from '@/utils/priceCalculator'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { Socket } from 'socket.io-client'
 import PaymentForm from './paymentForm'
@@ -44,11 +40,11 @@ const PSRelayCard = ({
   const [selectedPromoId, setSelectedPromoId] = useState<string | null>(null)
   const [selectedDuration, setSelectedDuration] = useState<number | 'open'>(0)
   const [status, setStatus] = useState<'off' | 'on'>('off')
+  const [hourlyRate, setHourlyRate] = useState(0)
+  const [currentPayment, setCurrentPayment] = useState(0)
 
   const relayNumber = Number(name.split(' ').pop())
   const key = `relay${relayNumber}Update`
-
-  const hourlyRate = calculateHourlyRate(pricingTiers)
 
   useEffect(() => {
     if (!socket) return
@@ -57,6 +53,8 @@ const PSRelayCard = ({
       setStatus(data.on ? 'on' : 'off')
       setRemainingTimeSeconds(Math.floor(data.remaining / 1000))
       setRunningTimeSeconds(Math.floor(data.running / 1000))
+      setHourlyRate(data.hourlyRate || 0)
+      setCurrentPayment(data.currentPayment || 0)
 
       if (data.on && data.metadata && data.metadata.paymentOption === 'later') {
         setPaymentOption('later')
@@ -70,18 +68,9 @@ const PSRelayCard = ({
     }
   }, [socket, key])
 
-  const currentPayment = useMemo(() => {
-    return calculateCurrentPayment(
-      selectedPromoId,
-      promos,
-      runningTimeSeconds,
-      hourlyRate
-    )
-  }, [selectedPromoId, promos, runningTimeSeconds, hourlyRate])
-
   const emitSocketEvent = (targetStatus: boolean, duration: number) => {
     if (socket && isConnected) {
-      socket.emit('control_relay', {
+      const data = {
         customerName,
         relay: relayNumber,
         on: targetStatus,
@@ -89,12 +78,15 @@ const PSRelayCard = ({
         paymentType: paymentMethod,
         transactionType: 'PS',
         createBy: user.name,
-        totalAmount: currentPayment,
         tableNumber: name,
-        startTime: targetStatus ? new Date().toISOString() : null,
-        endTime: targetStatus ? null : new Date().toISOString(),
         paymentOption,
-      })
+        pricingTiers,
+        promos,
+        selectedPromoId,
+      }
+      console.log('data', data)
+
+      socket.emit('control_relay', data)
     } else {
       showWarningAlert('Koneksi ke server terputus.')
     }
@@ -108,9 +100,11 @@ const PSRelayCard = ({
       return showErrorAlert('Durasi sewa harus dipilih.')
     }
 
-    const BOOT_TIME_MS = 10 * 60 * 1000 // 10 menit untuk booting PlayStation
+    const BOOT_TIME_MS = 8 * 60 * 1000 // 8 menit untuk booting PlayStation
     const durationInMs =
-      selectedDuration === 'open' ? Infinity : selectedDuration * 3600 * 1000 + BOOT_TIME_MS
+      selectedDuration === 'open'
+        ? Infinity
+        : selectedDuration * 3600 * 1000 + BOOT_TIME_MS
 
     setShowPaymentForm(false)
     emitSocketEvent(true, durationInMs)

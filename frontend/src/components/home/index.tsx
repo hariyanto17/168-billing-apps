@@ -1,6 +1,6 @@
 'use client'
 
-import { realtimeDb } from '@/config/firebase'
+import { firestoreDb } from '@/config/firebase'
 import { RootState } from '@/lib/redux/store'
 import {
   ActiveSession,
@@ -10,7 +10,7 @@ import {
   Table,
   TableManagement,
 } from '@/utils/interface'
-import { onValue, ref as rtdbRef } from 'firebase/database'
+import { collection, getDocs } from 'firebase/firestore'
 import { useCallback, useEffect, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { io, Socket } from 'socket.io-client'
@@ -31,58 +31,56 @@ const HomeComponent = () => {
   const { socket, isSocketConnected } = useSocket()
 
   useEffect(() => {
-    // Set up a real-time listener for tables
-    const tablesRef = rtdbRef(realtimeDb, 'tables')
-    const unsubscribeTables = onValue(tablesRef, (snapshot) => {
-      const tablesData = snapshot.val()
-      if (tablesData) {
-        const tablesArray = Object.keys(tablesData)
-          .map((id) => ({
-            id,
-            ...tablesData[id],
+    const fetchData = async () => {
+      try {
+        // Fetch tables
+        const tablesRef = collection(firestoreDb, 'tables')
+        const tablesSnapshot = await getDocs(tablesRef)
+        if (!tablesSnapshot.empty) {
+          const tablesArray = tablesSnapshot.docs
+            .map((doc) => ({
+              id: doc.id,
+              ...(doc.data() as Omit<Table, 'id'>),
+            }))
+            .sort((a, b) => a.name.localeCompare(b.name))
+            console.log('Fetched tables:', tablesArray)
+          setTables(tablesArray as Table[])
+        }
+
+        // Fetch promos
+        const promosRef = collection(firestoreDb, 'promos')
+        const promosSnapshot = await getDocs(promosRef)
+        if (!promosSnapshot.empty) {
+          const promosArray = promosSnapshot.docs.map((doc) => ({
+            id: doc.id,
+            ...(doc.data() as Omit<Promo, 'id'>),
           }))
-          .sort((a, b) => a.name.localeCompare(b.name)) // Sort by name
-        console.log('tablesArray', tablesArray)
-        setTables(tablesArray)
-      }
-    })
+          setPromos(promosArray)
+        }
 
-    // Set up a real-time listener for promos
-    const promosRef = rtdbRef(realtimeDb, 'promos')
-    const unsubscribePromos = onValue(promosRef, (snapshot) => {
-      const promosData = snapshot.val()
-      if (promosData) {
-        const promosArray = Object.keys(promosData).map((id) => ({
-          id,
-          ...promosData[id],
-        }))
-        setPromos(promosArray)
+        // // Fetch active sessions
+        // const sessionsRef = collection(firestoreDb, 'activeSessions')
+        // const sessionsSnapshot = await getDocs(sessionsRef)
+        // const sessionsMap = new Map<string, ActiveSession>()
+        // if (!sessionsSnapshot.empty) {
+        //   sessionsSnapshot.docs.forEach((doc) => {
+        //     sessionsMap.set(doc.id, {
+        //       id: doc.id,
+        //       ...(doc.data() as Omit<ActiveSession, 'id'>),
+        //     })
+        //   })
+        // } else {
+        //   sessionsMap.clear()
+        // }
+        // setActiveSessions(sessionsMap)
+      } catch (error) {
+        console.error('Error fetching data:', error)
+      } finally {
+        setLoading(false)
       }
-    })
-
-    // Set up a real-time listener for active sessions
-    const sessionsRef = rtdbRef(realtimeDb, 'activeSessions')
-    const unsubscribeSessions = onValue(sessionsRef, (snapshot) => {
-      const sessionsMap = new Map<string, ActiveSession>()
-      const sessionsData = snapshot.val()
-      if (sessionsData) {
-        Object.keys(sessionsData).forEach((tableId) => {
-          sessionsMap.set(tableId, { id: tableId, ...sessionsData[tableId] })
-        })
-      } else {
-        // Ensure the map is cleared if there are no active sessions
-        sessionsMap.clear()
-      }
-      setActiveSessions(sessionsMap)
-      setLoading(false) // Set loading to false after first session fetch
-    })
-
-    // Cleanup listener on component unmount
-    return () => {
-      unsubscribeTables()
-      unsubscribePromos()
-      unsubscribeSessions()
     }
+
+    fetchData()
   }, [])
 
   const addPayment = useCallback((newPayment: PaymentData) => {}, [])

@@ -1,0 +1,176 @@
+import fs from "fs";
+import path from "path";
+import { STATE_FILE, RELAY_COUNT } from "../config/constants.js";
+import {
+  getRelayState,
+  updateRelayState,
+  setRelayTimer,
+  clearRelayTimer,
+  resetRelay,
+} from "./relayState.js";
+import { saveTransaction } from "./firebaseService.js";
+import { calculateFinalPayment } from "../priceCalculator.js";
+import { getSerialPort } from "../config/serial.js";
+import { MIN_TRANSACTION_AMOUNT } from "../config/constants.js";
+import { MIN_BILLABLE_MINUTES } from "../config/constants.js";
+
+export const saveStateToFile = () => {
+  try {
+    const dataDir = path.dirname(STATE_FILE);
+    if (!fs.existsSync(dataDir)) {
+      fs.mkdirSync(dataDir, { recursive: true });
+    }
+
+    const relayState = getRelayState();
+    const stateToSave = {};
+
+    for (let i = 1; i <= RELAY_COUNT; i++) {
+      const r = relayState[i];
+      stateToSave[i] = {
+        on: r.on,
+        endTime: r.endTime,
+        startTime: r.startTime,
+        metadata: r.metadata,
+        pricingTiers: r.pricingTiers,
+        promos: r.promos,
+      };
+    }
+
+    fs.writeFileSync(STATE_FILE, JSON.stringify(stateToSave, null, 2));
+    console.log("   [State] Tersimpan ke file:", STATE_FILE);
+  } catch (err) {
+    console.error("   [State] Gagal menyimpan ke file:", err.message);
+  }
+};
+
+export const loadStateFromFile = (broadcastFn) => {
+  try {
+    if (!fs.existsSync(STATE_FILE)) {
+      return;
+    }
+
+    const savedState = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
+    console.log("   [State] File state ditemukan, melakukan recovery...");
+
+    for (let i = 1; i <= RELAY_COUNT; i++) {
+      if (savedState[i]) {
+        updateRelayState(i, {
+          on: savedState[i].on,
+          endTime: savedState[i].endTime,
+          startTime: savedState[i].startTime,
+          metadata: savedState[i].metadata,
+          pricingTiers: savedState[i].pricingTiers || [],
+          promos: savedState[i].promos || [],
+        });
+
+        // Recovery: jika ada relay yang masih ON setelah crash
+        if (savedState[i].on && savedState[i].endTime) {
+          const now = Date.now();
+          const remaining = savedState[i].endTime - now;
+
+          if (remaining > 0) {
+            console.log(
+              `   [State] Relay ${i} masih aktif. Sisa waktu: ${Math.round(
+                remaining / 1000
+              )}s`
+            );
+
+            // Set timer kembali dengan sisa waktu
+            const timer = setTimeout(() => {
+              handleRelayTimeout(i, broadcastFn);
+            }, remaining);
+
+            setRelayTimer(i, timer);
+          } else {
+            // Waktu sudah habis, matikan relay
+            console.log(
+              `   [State] Relay ${i} waktu habis setelah crash, matikan.`
+            );
+            resetRelay(i);
+          }
+        }
+      }
+    }
+    console.log("   [State] Recovery selesai.");
+  } catch (err) {
+    console.error("   [State] Gagal load file state:", err.message);
+  }
+};
+
+export const handleRelayTimeout = async (relayNumber, broadcastFn) => {
+  try {
+    await sendRelay(relayNumber, false);
+
+    const relayState = getRelayState();
+    const relay = relayState[relayNumber];
+
+    if (relay.startTime) {
+      const runningTimeSeconds = Math.round(
+        (Date.now() - relay.startTime) / 1000
+      );
+      const paymentDetails = calculateFinalPayment(relay, runningTimeSeconds);
+      const metadata = relay.metadata || {};
+
+      // Prevent client-provided metadata from overriding startTime/endTime
+      const safeMetadata = { ...metadata };
+      delete safeMetadata.startTime;
+      delete safeMetadata.endTime;
+
+      // Ensure amount is a valid number
+      const computedAmount = Number.isFinite(Number(paymentDetails.amount))
+        ? Number(paymentDetails.amount)
+        : 0;
+      // If running time is less than MIN_BILLABLE_MINUTES, allow zero amount (warm-up/short usage)
+      const runningSeconds = Math.round((Date.now() - relay.startTime) / 1000);
+      const finalAmount =
+        runningSeconds >= MIN_BILLABLE_MINUTES * 60
+          ? Math.max(computedAmount, MIN_TRANSACTION_AMOUNT)
+          : computedAmount;
+
+      await saveTransaction({
+        relay: relayNumber,
+        startTime: relay.startTime,
+        endTime: Date.now(),
+        ...safeMetadata,
+        totalAmount: finalAmount,
+        pricingType: paymentDetails.pricingType,
+        promoName: paymentDetails.promoName || undefined,
+      });
+    }
+
+    resetRelay(relayNumber);
+    saveStateToFile();
+    broadcastFn();
+  } catch (err) {
+    console.error(
+      `!!! Error handling relay ${relayNumber} timeout:`,
+      err.message
+    );
+  }
+};
+
+export const sendRelay = (relayNumber, on) => {
+  return new Promise((resolve, reject) => {
+    const port = getSerialPort();
+
+    if (!port || !port.isOpen) {
+      return reject(new Error("Perintah gagal: Serial port tidak terbuka."));
+    }
+
+    if (relayNumber < 1 || relayNumber > RELAY_COUNT) {
+      return reject(new Error(`Nomor relay harus 1..${RELAY_COUNT}`));
+    }
+
+    const cmd = `R${relayNumber}_${on ? "ON" : "OFF"}\n`;
+    console.log(`   Mengirim perintah: ${cmd.trim()}`);
+
+    port.write(cmd, (err) => {
+      if (err) {
+        console.error("   port.write callback error:", err);
+        return reject(err);
+      }
+      console.log("   port.write berhasil.");
+      resolve();
+    });
+  });
+};

@@ -7,10 +7,14 @@ const useSocket = () => {
 
   React.useEffect(() => {
     const socketUrl =
-      process.env.NEXT_PUBLIC_SOCKET_URL || 'http://192.168.1.40:2104'
+      process.env.NEXT_PUBLIC_PS_SOCKET_URL || 'http://192.168.1.40:2104'
 
     const socketInstance = io(socketUrl, {
-      transports: ['websocket'],
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+      reconnectionDelay: 1000,
+      reconnectionDelayMax: 5000,
+      reconnectionAttempts: 5,
     })
 
     socketInstance.on('connect', () => {
