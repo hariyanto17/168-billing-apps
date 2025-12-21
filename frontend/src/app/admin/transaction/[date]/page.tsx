@@ -33,9 +33,7 @@ const TransactionDetailsPage = () => {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [selectedTransaction, setSelectedTransaction] =
     useState<TransactionDetail | null>(null)
-  const [filterType, setFilterType] = useState<'all' | 'product' | 'table'>(
-    'all'
-  )
+  const [filterType, setFilterType] = useState<'all' | 'PS' | 'table'>('all')
 
   const date = params.date as string
 
@@ -135,7 +133,7 @@ const TransactionDetailsPage = () => {
   }
 
   const handleOpenModal = async (transaction: TransactionDetail) => {
-    if (transaction.transactionType === 'product') {
+    if (transaction.transactionType === 'PS') {
       try {
         const itemsCollectionRef = collection(
           firestoreDb,
@@ -182,27 +180,27 @@ const TransactionDetailsPage = () => {
           onClick={() => setFilterType('all')}
           className={
             filterType === 'all'
-              ? 'bg-accent-light text-primary-cta border-accent-light rounded-sm border p-1'
+              ? 'bg-primary-cta text-primary-cta border-accent-light text-accent-silver rounded-sm border p-1'
               : 'bg-secondary-dark text-accent-silver border-accent-silver rounded-sm border p-1'
           }
         >
           Semua
         </button>
         <button
-          onClick={() => setFilterType('product')}
+          onClick={() => setFilterType('PS')}
           className={
-            filterType === 'product'
-              ? 'bg-accent-light text-primary-cta border-accent-light rounded-sm border p-1'
+            filterType === 'PS'
+              ? 'bg-primary-cta text-primary-cta border-accent-light text-accent-silver rounded-sm border p-1'
               : 'bg-secondary-dark text-accent-silver border-accent-silver rounded-sm border p-1'
           }
         >
-          Produk
+          PS
         </button>
         <button
           onClick={() => setFilterType('table')}
           className={
             filterType === 'table'
-              ? 'bg-accent-light text-primary-cta border-accent-light rounded-sm border p-1'
+              ? 'bg-primary-cta text-primary-cta border-accent-light text-accent-silver rounded-sm border p-1'
               : 'bg-secondary-dark text-accent-silver border-accent-silver rounded-sm border p-1'
           }
         >
@@ -215,12 +213,7 @@ const TransactionDetailsPage = () => {
           {filteredTransactions.map((trx) => (
             <div
               key={trx.id}
-              className={`bg-secondary-dark flex flex-col justify-between rounded-lg p-6 shadow-lg transition-transform duration-200 hover:scale-105 ${
-                trx.transactionType === 'product' ? 'cursor-pointer' : ''
-              }`}
-              onClick={() =>
-                trx.transactionType === 'product' && handleOpenModal(trx)
-              }
+              className={`bg-secondary-dark flex flex-col justify-between rounded-lg p-6 shadow-lg transition-transform duration-200 hover:scale-105`}
             >
               <div>
                 <div className="mb-4 flex items-start justify-between">
@@ -238,7 +231,7 @@ const TransactionDetailsPage = () => {
                   <div className="flex justify-between">
                     <span className="text-gray-400">Tipe:</span>
                     <span className="font-medium text-gray-200 capitalize">
-                      {trx.transactionType === 'product' ? 'Produk' : 'Meja'}
+                      {trx.transactionType === 'PS' ? 'PS' : 'Meja'}
                     </span>
                   </div>
                   {trx.transactionType === 'table' && trx.tableNumber && (
@@ -249,28 +242,24 @@ const TransactionDetailsPage = () => {
                       </span>
                     </div>
                   )}
-                  {trx.transactionType === 'table' && trx.startTime && (
-                    <div className="flex justify-between">
-                      <span className="text-gray-400">Jam Mulai:</span>
-                      <span className="font-medium text-gray-200">
-                        {trx.startTime.toDate().toLocaleTimeString('id-ID', {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </span>
-                    </div>
-                  )}
-                  {trx.transactionType === 'table' && trx.endTime && (
-                    <div className="flex justify-between">
-                      <span className="text-gray-400">Jam Berakhir:</span>
-                      <span className="font-medium text-gray-200">
-                        {trx.endTime.toDate().toLocaleTimeString('id-ID', {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </span>
-                    </div>
-                  )}
+                  <div className="flex justify-between">
+                    <span className="text-gray-400">Jam Mulai:</span>
+                    <span className="font-medium text-gray-200">
+                      {trx.startTime.toDate().toLocaleTimeString('id-ID', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-400">Jam Berakhir:</span>
+                    <span className="font-medium text-gray-200">
+                      {trx.endTime.toDate().toLocaleTimeString('id-ID', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </span>
+                  </div>
                   <div className="flex justify-between">
                     <span className="text-gray-400">Metode Bayar:</span>
                     <span className="font-medium text-gray-200 uppercase">

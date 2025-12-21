@@ -18,7 +18,7 @@ export interface TransactionDoc {
   totalAmount: number
   paymentType: 'tunai' | 'qris'
   createBy: string
-  transactionType: 'table' | 'product'
+  transactionType: 'table' | 'PS'
   tableNumber?: number
   startTime: Timestamp
   endTime: Timestamp
