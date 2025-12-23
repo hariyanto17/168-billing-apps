@@ -18,7 +18,7 @@ export interface TransactionDoc {
   totalAmount: number
   paymentType: 'tunai' | 'qris'
   createBy: string
-  transactionType: 'table' | 'PS'
+  transactionType: 'Meja' | 'PS'
   tableNumber?: number
   startTime: Timestamp
   endTime: Timestamp
@@ -61,7 +61,7 @@ export interface PriceTier {
 }
 
 export interface PlaystationManagement {
-  type: 'PS'
+  type: 'PS' | 'Meja'
   switch: number
   id: string
   name: string

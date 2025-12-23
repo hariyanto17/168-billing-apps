@@ -18,6 +18,7 @@ interface PaymentFormProps {
     React.SetStateAction<'tunai' | 'qris' | 'bb'>
   >
   handleTurnOn: () => void
+  type: 'PS' | 'Meja'
 }
 
 const PaymentForm = ({
@@ -33,6 +34,7 @@ const PaymentForm = ({
   setPaymentMethod,
   promos,
   handleTurnOn,
+  type,
 }: PaymentFormProps) => {
   return (
     <>
@@ -96,6 +98,7 @@ const PaymentForm = ({
         <PaymentOption
           paymentMethod={paymentMethod}
           setPaymentMethod={setPaymentMethod}
+          type={type}
         />
       )}
 

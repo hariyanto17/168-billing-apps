@@ -11,15 +11,14 @@ import {
   TableManagement,
 } from '@/utils/interface'
 import { collection, getDocs } from 'firebase/firestore'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
-import { io, Socket } from 'socket.io-client'
 import RelayCard from '../relayCard'
 import PSRelayCard from '../psRelaycard'
 import useSocket from '@/hooks/useSocket'
 
 const HomeComponent = () => {
-  const [filterType, setFilterType] = useState<'PS' | 'standard' | 'vip'>('PS')
+  const [filterType, setFilterType] = useState<'PS' | 'standard' | 'Meja'>('PS')
   const [tables, setTables] = useState<Table[]>([])
   const [promos, setPromos] = useState<Promo[]>([])
   const [activeSessions, setActiveSessions] = useState<
@@ -43,7 +42,6 @@ const HomeComponent = () => {
               ...(doc.data() as Omit<Table, 'id'>),
             }))
             .sort((a, b) => a.name.localeCompare(b.name))
-            console.log('Fetched tables:', tablesArray)
           setTables(tablesArray as Table[])
         }
 
@@ -57,22 +55,6 @@ const HomeComponent = () => {
           }))
           setPromos(promosArray)
         }
-
-        // // Fetch active sessions
-        // const sessionsRef = collection(firestoreDb, 'activeSessions')
-        // const sessionsSnapshot = await getDocs(sessionsRef)
-        // const sessionsMap = new Map<string, ActiveSession>()
-        // if (!sessionsSnapshot.empty) {
-        //   sessionsSnapshot.docs.forEach((doc) => {
-        //     sessionsMap.set(doc.id, {
-        //       id: doc.id,
-        //       ...(doc.data() as Omit<ActiveSession, 'id'>),
-        //     })
-        //   })
-        // } else {
-        //   sessionsMap.clear()
-        // }
-        // setActiveSessions(sessionsMap)
       } catch (error) {
         console.error('Error fetching data:', error)
       } finally {
@@ -83,7 +65,11 @@ const HomeComponent = () => {
     fetchData()
   }, [])
 
-  const addPayment = useCallback((newPayment: PaymentData) => {}, [])
+  const filteredTables = useMemo(() => {
+    return tables.filter((table) => table.type === filterType)
+  }, [tables, filterType])
+
+  console.log('filteredTables', filterType, filteredTables)
 
   if (loading) {
     return (
@@ -104,7 +90,7 @@ const HomeComponent = () => {
         </h1>
       </div>
       <div className="mb-6 flex gap-4">
-        {(['PS', 'standard', 'vip'] as const).map((type) => (
+        {(['PS', 'standard', 'Meja'] as const).map((type) => (
           <button
             key={type}
             onClick={() => setFilterType(type)}
@@ -123,28 +109,15 @@ const HomeComponent = () => {
         ))}
       </div>
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {tables
-          .filter((table) => table.type === filterType)
-          .map((table, index) =>
-            filterType === 'PS' ? (
-              <PSRelayCard
-                key={table.id}
-                tableData={table as PlaystationManagement}
-                socket={socket}
-                isConnected={isSocketConnected}
-                promos={promos}
-              />
-            ) : (
-              <RelayCard
-                key={table.id}
-                id={index + 1}
-                tableData={table as TableManagement}
-                onPaymentComplete={addPayment}
-                promos={promos}
-                activeSession={activeSessions.get(table.id) || null}
-              />
-            )
-          )}
+        {filteredTables.map((table) => (
+          <PSRelayCard
+            key={table.id}
+            tableData={table as PlaystationManagement}
+            socket={socket}
+            isConnected={isSocketConnected}
+            promos={promos}
+          />
+        ))}
       </div>
     </div>
   )

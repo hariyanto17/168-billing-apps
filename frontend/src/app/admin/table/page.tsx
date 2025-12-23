@@ -5,7 +5,7 @@ import { useAppDispatch } from '@/hooks/useAppDispatch'
 import { RootState } from '@/lib/redux/store'
 import { PlaystationManagement, Table } from '@/utils/interface'
 import { collection, doc, getDocs, setDoc, updateDoc } from 'firebase/firestore'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useSelector } from 'react-redux'
 
 interface PriceTier {
@@ -20,7 +20,7 @@ const TableManagement = () => {
   const { showSuccessAlert } = useAppDispatch()
   const { currentUser: user } = useSelector((state: RootState) => state.user)
 
-  const [filterType, setFilterType] = useState<'PS' | 'standard' | 'vip'>('PS')
+  const [filterType, setFilterType] = useState<'PS' | 'standard' | 'vip1'>('PS')
 
   useEffect(() => {
     const tablesRef = collection(firestoreDb, 'tables')
@@ -36,7 +36,7 @@ const TableManagement = () => {
             name: `PS ${i + 1}`,
             pricingTiers: [
               { from: '10:00', to: '18:00', price: 15000 },
-              { from: '17:01', to: '04:00', price: 15000 },
+              { from: '18:01', to: '04:00', price: 15000 },
             ],
             switch: (i % 3) + 1,
             type: 'PS',
@@ -57,22 +57,9 @@ const TableManagement = () => {
         //     type: 'standard',
         //   }
         // }
-        // // Generate VIP Billiard Tables
-        // for (let i = 0; i < 8; i++) {
-        //   const tableId = `VIP-${i + 1}`
-        //   initialTablesData[tableId] = {
-        //     name: `VIP ${i + 1}`,
-        //     pricingTiers: [
-        //       { from: '10:00', to: '18:00', price: 50000 },
-        //       { from: '18:01', to: '02:00', price: 75000 },
-        //     ],
-        //     deviceId: `ESP-VIP-${i + 1}`,
-        //     switch: 1,
-        //     type: 'vip',
-        //   }
-        // }
+        // Generate VIP Billiard Tables
       }
-      
+
       if (!snapshot.empty) {
         const tablesArray = snapshot.docs
           .map((doc) => ({ id: doc.id, ...(doc.data() as Omit<Table, 'id'>) }))
@@ -84,6 +71,27 @@ const TableManagement = () => {
 
     initializeAndFetchTables()
   }, [user])
+
+  const initTabelVip = useCallback(async () => {
+    for (let i = 0; i < 8; i++) {
+      const tableId = `VIP-${i + 1}`
+      const tableData: Omit<PlaystationManagement, 'id'> = {
+        name: `VIP ${i + 1}`,
+        pricingTiers: [
+          { from: '10:00', to: '18:00', price: 35000 },
+          { from: '18:01', to: '02:00', price: 35000 },
+        ],
+        switch: (i % 3) + 1,
+        type: 'Meja',
+      }
+
+      await setDoc(doc(firestoreDb, 'tables', tableId), tableData)
+    }
+  }, [])
+
+  useEffect(() => {
+    initTabelVip()
+  }, [])
 
   const handlePriceChange = (
     tableId: string,
@@ -124,7 +132,7 @@ const TableManagement = () => {
         Table Management
       </h1>
       <div className="mb-6 flex gap-4">
-        {(['PS', 'standard', 'vip'] as const).map((type) => (
+        {(['PS', 'standard', 'vip1'] as const).map((type) => (
           <button
             key={type}
             onClick={() => setFilterType(type)}

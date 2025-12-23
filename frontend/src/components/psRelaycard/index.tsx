@@ -25,7 +25,7 @@ const PSRelayCard = ({
   isConnected,
   promos,
 }: PSRelayCardProps) => {
-  const { name, pricingTiers } = tableData
+  const { name, pricingTiers, type } = tableData
   const { currentUser: user } = useSelector((state: RootState) => state.user)
   const { showErrorAlert, showWarningAlert } = useAppDispatch()
 
@@ -76,7 +76,7 @@ const PSRelayCard = ({
         on: targetStatus,
         duration,
         paymentType: paymentMethod,
-        transactionType: 'PS',
+        transactionType: type,
         createBy: user.name,
         tableNumber: name.split(' ').pop(),
         paymentOption,
@@ -84,7 +84,6 @@ const PSRelayCard = ({
         promos,
         selectedPromoId,
       }
-      console.log('data', data)
 
       socket.emit('control_relay', data)
     } else {
@@ -104,7 +103,7 @@ const PSRelayCard = ({
     const durationInMs =
       selectedDuration === 'open'
         ? Infinity
-        : selectedDuration * 3600 * 1000 + BOOT_TIME_MS
+        : selectedDuration * 3600 * 1000 + (type === 'PS' ? BOOT_TIME_MS : 0)
 
     setShowPaymentForm(false)
     emitSocketEvent(true, durationInMs)
@@ -180,6 +179,7 @@ const PSRelayCard = ({
               setPaymentMethod={setPaymentMethod}
               promos={promos}
               handleTurnOn={handleStartPayNow}
+              type={type}
             />
           ) : (
             <button
@@ -195,6 +195,7 @@ const PSRelayCard = ({
               <PaymentOption
                 paymentMethod={paymentMethod}
                 setPaymentMethod={setPaymentMethod}
+                type={type}
               />
             )}
             <button
