@@ -15,7 +15,7 @@ interface PaymentData {
   paymentType: 'tunai' | 'qris'
   timestamp: number
   slotId?: number
-  transactionType: 'table' | 'PS'
+  transactionType: 'Meja' | 'PS'
 }
 
 const Finance = () => {
@@ -150,7 +150,7 @@ const Finance = () => {
     payments.forEach((payment) => {
       if (aggregatedData[payment.date]) {
         const daily = aggregatedData[payment.date]
-        if (payment.transactionType === 'table') {
+        if (payment.transactionType === 'Meja') {
           if (payment.paymentType === 'tunai') {
             daily.table.tunai += payment.amount
             totals.tableTunai += payment.amount
