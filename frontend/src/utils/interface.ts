@@ -61,7 +61,7 @@ export interface PriceTier {
 }
 
 export interface PlaystationManagement {
-  type: 'PS'
+  type: 'PS' | 'Meja'
   switch: number
   id: string
   name: string

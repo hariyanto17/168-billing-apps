@@ -25,7 +25,7 @@ const PSRelayCard = ({
   isConnected,
   promos,
 }: PSRelayCardProps) => {
-  const { name, pricingTiers } = tableData
+  const { name, pricingTiers, type } = tableData
   const { currentUser: user } = useSelector((state: RootState) => state.user)
   const { showErrorAlert, showWarningAlert } = useAppDispatch()
 
@@ -76,7 +76,7 @@ const PSRelayCard = ({
         on: targetStatus,
         duration,
         paymentType: paymentMethod,
-        transactionType: 'PS',
+        transactionType: type,
         createBy: user.name,
         tableNumber: name.split(' ').pop(),
         paymentOption,
@@ -179,6 +179,7 @@ const PSRelayCard = ({
               setPaymentMethod={setPaymentMethod}
               promos={promos}
               handleTurnOn={handleStartPayNow}
+              type={type}
             />
           ) : (
             <button
@@ -194,6 +195,7 @@ const PSRelayCard = ({
               <PaymentOption
                 paymentMethod={paymentMethod}
                 setPaymentMethod={setPaymentMethod}
+                type={type}
               />
             )}
             <button

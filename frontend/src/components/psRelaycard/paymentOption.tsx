@@ -3,11 +3,13 @@ import React from 'react'
 const PaymentOption = ({
   paymentMethod,
   setPaymentMethod,
+  type,
 }: {
   paymentMethod: 'tunai' | 'qris' | 'bb'
   setPaymentMethod: React.Dispatch<
     React.SetStateAction<'tunai' | 'qris' | 'bb'>
   >
+  type: 'PS' | 'Meja'
 }) => {
   return (
     <>
@@ -25,12 +27,14 @@ const PaymentOption = ({
         >
           <span className="text-xs font-semibold">QRIS</span>
         </div>
-        <div
-          className={`border-accent-silver text-accent-silver cursor-pointer rounded-xl border px-2 py-1 ${paymentMethod === 'bb' ? 'bg-purple-500 text-white' : ''}`}
-          onClick={() => setPaymentMethod('bb')}
-        >
-          <span className="text-xs font-semibold">BB</span>
-        </div>
+        {type !== 'PS' && (
+          <div
+            className={`border-accent-silver text-accent-silver cursor-pointer rounded-xl border px-2 py-1 ${paymentMethod === 'bb' ? 'bg-purple-500 text-white' : ''}`}
+            onClick={() => setPaymentMethod('bb')}
+          >
+            <span className="text-xs font-semibold">BB</span>
+          </div>
+        )}
       </div>
     </>
   )
