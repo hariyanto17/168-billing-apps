@@ -84,7 +84,6 @@ const PSRelayCard = ({
         promos,
         selectedPromoId,
       }
-      console.log('data', data)
 
       socket.emit('control_relay', data)
     } else {

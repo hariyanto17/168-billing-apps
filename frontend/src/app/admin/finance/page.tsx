@@ -66,7 +66,7 @@ const Finance = () => {
         } else {
           transactionsQuery = query(
             transactionsCollection,
-            where('createBy', '==', user.uid),
+            where('createBy', '==', user.name),
             where('createdAt', '>=', oneWeekAgo)
           )
         }
@@ -94,7 +94,6 @@ const Finance = () => {
             endTime: data.endTime.toDate(),
           }
         })
-        console.log('fetchedPayments', fetchedPayments)
         setPayments(fetchedPayments.sort((a, b) => a.timestamp - b.timestamp))
       } catch (error: any) {
         console.error('Error fetching transactions: ', error)

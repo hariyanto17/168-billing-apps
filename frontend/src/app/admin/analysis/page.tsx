@@ -4,9 +4,11 @@ import DailyIncomeBarChart from '@/components/DailyIncomeBarChart'
 import HourlyVisitsChart from '@/components/HourlyVisitsChart'
 import PopularTableBarChart from '@/components/PopularTableBarChart'
 import { firestoreDb } from '@/config/firebase'
+import { RootState } from '@/lib/redux/store'
 import { ProductItem, TransactionDoc } from '@/utils/interface'
 import { collection, getDocs, query, where } from 'firebase/firestore'
 import { useCallback, useEffect, useState } from 'react'
+import { useSelector } from 'react-redux'
 
 interface TransactionDetail extends TransactionDoc {
   id: string
@@ -16,8 +18,11 @@ interface TransactionDetail extends TransactionDoc {
 const Analysis = () => {
   const [transactions, setTransactions] = useState<TransactionDetail[]>([])
   const [isLoading, setIsLoading] = useState(false)
+  const { currentUser: user } = useSelector((state: RootState) => state.user)
 
   const fetchTransactions = useCallback(async () => {
+    if (!user) return
+
     setIsLoading(true)
     try {
       const transactionsCollection = collection(firestoreDb, 'transactions')
@@ -25,10 +30,21 @@ const Analysis = () => {
       const oneMonthAgo = new Date()
       oneMonthAgo.setMonth(oneMonthAgo.getMonth() - 1)
       oneMonthAgo.setHours(0, 0, 0, 0)
-      const transactionsQuery = query(
-        transactionsCollection,
-        where('createdAt', '>=', oneMonthAgo)
-      )
+
+      let transactionsQuery
+
+      if (user.role === 'admin') {
+        transactionsQuery = query(
+          transactionsCollection,
+          where('createdAt', '>=', oneMonthAgo)
+        )
+      } else {
+        transactionsQuery = query(
+          transactionsCollection,
+          where('createBy', '==', user.name),
+          where('createdAt', '>=', oneMonthAgo)
+        )
+      }
 
       const querySnapshot = await getDocs(transactionsQuery)
       const fetchedTransactions = querySnapshot.docs
@@ -36,6 +52,13 @@ const Analysis = () => {
           id: doc.id,
           ...(doc.data() as TransactionDoc),
         }))
+        // membersihkan data yang totalAmount null, undefined atau 0
+        .filter(
+          (trx) =>
+            trx.totalAmount !== null &&
+            trx.totalAmount !== undefined &&
+            trx.totalAmount !== 0
+        )
         // Membersihkan data yang tidak memiliki startTime atau endTime
         .filter((trx) => trx.startTime && trx.endTime) as TransactionDetail[]
 
@@ -45,7 +68,7 @@ const Analysis = () => {
     } finally {
       setIsLoading(false)
     }
-  }, [])
+  }, [user])
 
   useEffect(() => {
     fetchTransactions()

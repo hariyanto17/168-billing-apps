@@ -17,14 +17,11 @@ export async function POST(req: Request) {
       )
     }
 
-    console.log('deviceId, commands', deviceId, commands)
-
     const result = await contex.request({
       path: `/v1.0/iot-03/devices/${deviceId}/commands`,
       method: 'POST',
       body: { commands },
     })
-    console.log(result)
 
     return NextResponse.json({ result })
   } catch (err: any) {

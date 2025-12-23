@@ -16,7 +16,6 @@ const firebaseConfig = {
 // Validasi untuk memastikan semua variabel env ada
 const requiredConfig = Object.values(firebaseConfig)
 if (requiredConfig.some((value) => value === undefined)) {
-  console.log('requiredConfig', requiredConfig)
   console.error('Firebase config is missing environment variables.')
   // Anda bisa melempar error di sini jika mau
   // throw new Error('Firebase config is missing environment variables.');
@@ -29,6 +28,5 @@ export const app = !getApps().length ? initializeApp(firebaseConfig) : getApp()
 export const firestoreDb = initializeFirestore(app, {
   localCache: memoryLocalCache(),
 })
-
 
 export const firebaseAuth = getAuth(app)

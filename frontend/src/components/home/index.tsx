@@ -43,7 +43,6 @@ const HomeComponent = () => {
               ...(doc.data() as Omit<Table, 'id'>),
             }))
             .sort((a, b) => a.name.localeCompare(b.name))
-            console.log('Fetched tables:', tablesArray)
           setTables(tablesArray as Table[])
         }
 

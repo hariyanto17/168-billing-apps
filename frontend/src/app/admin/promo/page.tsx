@@ -1,7 +1,14 @@
 'use client'
 
 import React, { useState, useEffect } from 'react'
-import { collection, getDocs, addDoc, deleteDoc, updateDoc, doc } from 'firebase/firestore'
+import {
+  collection,
+  getDocs,
+  addDoc,
+  deleteDoc,
+  updateDoc,
+  doc,
+} from 'firebase/firestore'
 import { firestoreDb } from '@/config/firebase'
 import Input from '@/components/input'
 import Button from '@/components/button'
@@ -146,7 +153,7 @@ const PromoManagement = () => {
                 setNewPromo((prev) => ({ ...prev, promoCode: 'PS' }))
               }
             >
-              <span className="text-xs font-semibold">BB</span>
+              <span className="text-xs font-semibold">VIP</span>
             </div>
           </div>
         </div>

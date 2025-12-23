@@ -87,7 +87,7 @@ const TransactionDetailsPage = () => {
         } else {
           transactionsQuery = query(
             transactionsCollection,
-            where('createBy', '==', user.uid),
+            where('createBy', '==', user.name),
             ...baseQueryConstraints
           )
         }
@@ -97,7 +97,6 @@ const TransactionDetailsPage = () => {
           id: doc.id,
           ...(doc.data() as TransactionDoc),
         })) as TransactionDetail[]
-        console.log('fetchedTransactions', fetchedTransactions)
         setTransactions(fetchedTransactions)
       } catch (error) {
         console.error('Error fetching transaction details: ', error)
@@ -208,7 +207,7 @@ const TransactionDetailsPage = () => {
                   <div className="flex justify-between">
                     <span className="text-gray-400">Nomor Meja:</span>
                     <span className="font-medium text-gray-200">
-                      {trx.tableNumber}
+                      {trx.transactionType} {trx.tableNumber}
                     </span>
                   </div>
                   <div className="flex justify-between">
