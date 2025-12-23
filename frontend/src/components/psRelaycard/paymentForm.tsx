@@ -1,6 +1,6 @@
 import React from 'react'
 import Input from '../input'
-import { Promo } from '@/utils/interface'
+import { ProductManagement, Promo } from '@/utils/interface'
 import PaymentOption from './paymentOption'
 
 interface PaymentFormProps {
@@ -18,7 +18,7 @@ interface PaymentFormProps {
     React.SetStateAction<'tunai' | 'qris' | 'bb'>
   >
   handleTurnOn: () => void
-  type: 'PS' | 'Meja'
+  type: ProductManagement['type']
 }
 
 const PaymentForm = ({

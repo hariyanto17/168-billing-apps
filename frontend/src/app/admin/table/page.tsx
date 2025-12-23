@@ -3,9 +3,9 @@ import Input from '@/components/input'
 import { firestoreDb } from '@/config/firebase'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
 import { RootState } from '@/lib/redux/store'
-import { PlaystationManagement, Table } from '@/utils/interface'
+import { ProductManagement } from '@/utils/interface'
 import { collection, doc, getDocs, setDoc, updateDoc } from 'firebase/firestore'
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSelector } from 'react-redux'
 
 interface PriceTier {
@@ -15,7 +15,7 @@ interface PriceTier {
 }
 
 const TableManagement = () => {
-  const [tables, setTables] = useState<Table[]>([])
+  const [tables, setTables] = useState<ProductManagement[]>([])
   const [loading, setLoading] = useState(true)
   const { showSuccessAlert } = useAppDispatch()
   const { currentUser: user } = useSelector((state: RootState) => state.user)
@@ -32,7 +32,7 @@ const TableManagement = () => {
       if (snapshot.empty && user?.role === 'admin') {
         for (let i = 0; i < 8; i++) {
           const tableId = `PS-${i + 1}`
-          const tableData: Omit<PlaystationManagement, 'id'> = {
+          const tableData: Omit<ProductManagement, 'id'> = {
             name: `PS ${i + 1}`,
             pricingTiers: [
               { from: '10:00', to: '18:00', price: 15000 },
@@ -62,36 +62,18 @@ const TableManagement = () => {
 
       if (!snapshot.empty) {
         const tablesArray = snapshot.docs
-          .map((doc) => ({ id: doc.id, ...(doc.data() as Omit<Table, 'id'>) }))
+          .map((doc) => ({
+            id: doc.id,
+            ...(doc.data() as Omit<ProductManagement, 'id'>),
+          }))
           .sort((a, b) => a.name.localeCompare(b.name))
-        setTables(tablesArray as Table[])
+        setTables(tablesArray as ProductManagement[])
       }
       setLoading(false)
     }
 
     initializeAndFetchTables()
   }, [user])
-
-  const initTabelVip = useCallback(async () => {
-    for (let i = 0; i < 8; i++) {
-      const tableId = `VIP-${i + 1}`
-      const tableData: Omit<PlaystationManagement, 'id'> = {
-        name: `VIP ${i + 1}`,
-        pricingTiers: [
-          { from: '10:00', to: '18:00', price: 35000 },
-          { from: '18:01', to: '02:00', price: 35000 },
-        ],
-        switch: (i % 3) + 1,
-        type: 'Meja',
-      }
-
-      await setDoc(doc(firestoreDb, 'tables', tableId), tableData)
-    }
-  }, [])
-
-  useEffect(() => {
-    initTabelVip()
-  }, [])
 
   const handlePriceChange = (
     tableId: string,

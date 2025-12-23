@@ -3,7 +3,7 @@
 import { useAppDispatch } from '@/hooks/useAppDispatch'
 import { RootState } from '@/lib/redux/store'
 import { formatTime } from '@/utils/formatTime'
-import { PlaystationManagement, Promo } from '@/utils/interface'
+import { ProductManagement, Promo } from '@/utils/interface'
 import { useEffect, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { Socket } from 'socket.io-client'
@@ -11,7 +11,7 @@ import PaymentForm from './paymentForm'
 import PaymentOption from './paymentOption'
 
 interface PSRelayCardProps {
-  tableData: PlaystationManagement
+  tableData: ProductManagement
   socket: Socket | null
   isConnected: boolean
   promos: Promo[]
@@ -78,7 +78,7 @@ const PSRelayCard = ({
         paymentType: paymentMethod,
         transactionType: type,
         createBy: user.name,
-        tableNumber: name.split(' ').pop(),
+        tableNumber: relayNumber,
         paymentOption,
         pricingTiers,
         promos,

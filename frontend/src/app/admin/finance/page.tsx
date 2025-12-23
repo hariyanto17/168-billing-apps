@@ -1,7 +1,7 @@
 'use client'
 import { firestoreDb } from '@/config/firebase'
 import { RootState } from '@/lib/redux/store'
-import { TransactionDoc } from '@/utils/interface'
+import { ProductManagement, TransactionDoc } from '@/utils/interface'
 import { toYYYYMMDD } from '@/utils/toYYYYMMDD'
 import { collection, getDocs, query, where } from 'firebase/firestore'
 import { useRouter } from 'next/navigation'
@@ -15,7 +15,7 @@ interface PaymentData {
   paymentType: 'tunai' | 'qris'
   timestamp: number
   slotId?: number
-  transactionType: 'Meja' | 'PS'
+  transactionType: ProductManagement['type']
 }
 
 const Finance = () => {
@@ -150,7 +150,7 @@ const Finance = () => {
     payments.forEach((payment) => {
       if (aggregatedData[payment.date]) {
         const daily = aggregatedData[payment.date]
-        if (payment.transactionType === 'Meja') {
+        if (payment.transactionType === 'vip1') {
           if (payment.paymentType === 'tunai') {
             daily.table.tunai += payment.amount
             totals.tableTunai += payment.amount

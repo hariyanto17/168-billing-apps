@@ -1,3 +1,4 @@
+import { ProductManagement } from '@/utils/interface'
 import React from 'react'
 
 const PaymentOption = ({
@@ -9,7 +10,7 @@ const PaymentOption = ({
   setPaymentMethod: React.Dispatch<
     React.SetStateAction<'tunai' | 'qris' | 'bb'>
   >
-  type: 'PS' | 'Meja'
+  type: ProductManagement['type']
 }) => {
   return (
     <>

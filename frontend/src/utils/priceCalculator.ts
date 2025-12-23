@@ -1,7 +1,7 @@
-import { PlaystationManagement, Promo } from '@/utils/interface'
+import { ProductManagement, Promo } from '@/utils/interface'
 
 export const calculateHourlyRate = (
-  pricingTiers: PlaystationManagement['pricingTiers'] | undefined
+  pricingTiers: ProductManagement['pricingTiers'] | undefined
 ): number => {
   if (!pricingTiers || pricingTiers.length === 0) {
     return 0

@@ -4,7 +4,7 @@ import { DEFAULT_PORT, SERIAL_BAUD_RATE } from "./constants.js";
 let port = null;
 
 export const initializeSerialPort = () => {
-  const portPath = process.env.SERIAL_PORT || DEFAULT_PORT;
+  const portPath = process.platform === "win32" ? "COM3" : (process.platform === "darwin" ? "/dev/cu.usbserial-10" : "/dev/ttyUSB0");
 
   try {
     port = new SerialPort({

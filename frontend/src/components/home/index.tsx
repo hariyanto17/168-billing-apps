@@ -1,29 +1,19 @@
 'use client'
 
 import { firestoreDb } from '@/config/firebase'
-import { RootState } from '@/lib/redux/store'
-import {
-  ActiveSession,
-  PaymentData,
-  PlaystationManagement,
-  Promo,
-  Table,
-  TableManagement,
-} from '@/utils/interface'
-import { collection, getDocs } from 'firebase/firestore'
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useSelector } from 'react-redux'
-import RelayCard from '../relayCard'
-import PSRelayCard from '../psRelaycard'
 import useSocket from '@/hooks/useSocket'
+import { RootState } from '@/lib/redux/store'
+import { ProductManagement, Promo } from '@/utils/interface'
+import { collection, getDocs } from 'firebase/firestore'
+import { useEffect, useMemo, useState } from 'react'
+import { useSelector } from 'react-redux'
+import PSRelayCard from '../psRelaycard'
 
 const HomeComponent = () => {
-  const [filterType, setFilterType] = useState<'PS' | 'standard' | 'Meja'>('PS')
-  const [tables, setTables] = useState<Table[]>([])
+  const [filterType, setFilterType] = useState<'PS' | 'vip2' | 'vip1'>('PS')
+  const [tables, setTables] = useState<ProductManagement[]>([])
   const [promos, setPromos] = useState<Promo[]>([])
-  const [activeSessions, setActiveSessions] = useState<
-    Map<string, ActiveSession>
-  >(new Map())
+
   const [loading, setLoading] = useState(true)
   const { currentUser } = useSelector((state: RootState) => state.user)
 
@@ -39,10 +29,10 @@ const HomeComponent = () => {
           const tablesArray = tablesSnapshot.docs
             .map((doc) => ({
               id: doc.id,
-              ...(doc.data() as Omit<Table, 'id'>),
+              ...(doc.data() as Omit<ProductManagement, 'id'>),
             }))
             .sort((a, b) => a.name.localeCompare(b.name))
-          setTables(tablesArray as Table[])
+          setTables(tablesArray as ProductManagement[])
         }
 
         // Fetch promos
@@ -69,8 +59,6 @@ const HomeComponent = () => {
     return tables.filter((table) => table.type === filterType)
   }, [tables, filterType])
 
-  console.log('filteredTables', filterType, filteredTables)
-
   if (loading) {
     return (
       <div className="container mx-auto py-2 text-center text-white">
@@ -90,7 +78,7 @@ const HomeComponent = () => {
         </h1>
       </div>
       <div className="mb-6 flex gap-4">
-        {(['PS', 'standard', 'Meja'] as const).map((type) => (
+        {(['PS', 'vip1', 'vip2'] as const).map((type) => (
           <button
             key={type}
             onClick={() => setFilterType(type)}
@@ -102,9 +90,9 @@ const HomeComponent = () => {
           >
             {type === 'PS'
               ? 'PlayStation'
-              : type === 'standard'
-                ? 'Billiard Standard'
-                : 'Billiard VIP'}
+              : type === 'vip1'
+                ? 'Billiard VIP 1'
+                : 'Billiard VIP 2'}
           </button>
         ))}
       </div>
@@ -112,7 +100,7 @@ const HomeComponent = () => {
         {filteredTables.map((table) => (
           <PSRelayCard
             key={table.id}
-            tableData={table as PlaystationManagement}
+            tableData={table as ProductManagement}
             socket={socket}
             isConnected={isSocketConnected}
             promos={promos}

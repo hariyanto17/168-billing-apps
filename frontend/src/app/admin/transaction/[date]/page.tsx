@@ -207,7 +207,9 @@ const TransactionDetailsPage = () => {
                   <div className="flex justify-between">
                     <span className="text-gray-400">Nomor Meja:</span>
                     <span className="font-medium text-gray-200">
-                      {trx.transactionType} {trx.tableNumber}
+                      {trx.transactionType === 'PS'
+                        ? `${trx.transactionType} ${trx.tableNumber}`
+                        : `${trx.transactionType} Meja ${trx.tableNumber}`}
                     </span>
                   </div>
                   <div className="flex justify-between">
