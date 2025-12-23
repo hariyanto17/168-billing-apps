@@ -29,7 +29,7 @@ const TransactionDetailsPage = () => {
 
   const [transactions, setTransactions] = useState<TransactionDetail[]>([])
   const [isLoading, setIsLoading] = useState(true)
-  const [filterType, setFilterType] = useState<'all' | 'PS' | 'table'>('all')
+  const [filterType, setFilterType] = useState<'all' | 'PS' | 'Meja'>('all')
 
   const date = params.date as string
 
@@ -61,10 +61,10 @@ const TransactionDetailsPage = () => {
       setIsLoading(true)
       try {
         // Define the business day range based on the date parameter
-        // Starts at 02:00 on the given date
-        const startDate = new Date(`${date}T02:00:00`)
+        // Starts at 05:00 on the given date
+        const startDate = new Date(`${date}T05:00:00`)
 
-        // Ends at 01:59:59 on the next day (which is the same as < 02:00 on the next day)
+        // Ends at 04:59:59 on the next day (which is the same as < 05:00 on the next day)
         const endDate = new Date(startDate)
         endDate.setDate(startDate.getDate() + 1)
 
@@ -173,9 +173,9 @@ const TransactionDetailsPage = () => {
           PS
         </button>
         <button
-          onClick={() => setFilterType('table')}
+          onClick={() => setFilterType('Meja')}
           className={
-            filterType === 'table'
+            filterType === 'Meja'
               ? 'bg-primary-cta text-primary-cta border-accent-light text-accent-silver rounded-sm border p-1'
               : 'bg-secondary-dark text-accent-silver border-accent-silver rounded-sm border p-1'
           }

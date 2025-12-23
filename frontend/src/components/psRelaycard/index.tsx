@@ -103,7 +103,7 @@ const PSRelayCard = ({
     const durationInMs =
       selectedDuration === 'open'
         ? Infinity
-        : selectedDuration * 3600 * 1000 + BOOT_TIME_MS
+        : selectedDuration * 3600 * 1000 + (type === 'PS' ? BOOT_TIME_MS : 0)
 
     setShowPaymentForm(false)
     emitSocketEvent(true, durationInMs)
