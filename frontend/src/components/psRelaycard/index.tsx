@@ -11,6 +11,7 @@ import { useSelector } from 'react-redux'
 import { Socket } from 'socket.io-client'
 import PaymentForm from './paymentForm'
 import PaymentOption from './paymentOption'
+import TimerOption from './timerOption'
 
 interface PSRelayCardProps {
   tableData: ProductManagement
@@ -40,6 +41,7 @@ const PSRelayCard = ({
   const [runningTimeSeconds, setRunningTimeSeconds] = useState(0)
   const [remainingTimeSeconds, setRemainingTimeSeconds] = useState(0)
   const [showPaymentForm, setShowPaymentForm] = useState(false)
+  const [isAddingTime, setIsAddingTime] = useState(false)
   const [paymentMethod, setPaymentMethod] = useState<'tunai' | 'qris' | 'bb'>(
     'tunai'
   )
@@ -91,12 +93,11 @@ const PSRelayCard = ({
     }
   }, [socket, key, id])
 
-  const emitSocketEvent = (targetStatus: boolean, duration: number) => {
-
-    if (type !== process.env.NEXT_PUBLIC_ABLE_TO_ACCESS) {
-      return showWarningAlert(`Anda tidak memiliki akses untuk mengoperasikan ${type}.`)
-    }
-
+  const emitSocketEvent = (
+    targetStatus: boolean,
+    duration: number,
+    isExtension = false
+  ) => {
     if (socket && isConnected) {
       const data = {
         customerName,
@@ -112,6 +113,8 @@ const PSRelayCard = ({
         promos,
         selectedPromoId,
         tableId: id,
+        isExtension,
+        previousTransactionId: pendingTransaction?.id,
       }
 
       socket.emit('control_relay', data)
@@ -136,6 +139,21 @@ const PSRelayCard = ({
 
     setShowPaymentForm(false)
     emitSocketEvent(true, durationInMs)
+  }
+
+  const handleAddTime = () => {
+    if (selectedDuration === 0) {
+      return showErrorAlert('Durasi tambahan harus dipilih.')
+    }
+
+    const durationInMs =
+      selectedDuration === 'open' ? Infinity : selectedDuration * 3600 * 1000
+
+    emitSocketEvent(true, durationInMs, true)
+    setIsAddingTime(false)
+    setPendingTransaction(null)
+    setSelectedDuration(0)
+    setSelectedPromoId(null)
   }
 
   const handlePromoChange = (promoId: string) => {
@@ -210,28 +228,76 @@ const PSRelayCard = ({
 
       <div className="mt-auto flex flex-col gap-3">
         {pendingTransaction ? (
-          <>
-            <div className="mb-2 rounded bg-gray-700 p-2 text-sm">
-              <p className="font-bold text-yellow-400">Menunggu Pembayaran</p>
-              <p className="text-gray-300">
-                Customer: {pendingTransaction.customerName}
-              </p>
-              <p className="font-bold text-white">
-                Rp {pendingTransaction.amount.toLocaleString('id-ID')}
-              </p>
+          isAddingTime ? (
+            <div className="bg-secondary-dark flex flex-col gap-2 rounded-lg p-3">
+              <p className="text-sm font-bold text-white">Tambah Waktu</p>
+              <select
+                value={selectedPromoId || ''}
+                onChange={(e) => handlePromoChange(e.target.value)}
+                className="w-full rounded-md border border-gray-500 bg-gray-800 p-2 text-gray-200 focus:border-purple-500 focus:outline-none"
+              >
+                <option value="">Pilih Promo (Opsional)</option>
+                {promos.map((promo) => (
+                  <option key={promo.id} value={promo.id}>
+                    {promo.name} ({promo.totalHour} Jam - Rp{' '}
+                    {promo.price.toLocaleString('id-ID')})
+                  </option>
+                ))}
+              </select>
+              <TimerOption
+                selectedDuration={selectedDuration}
+                setSelectedDuration={setSelectedDuration}
+                selectedPromoId={selectedPromoId}
+              />
+              <div className="flex gap-2">
+                <button
+                  onClick={handleAddTime}
+                  className="flex-1 rounded-xl bg-blue-600 p-2 font-semibold text-white hover:bg-blue-700"
+                >
+                  Simpan
+                </button>
+                <button
+                  onClick={() => {
+                    setIsAddingTime(false)
+                    setSelectedDuration(0)
+                    setSelectedPromoId(null)
+                  }}
+                  className="flex-1 rounded-xl bg-gray-600 p-2 font-semibold text-white hover:bg-gray-500"
+                >
+                  Batal
+                </button>
+              </div>
             </div>
-            <PaymentOption
-              paymentMethod={paymentMethod}
-              setPaymentMethod={setPaymentMethod}
-              type={type}
-            />
-            <button
-              onClick={handleCompletePendingPayment}
-              className="cursor-pointer rounded-xl bg-green-600 p-1 font-semibold text-white hover:bg-green-700"
-            >
-              Simpan Pembayaran
-            </button>
-          </>
+          ) : (
+            <>
+              <div className="mb-2 rounded bg-gray-700 p-2 text-sm">
+                <p className="font-bold text-yellow-400">Menunggu Pembayaran</p>
+                <p className="text-gray-300">
+                  Customer: {pendingTransaction.customerName}
+                </p>
+                <p className="font-bold text-white">
+                  Rp {pendingTransaction.amount.toLocaleString('id-ID')}
+                </p>
+              </div>
+              <PaymentOption
+                paymentMethod={paymentMethod}
+                setPaymentMethod={setPaymentMethod}
+                type={type}
+              />
+              <button
+                onClick={handleCompletePendingPayment}
+                className="cursor-pointer rounded-xl bg-green-600 p-1 font-semibold text-white hover:bg-green-700"
+              >
+                Simpan Pembayaran
+              </button>
+              <button
+                onClick={() => setIsAddingTime(true)}
+                className="cursor-pointer rounded-xl bg-blue-600 p-1 font-semibold text-white hover:bg-blue-700"
+              >
+                Tambah Waktu
+              </button>
+            </>
+          )
         ) : status === 'off' ? (
           showPaymentForm ? (
             <PaymentForm
@@ -259,19 +325,71 @@ const PSRelayCard = ({
           )
         ) : (
           <>
-            {paymentOption === 'later' && (
-              <PaymentOption
-                paymentMethod={paymentMethod}
-                setPaymentMethod={setPaymentMethod}
-                type={type}
-              />
+            {isAddingTime ? (
+              <div className="bg-secondary-dark flex flex-col gap-2 rounded-lg p-3">
+                <p className="text-sm font-bold text-white">Tambah Waktu</p>
+                <select
+                  value={selectedPromoId || ''}
+                  onChange={(e) => handlePromoChange(e.target.value)}
+                  className="w-full rounded-md border border-gray-500 bg-gray-800 p-2 text-gray-200 focus:border-purple-500 focus:outline-none"
+                >
+                  <option value="">Pilih Promo (Opsional)</option>
+                  {promos.map((promo) => (
+                    <option key={promo.id} value={promo.id}>
+                      {promo.name} ({promo.totalHour} Jam - Rp{' '}
+                      {promo.price.toLocaleString('id-ID')})
+                    </option>
+                  ))}
+                </select>
+                <TimerOption
+                  selectedDuration={selectedDuration}
+                  setSelectedDuration={setSelectedDuration}
+                  selectedPromoId={selectedPromoId}
+                />
+                <div className="flex gap-2">
+                  <button
+                    onClick={handleAddTime}
+                    className="flex-1 rounded-xl bg-blue-600 p-2 font-semibold text-white hover:bg-blue-700"
+                  >
+                    Simpan
+                  </button>
+                  <button
+                    onClick={() => {
+                      setIsAddingTime(false)
+                      setSelectedDuration(0)
+                      setSelectedPromoId(null)
+                    }}
+                    className="flex-1 rounded-xl bg-gray-600 p-2 font-semibold text-white hover:bg-gray-500"
+                  >
+                    Batal
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                {paymentOption === 'later' && (
+                  <PaymentOption
+                    paymentMethod={paymentMethod}
+                    setPaymentMethod={setPaymentMethod}
+                    type={type}
+                  />
+                )}
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => setIsAddingTime(true)}
+                    className="bg-primary-cta text-accent-silver flex-1 cursor-pointer rounded-xl p-1 font-semibold hover:font-bold"
+                  >
+                    Tambah Waktu
+                  </button>
+                  <button
+                    onClick={handleTurnOff}
+                    className="bg-primary-cta text-accent-silver flex-1 cursor-pointer rounded-xl p-1 font-semibold hover:font-bold"
+                  >
+                    {paymentOption === 'later' ? 'Matikan & Bayar' : 'Matikan'}
+                  </button>
+                </div>
+              </>
             )}
-            <button
-              onClick={handleTurnOff}
-              className="bg-primary-cta text-accent-silver cursor-pointer rounded-xl p-1 font-semibold hover:font-bold"
-            >
-              {paymentOption === 'later' ? 'Matikan & Bayar' : 'Matikan'}
-            </button>
           </>
         )}
       </div>
