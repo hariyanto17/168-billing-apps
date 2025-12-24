@@ -45,7 +45,7 @@ initializeFirebase();
 // await initializePrisma();
 
 // Initialize Serial Port
-// initializeSerialPort();
+initializeSerialPort();
 
 // Initialize Relay State
 initializeRelayState();
@@ -95,7 +95,6 @@ const getPublicState = () => {
  */
 const broadcast = () => {
   const state = getPublicState();
-  console.log("   Broadcasting state:", state);
   for (let i = 1; i <= RELAY_COUNT; i++) {
     io.emit(`relay${i}Update`, state[i]);
   }
