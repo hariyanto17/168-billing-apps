@@ -2,6 +2,7 @@ import React from 'react'
 import Input from '../input'
 import { ProductManagement, Promo } from '@/utils/interface'
 import PaymentOption from './paymentOption'
+import TimerOption from './timerOption'
 
 interface PaymentFormProps {
   customerName: string
@@ -47,7 +48,7 @@ const PaymentForm = ({
       <select
         value={selectedPromoId || ''}
         onChange={(e) => handlePromoChange(e.target.value)}
-        className="w-full rounded-md border border-gray-500 p-2 text-gray-200 focus:border-purple-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+        className="w-full rounded-md border border-gray-500 bg-gray-800 p-2 text-gray-200 focus:border-purple-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
       >
         <option value="">Pilih Promo</option>
         {promos.map((promo) => (
@@ -57,27 +58,12 @@ const PaymentForm = ({
           </option>
         ))}
       </select>
-      <select
-        value={selectedDuration}
-        disabled={!!selectedPromoId}
-        onChange={(e) =>
-          setSelectedDuration(
-            e.target.value === 'open' ? 'open' : Number(e.target.value)
-          )
-        }
-        className="w-full rounded-md border border-gray-500 p-2 text-gray-200 focus:border-purple-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        <option value={0} disabled>
-          Pilih Durasi
-        </option>
-        <option value="open">Open</option>
+      <TimerOption
+        selectedDuration={selectedDuration}
+        setSelectedDuration={setSelectedDuration}
+        selectedPromoId={selectedPromoId}
+      />
 
-        {[...Array(4)].map((_, i) => (
-          <option key={i + 1} value={i + 1}>
-            {i + 1} Jam
-          </option>
-        ))}
-      </select>
       <p className="text-accent-silver text-sm">Bayarnya :</p>
       <div className="flex gap-2">
         <div
