@@ -32,6 +32,7 @@ export const setupSocketHandlers = (io, broadcastFn) => {
           remaining: r.endTime ? Math.max(0, r.endTime - now) : 0,
           running: r.on && r.startTime ? now - r.startTime : 0,
           metadata: r.metadata,
+          pendingPayment: r.pendingPayment || null,
         };
       }
       return state;
@@ -88,6 +89,7 @@ export const setupSocketHandlers = (io, broadcastFn) => {
             },
             pricingTiers,
             promos,
+            pendingPayment: null, // Reset pending payment saat relay dinyalakan
           });
         } else {
           // Relay dimatikan manual - hitung dan simpan transaction
@@ -165,6 +167,17 @@ export const setupSocketHandlers = (io, broadcastFn) => {
         broadcastFn();
       } catch (err) {
         console.error("!!! Error in 'control_relay' handler:", err);
+      }
+    });
+
+    // Listen event penyelesaian pembayaran dari client
+    socket.on("resolve_payment", (data) => {
+      const { relay } = data;
+      const relayState = getRelayState();
+      if (relayState[relay] && relayState[relay].pendingPayment) {
+        updateRelayState(relay, { pendingPayment: null });
+        saveStateToFile();
+        broadcastFn();
       }
     });
   });

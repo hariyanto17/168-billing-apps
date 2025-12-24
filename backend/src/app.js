@@ -85,6 +85,7 @@ const getPublicState = () => {
       metadata: r.metadata,
       hourlyRate,
       currentPayment: paymentData.amount,
+      pendingPayment: r.pendingPayment || null,
     };
   }
   return state;

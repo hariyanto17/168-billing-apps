@@ -7,6 +7,7 @@ import {
   setRelayTimer,
   clearRelayTimer,
   resetRelay,
+  clearRelayTimer,
 } from "./relayState.js";
 import { saveTransaction } from "./firebaseService.js";
 import { calculateFinalPayment } from "../priceCalculator.js";
@@ -33,6 +34,7 @@ export const saveStateToFile = () => {
         metadata: r.metadata,
         pricingTiers: r.pricingTiers,
         promos: r.promos,
+        pendingPayment: r.pendingPayment,
       };
     }
 
@@ -61,6 +63,7 @@ export const loadStateFromFile = (broadcastFn, io) => {
           metadata: savedState[i].metadata,
           pricingTiers: savedState[i].pricingTiers || [],
           promos: savedState[i].promos || [],
+          pendingPayment: savedState[i].pendingPayment || null,
         });
 
         // Recovery: jika ada relay yang masih ON setelah crash
@@ -143,19 +146,25 @@ export const handleRelayTimeout = async (relayNumber, broadcastFn, io) => {
         promoName: paymentDetails.promoName || undefined,
       });
 
-      // Jika paymentOption = 'later', beri tahu frontend bahwa pembayaran pending
-      if (metadata?.paymentOption === "later" && io) {
-        io.emit("payment_pending", {
-          relay: relayNumber,
-          transactionId: docRef?.id,
-          amount: finalAmount,
-          customerName: metadata.customerName,
-          tableId,
+      // Jika paymentOption = 'later', simpan state pendingPayment
+      if (metadata?.paymentOption === "later") {
+        clearRelayTimer(relayNumber);
+        updateRelayState(relayNumber, {
+          on: false,
+          startTime: null,
+          endTime: null,
+          pendingPayment: {
+            transactionId: docRef?.id,
+            amount: finalAmount,
+            customerName: metadata.customerName,
+            tableId,
+          },
         });
+      } else {
+        resetRelay(relayNumber);
       }
     }
 
-    resetRelay(relayNumber);
     saveStateToFile();
     broadcastFn();
   } catch (err) {
