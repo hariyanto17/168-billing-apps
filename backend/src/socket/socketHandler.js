@@ -64,7 +64,7 @@ export const setupSocketHandlers = (io, broadcastFn) => {
         clearRelayTimer(relay);
 
         // 2. Kirim perintah ke hardware
-        // await sendRelay(relay, on);
+        await sendRelay(relay, on);
         updateRelayState(relay, { on });
 
         if (on) {
