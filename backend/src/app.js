@@ -45,7 +45,7 @@ initializeFirebase();
 // await initializePrisma();
 
 // Initialize Serial Port
-initializeSerialPort();
+// initializeSerialPort();
 
 // Initialize Relay State
 initializeRelayState();
@@ -65,10 +65,10 @@ const getPublicState = () => {
   for (let i = 1; i <= RELAY_COUNT; i++) {
     const r = relayState[i];
     const hourlyRate = calculateHourlyRate(r.pricingTiers || []);
-    
+
     // Hitung running time dalam detik
     const runningTimeSeconds = r.on && r.startTime ? Math.floor((now - r.startTime) / 1000) : 0;
-    
+
     // Hitung current payment
     const paymentData = calculateCurrentPayment(
       r.metadata?.selectedPromoId || null,
@@ -106,7 +106,7 @@ setupSocketHandlers(io, broadcast);
 
 // ===== SETUP STATE PERSISTENCE =====
 // Load state dari file saat startup
-loadStateFromFile(broadcast);
+loadStateFromFile(broadcast, io);
 
 // ===== SETUP API ROUTES =====
 // Mount kasir offline-first API
