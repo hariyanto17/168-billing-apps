@@ -10,7 +10,7 @@ import { useSelector } from 'react-redux'
 import PSRelayCard from '../psRelaycard'
 
 const HomeComponent = () => {
-  const [filterType, setFilterType] = useState<'PS' | 'vip2' | 'vip1'>('PS')
+  const [filterType, setFilterType] = useState<'PS' | 'vip2' | 'vip1'>('vip1')
   const [tables, setTables] = useState<ProductManagement[]>([])
   const [promos, setPromos] = useState<Promo[]>([])
 
@@ -78,7 +78,7 @@ const HomeComponent = () => {
         </h1>
       </div>
       <div className="mb-6 flex gap-4">
-        {(['PS', 'vip1', 'vip2'] as const).map((type) => (
+        {([ 'vip1','vip2', 'PS'] as const).map((type) => (
           <button
             key={type}
             onClick={() => setFilterType(type)}
