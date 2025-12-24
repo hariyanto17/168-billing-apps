@@ -50,6 +50,9 @@ const PSRelayCard = ({
     if (!socket) return
 
     const handleSocketData = (data: any) => {
+      if (data.on && data.metadata.transactionType !== type) {
+        return
+      }
       setStatus(data.on ? 'on' : 'off')
       setRemainingTimeSeconds(Math.floor(data.remaining / 1000))
       setRunningTimeSeconds(Math.floor(data.running / 1000))
@@ -69,6 +72,11 @@ const PSRelayCard = ({
   }, [socket, key])
 
   const emitSocketEvent = (targetStatus: boolean, duration: number) => {
+
+    if (type !== process.env.NEXT_PUBLIC_ABLE_TO_ACCESS) {
+      return showWarningAlert(`Anda tidak memiliki akses untuk mengoperasikan ${type}.`)
+    }
+
     if (socket && isConnected) {
       const data = {
         customerName,

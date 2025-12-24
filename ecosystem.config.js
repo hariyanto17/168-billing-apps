@@ -4,13 +4,13 @@ module.exports = {
         script: "yarn",
         args: "start",
         env: {
-            PORT: 2104,
+            PORT: 1997,
             HOST: "0.0.0.0"
         },
         exp_backoff_restart_delay: 100,
         max_restarts: 10,
         error_file: "./logs/err.log",
-        cwd: "/home/ps/168ps/apps/backend"
+        cwd: "/home/billiard/Documents/168-billing-apps/backend"
     },
     {
         name: "billiard-fe",
@@ -19,6 +19,6 @@ module.exports = {
         exp_backoff_restart_delay: 100,
         max_restarts: 10,
         error_file: "./logs/err.log",
-        cwd: "/home/ps/168ps/apps/frontend"
+        cwd: "/home/billiard/Documents/168-billing-apps/frontend"
     }]
 }
