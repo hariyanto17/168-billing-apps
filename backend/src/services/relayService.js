@@ -7,7 +7,6 @@ import {
   setRelayTimer,
   clearRelayTimer,
   resetRelay,
-  clearRelayTimer,
 } from "./relayState.js";
 import { saveTransaction } from "./firebaseService.js";
 import { calculateFinalPayment } from "../priceCalculator.js";
