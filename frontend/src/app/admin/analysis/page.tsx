@@ -19,6 +19,15 @@ const Analysis = () => {
   const [transactions, setTransactions] = useState<TransactionDetail[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const { currentUser: user } = useSelector((state: RootState) => state.user)
+  const [showLanscapeAllert, setShowLanscapeAllert] = useState(false)
+
+  useEffect(() => {
+    if (setShowLanscapeAllert) {
+      setTimeout(() => {
+        setShowLanscapeAllert(false)
+      }, 3000)
+    }
+  }, [showLanscapeAllert])
 
   const fetchTransactions = useCallback(async () => {
     if (!user) return
@@ -80,6 +89,20 @@ const Analysis = () => {
 
   return (
     <div className="container mx-auto p-8">
+      {showLanscapeAllert && (
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/50 p-8 text-center md:hidden landscape:hidden">
+          <div className="bg-secondary-dark rounded-xl p-8">
+            <h2 className="text-accent-silver mb-2 text-xl font-bold">
+              Putar Perangkat Anda
+            </h2>
+            <p className="text-gray-400">
+              Mohon gunakan mode landscape untuk melihat grafik dengan lebih
+              jelas.
+            </p>
+          </div>
+        </div>
+      )}
+
       <h1 className="text-accent-silver mb-8 text-center text-2xl font-bold">
         Analisis Transaksi Meja (1 Bulan Terakhir)
       </h1>
