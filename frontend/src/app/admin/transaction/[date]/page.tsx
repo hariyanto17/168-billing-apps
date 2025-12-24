@@ -3,7 +3,11 @@
 import Button from '@/components/button'
 import { firestoreDb } from '@/config/firebase'
 import { RootState } from '@/lib/redux/store'
-import { ProductItem, TransactionDoc } from '@/utils/interface'
+import {
+  ProductItem,
+  ProductManagement,
+  TransactionDoc,
+} from '@/utils/interface'
 import {
   collection,
   deleteDoc,
@@ -29,7 +33,9 @@ const TransactionDetailsPage = () => {
 
   const [transactions, setTransactions] = useState<TransactionDetail[]>([])
   const [isLoading, setIsLoading] = useState(true)
-  const [filterType, setFilterType] = useState<'all' | 'PS' | 'Meja'>('all')
+  const [filterType, setFilterType] = useState<
+    'all' | ProductManagement['type']
+  >('all')
 
   const date = params.date as string
 
@@ -173,14 +179,24 @@ const TransactionDetailsPage = () => {
           PS
         </button>
         <button
-          onClick={() => setFilterType('Meja')}
+          onClick={() => setFilterType('vip1')}
           className={
-            filterType === 'Meja'
+            filterType === 'vip1'
               ? 'bg-primary-cta text-primary-cta border-accent-light text-accent-silver rounded-sm border p-1'
               : 'bg-secondary-dark text-accent-silver border-accent-silver rounded-sm border p-1'
           }
         >
-          Meja
+          VIP 1
+        </button>
+        <button
+          onClick={() => setFilterType('vip2')}
+          className={
+            filterType === 'vip2'
+              ? 'bg-primary-cta text-primary-cta border-accent-light text-accent-silver rounded-sm border p-1'
+              : 'bg-secondary-dark text-accent-silver border-accent-silver rounded-sm border p-1'
+          }
+        >
+          VIP 2
         </button>
       </div>
 

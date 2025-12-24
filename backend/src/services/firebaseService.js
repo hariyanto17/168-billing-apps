@@ -57,7 +57,7 @@ export const saveTransaction = async (data) => {
       safeAmount = Math.max(safeAmount, MIN_TRANSACTION_AMOUNT);
     }
 
-    await db.collection("transactions").add({
+    const docRef = await db.collection("transactions").add({
       ...sanitizedOther,
       startTime: s !== null ? new Date(s) : null,
       endTime: e !== null ? new Date(e) : null,
@@ -69,10 +69,10 @@ export const saveTransaction = async (data) => {
     });
 
     console.log(
-      `   [Firestore] Log tersimpan: Relay ${relay}, Durasi ${durationSeconds !== null ? durationSeconds + 's' : 'n/a'}, Amount ${safeAmount} IDR, Type ${pricingType}${
-        promoName ? ` (${promoName})` : ""
+      `   [Firestore] Log tersimpan: Relay ${relay}, Durasi ${durationSeconds !== null ? durationSeconds + 's' : 'n/a'}, Amount ${safeAmount} IDR, Type ${pricingType}${promoName ? ` (${promoName})` : ""
       }`
     );
+    return docRef;
   } catch (err) {
     console.error("   [Firestore] Gagal menyimpan log:", err.message);
   }

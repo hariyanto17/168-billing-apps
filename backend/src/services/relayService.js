@@ -43,7 +43,7 @@ export const saveStateToFile = () => {
   }
 };
 
-export const loadStateFromFile = (broadcastFn) => {
+export const loadStateFromFile = (broadcastFn, io) => {
   try {
     if (!fs.existsSync(STATE_FILE)) {
       return;
@@ -77,7 +77,7 @@ export const loadStateFromFile = (broadcastFn) => {
 
             // Set timer kembali dengan sisa waktu
             const timer = setTimeout(() => {
-              handleRelayTimeout(i, broadcastFn);
+              handleRelayTimeout(i, broadcastFn, io);
             }, remaining);
 
             setRelayTimer(i, timer);
@@ -97,9 +97,11 @@ export const loadStateFromFile = (broadcastFn) => {
   }
 };
 
-export const handleRelayTimeout = async (relayNumber, broadcastFn) => {
+export const handleRelayTimeout = async (relayNumber, broadcastFn, io) => {
   try {
-    await sendRelay(relayNumber, false);
+    await sendRelay(relayNumber, false).catch((err) => {
+      console.error(`   [Hardware] Gagal mematikan relay ${relayNumber}:`, err.message);
+    });
 
     const relayState = getRelayState();
     const relay = relayState[relayNumber];
@@ -116,6 +118,10 @@ export const handleRelayTimeout = async (relayNumber, broadcastFn) => {
       delete safeMetadata.startTime;
       delete safeMetadata.endTime;
 
+      // Ambil tableId untuk dikirim balik, tapi hapus dari data transaksi
+      const { tableId } = safeMetadata;
+      delete safeMetadata.tableId;
+
       // Ensure amount is a valid number
       const computedAmount = Number.isFinite(Number(paymentDetails.amount))
         ? Number(paymentDetails.amount)
@@ -127,7 +133,7 @@ export const handleRelayTimeout = async (relayNumber, broadcastFn) => {
           ? Math.max(computedAmount, MIN_TRANSACTION_AMOUNT)
           : computedAmount;
 
-      await saveTransaction({
+      const docRef = await saveTransaction({
         relay: relayNumber,
         startTime: relay.startTime,
         endTime: Date.now(),
@@ -136,6 +142,17 @@ export const handleRelayTimeout = async (relayNumber, broadcastFn) => {
         pricingType: paymentDetails.pricingType,
         promoName: paymentDetails.promoName || undefined,
       });
+
+      // Jika paymentOption = 'later', beri tahu frontend bahwa pembayaran pending
+      if (metadata?.paymentOption === "later" && io) {
+        io.emit("payment_pending", {
+          relay: relayNumber,
+          transactionId: docRef?.id,
+          amount: finalAmount,
+          customerName: metadata.customerName,
+          tableId,
+        });
+      }
     }
 
     resetRelay(relayNumber);
