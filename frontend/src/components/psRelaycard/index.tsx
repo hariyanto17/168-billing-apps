@@ -71,25 +71,24 @@ const PSRelayCard = ({
       if (data.on && data.metadata && data.metadata.paymentOption === 'later') {
         setPaymentOption('later')
       }
-    }
 
-    const handlePaymentPending = (data: any) => {
-      if (data.tableId === id) {
+      // Handle pending payment dari state utama
+      if (data.pendingPayment && data.pendingPayment.tableId === id) {
         setPendingTransaction({
-          id: data.transactionId,
-          amount: data.amount,
-          customerName: data.customerName,
+          id: data.pendingPayment.transactionId,
+          amount: data.pendingPayment.amount,
+          customerName: data.pendingPayment.customerName,
         })
         setPaymentMethod('tunai')
+      } else if (!data.pendingPayment) {
+        setPendingTransaction(null)
       }
     }
 
     socket.on(key, handleSocketData)
-    socket.on('payment_pending', handlePaymentPending)
 
     return () => {
       socket.off(key, handleSocketData)
-      socket.off('payment_pending', handlePaymentPending)
     }
   }, [socket, key, id])
 
@@ -185,7 +184,7 @@ const PSRelayCard = ({
       await updateDoc(txRef, {
         paymentType: paymentMethod,
       })
-      setPendingTransaction(null)
+      socket?.emit('resolve_payment', { relay: relayNumber })
       setCustomerName('')
       setPaymentOption('now')
     } catch (error) {
