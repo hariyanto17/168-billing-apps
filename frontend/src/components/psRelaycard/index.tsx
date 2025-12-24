@@ -1,9 +1,11 @@
 'use client'
 
+import { firestoreDb } from '@/config/firebase'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
 import { RootState } from '@/lib/redux/store'
 import { formatTime } from '@/utils/formatTime'
 import { ProductManagement, Promo } from '@/utils/interface'
+import { doc, updateDoc } from 'firebase/firestore'
 import { useEffect, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { Socket } from 'socket.io-client'
@@ -25,11 +27,16 @@ const PSRelayCard = ({
   isConnected,
   promos,
 }: PSRelayCardProps) => {
-  const { name, pricingTiers, type } = tableData
+  const { name, pricingTiers, type, id } = tableData
   const { currentUser: user } = useSelector((state: RootState) => state.user)
   const { showErrorAlert, showWarningAlert } = useAppDispatch()
 
   const [customerName, setCustomerName] = useState('')
+  const [pendingTransaction, setPendingTransaction] = useState<{
+    id: string
+    amount: number
+    customerName: string
+  } | null>(null)
   const [runningTimeSeconds, setRunningTimeSeconds] = useState(0)
   const [remainingTimeSeconds, setRemainingTimeSeconds] = useState(0)
   const [showPaymentForm, setShowPaymentForm] = useState(false)
@@ -64,12 +71,25 @@ const PSRelayCard = ({
       }
     }
 
+    const handlePaymentPending = (data: any) => {
+      if (data.tableId === id) {
+        setPendingTransaction({
+          id: data.transactionId,
+          amount: data.amount,
+          customerName: data.customerName,
+        })
+        setPaymentMethod('tunai')
+      }
+    }
+
     socket.on(key, handleSocketData)
+    socket.on('payment_pending', handlePaymentPending)
 
     return () => {
       socket.off(key, handleSocketData)
+      socket.off('payment_pending', handlePaymentPending)
     }
-  }, [socket, key])
+  }, [socket, key, id])
 
   const emitSocketEvent = (targetStatus: boolean, duration: number) => {
 
@@ -91,6 +111,7 @@ const PSRelayCard = ({
         pricingTiers,
         promos,
         selectedPromoId,
+        tableId: id,
       }
 
       socket.emit('control_relay', data)
@@ -133,6 +154,22 @@ const PSRelayCard = ({
     emitSocketEvent(false, 0)
   }
 
+  const handleCompletePendingPayment = async () => {
+    if (!pendingTransaction) return
+    try {
+      const txRef = doc(firestoreDb, 'transactions', pendingTransaction.id)
+      await updateDoc(txRef, {
+        paymentType: paymentMethod,
+      })
+      setPendingTransaction(null)
+      setCustomerName('')
+      setPaymentOption('now')
+    } catch (error) {
+      console.error('Error updating payment:', error)
+      showErrorAlert('Gagal menyimpan pembayaran.')
+    }
+  }
+
   return (
     <div className="card flex flex-col justify-between rounded-lg p-4 shadow-md transition-all duration-300 hover:shadow-xl">
       <div>
@@ -172,8 +209,31 @@ const PSRelayCard = ({
       </div>
 
       <div className="mt-auto flex flex-col gap-3">
-        {status === 'off' &&
-          (showPaymentForm ? (
+        {pendingTransaction ? (
+          <>
+            <div className="mb-2 rounded bg-gray-700 p-2 text-sm">
+              <p className="font-bold text-yellow-400">Menunggu Pembayaran</p>
+              <p className="text-gray-300">
+                Customer: {pendingTransaction.customerName}
+              </p>
+              <p className="font-bold text-white">
+                Rp {pendingTransaction.amount.toLocaleString('id-ID')}
+              </p>
+            </div>
+            <PaymentOption
+              paymentMethod={paymentMethod}
+              setPaymentMethod={setPaymentMethod}
+              type={type}
+            />
+            <button
+              onClick={handleCompletePendingPayment}
+              className="cursor-pointer rounded-xl bg-green-600 p-1 font-semibold text-white hover:bg-green-700"
+            >
+              Simpan Pembayaran
+            </button>
+          </>
+        ) : status === 'off' ? (
+          showPaymentForm ? (
             <PaymentForm
               customerName={customerName}
               setCustomerName={setCustomerName}
@@ -196,8 +256,8 @@ const PSRelayCard = ({
             >
               Nyalakan
             </button>
-          ))}
-        {status === 'on' && (
+          )
+        ) : (
           <>
             {paymentOption === 'later' && (
               <PaymentOption

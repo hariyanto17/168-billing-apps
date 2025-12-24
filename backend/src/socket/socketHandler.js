@@ -129,7 +129,7 @@ export const setupSocketHandlers = (io, broadcastFn) => {
         // 3. Jika ON dan ada durasi, set timer baru
         if (on && typeof duration === "number" && duration > 0) {
           const timer = setTimeout(() => {
-            handleRelayTimeout(relay, broadcastFn);
+            handleRelayTimeout(relay, broadcastFn, io);
           }, duration);
 
           updateRelayState(relay, {
