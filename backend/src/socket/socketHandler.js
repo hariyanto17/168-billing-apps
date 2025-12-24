@@ -53,6 +53,8 @@ export const setupSocketHandlers = (io, broadcastFn) => {
         pricingTiers = [],
         promos = [],
         selectedPromoId,
+        isExtension,
+        previousTransactionId,
         ...clientMetadata
       } = data;
 
@@ -70,11 +72,19 @@ export const setupSocketHandlers = (io, broadcastFn) => {
         if (on) {
           // Relay dihidupkan - backend mencatat startTime sekarang
           const nowMs = Date.now();
+          const currentState = relayState[relay];
+
+          // Jika extend waktu dan relay sedang menyala, pertahankan startTime lama
+          const newStartTime = (isExtension && currentState.on && currentState.startTime)
+            ? currentState.startTime
+            : nowMs;
+
           updateRelayState(relay, {
-            startTime: nowMs,
+            startTime: newStartTime,
             metadata: {
               ...clientMetadata,
               selectedPromoId,
+              previousTransactionId,
             },
             pricingTiers,
             promos,
@@ -127,13 +137,22 @@ export const setupSocketHandlers = (io, broadcastFn) => {
         }
 
         // 3. Jika ON dan ada durasi, set timer baru
-        if (on && typeof duration === "number" && duration > 0) {
+        if (on && typeof duration === "number" && duration > 0 && Number.isFinite(duration)) {
+          let targetEndTime = Date.now() + duration;
+
+          // Jika extend, tambahkan durasi ke endTime yang sudah ada (jika masih valid)
+          if (isExtension && relayState[relay].endTime && relayState[relay].endTime > Date.now()) {
+            targetEndTime = relayState[relay].endTime + duration;
+          }
+
+          const delay = Math.max(0, targetEndTime - Date.now());
+
           const timer = setTimeout(() => {
             handleRelayTimeout(relay, broadcastFn, io);
-          }, duration);
+          }, delay);
 
           updateRelayState(relay, {
-            endTime: Date.now() + duration,
+            endTime: targetEndTime,
             timer,
           });
         }
