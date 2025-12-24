@@ -20,6 +20,8 @@ import {
 import { useParams, useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
+import FilterButton from './filterButton'
+import Modal from '@/components/modal'
 
 interface TransactionDetail extends TransactionDoc {
   id: string
@@ -30,12 +32,14 @@ const TransactionDetailsPage = () => {
   const params = useParams()
   const router = useRouter()
   const { currentUser: user } = useSelector((state: RootState) => state.user)
-
+  const [showFilter, setShowFilter] = useState(false)
+  const [filterPaymentType, setFilterPaymentType] = useState<string>('')
   const [transactions, setTransactions] = useState<TransactionDetail[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [filterType, setFilterType] = useState<
     'all' | ProductManagement['type']
   >('all')
+  const [filterCreator, setFilterCreator] = useState<string>('all')
 
   const date = params.date as string
 
@@ -53,12 +57,45 @@ const TransactionDetailsPage = () => {
     })
   }, [date])
 
+  const creators = useMemo(() => {
+    const uniqueCreators = new Set(transactions.map((trx) => trx.createBy))
+    return Array.from(uniqueCreators).filter(Boolean).sort()
+  }, [transactions])
+
   const filteredTransactions = useMemo(() => {
-    if (filterType === 'all') {
-      return transactions
+    let result = transactions
+    if (filterType !== 'all') {
+      result = result.filter((trx) => trx.transactionType === filterType)
     }
-    return transactions.filter((trx) => trx.transactionType === filterType)
-  }, [transactions, filterType])
+    if (filterCreator !== 'all') {
+      result = result.filter((trx) => trx.createBy === filterCreator)
+    }
+
+    if (filterPaymentType) {
+      result = result.filter((trx) => trx.paymentType === filterPaymentType)
+    }
+    return result
+  }, [transactions, filterType, filterCreator, filterPaymentType])
+
+  const totalAmount = useMemo(() => {
+    return filteredTransactions.reduce(
+      (acc, curr) => acc + (curr.totalAmount || 0),
+      0
+    )
+  }, [filteredTransactions])
+
+  const totalByPaymentType = useMemo(() => {
+    return filteredTransactions.reduce(
+      (acc, curr) => {
+        const type = curr.paymentType
+        if (type) {
+          acc[type] = (acc[type] || 0) + (curr.totalAmount || 0)
+        }
+        return acc
+      },
+      {} as Record<string, number>
+    )
+  }, [filteredTransactions])
 
   useEffect(() => {
     if (!user || !date) return
@@ -157,47 +194,23 @@ const TransactionDetailsPage = () => {
       </h1>
       <p className="mb-8 text-center text-xl text-gray-400">{displayDate}</p>
 
-      <div className="mb-8 flex justify-center space-x-4">
-        <button
-          onClick={() => setFilterType('all')}
-          className={
-            filterType === 'all'
-              ? 'bg-primary-cta text-primary-cta border-accent-light text-accent-silver rounded-sm border p-1'
-              : 'bg-secondary-dark text-accent-silver border-accent-silver rounded-sm border p-1'
-          }
-        >
-          Semua
-        </button>
-        <button
-          onClick={() => setFilterType('PS')}
-          className={
-            filterType === 'PS'
-              ? 'bg-primary-cta text-primary-cta border-accent-light text-accent-silver rounded-sm border p-1'
-              : 'bg-secondary-dark text-accent-silver border-accent-silver rounded-sm border p-1'
-          }
-        >
-          PS
-        </button>
-        <button
-          onClick={() => setFilterType('vip1')}
-          className={
-            filterType === 'vip1'
-              ? 'bg-primary-cta text-primary-cta border-accent-light text-accent-silver rounded-sm border p-1'
-              : 'bg-secondary-dark text-accent-silver border-accent-silver rounded-sm border p-1'
-          }
-        >
-          VIP 1
-        </button>
-        <button
-          onClick={() => setFilterType('vip2')}
-          className={
-            filterType === 'vip2'
-              ? 'bg-primary-cta text-primary-cta border-accent-light text-accent-silver rounded-sm border p-1'
-              : 'bg-secondary-dark text-accent-silver border-accent-silver rounded-sm border p-1'
-          }
-        >
-          VIP 2
-        </button>
+      <div className="mb-8 text-center">
+        <p className="text-gray-400">
+          Total Transaksi ({filteredTransactions.length})
+        </p>
+        <p className="text-accent-silver text-3xl font-bold">
+          {formatCurrency(totalAmount)}
+        </p>
+        <div className="mt-2 flex justify-center gap-4">
+          {Object.entries(totalByPaymentType).map(([type, amount]) => (
+            <p key={type} className="flex flex-col text-sm text-gray-400">
+              <span className="uppercase">{type}:</span>{' '}
+              <span className="font-semibold text-gray-200">
+                {formatCurrency(amount)}
+              </span>
+            </p>
+          ))}
+        </div>
       </div>
 
       {filteredTransactions.length > 0 ? (
@@ -286,6 +299,101 @@ const TransactionDetailsPage = () => {
           </p>
         </div>
       )}
+
+      <button
+        className="text-accent-silver fixed right-8 bottom-8 rounded-md border border-purple-800 px-4 py-2 font-bold"
+        onClick={() => setShowFilter(true)}
+      >
+        Filter
+      </button>
+
+      <Modal
+        show={showFilter}
+        onClose={() => setShowFilter(false)}
+        extraClasses="flex flex-col flex-1 h-full"
+      >
+        <h2 className="text-md text-accent-silver mb-4 font-semibold">
+          Filter data transaksi
+        </h2>
+
+        <h3 className="text-accent-silver mb-4 text-sm font-medium">
+          FIlter berdasarkan tempat
+        </h3>
+
+        <div className="mb-4 flex space-x-4">
+          <FilterButton
+            onClick={() => setFilterType('all')}
+            active={filterType === 'all'}
+          >
+            Semua
+          </FilterButton>
+          <FilterButton
+            onClick={() => setFilterType('PS')}
+            active={filterType === 'PS'}
+          >
+            PS
+          </FilterButton>
+          <FilterButton
+            onClick={() => setFilterType('vip1')}
+            active={filterType === 'vip1'}
+          >
+            VIP 1
+          </FilterButton>
+          <FilterButton
+            onClick={() => setFilterType('vip2')}
+            active={filterType === 'vip2'}
+          >
+            VIP 2
+          </FilterButton>
+        </div>
+
+        <h3 className="text-accent-silver mb-4 text-sm font-medium">
+          FIlter berdasarkan Kasir
+        </h3>
+
+        {creators.length > 0 && (
+          <div className="mb-8 flex flex-wrap gap-2">
+            <FilterButton
+              onClick={() => setFilterCreator('all')}
+              active={filterCreator === 'all'}
+            >
+              Semua Kasir
+            </FilterButton>
+            {creators.map((creator) => (
+              <FilterButton
+                key={creator}
+                onClick={() => setFilterCreator(creator)}
+                active={filterCreator === creator}
+              >
+                {creator}
+              </FilterButton>
+            ))}
+          </div>
+        )}
+
+        <h3 className="text-accent-silver mb-4 text-sm font-medium">
+          FIlter berdasarkan transaction type
+        </h3>
+        <div className="mb-4 flex space-x-4">
+          <FilterButton
+            onClick={() => setFilterPaymentType('')}
+            active={filterPaymentType === ''}
+          >
+            Semua
+          </FilterButton>
+          {['tunai', 'qris', 'bb'].map((value) => (
+            <FilterButton
+              key={value}
+              onClick={() => setFilterPaymentType(value)}
+              active={filterPaymentType === value}
+            >
+              {value}
+            </FilterButton>
+          ))}
+        </div>
+        <div className="flex-1" />
+        <Button onClick={() => setShowFilter(false)}>Terapkan Filter</Button>
+      </Modal>
     </div>
   )
 }
