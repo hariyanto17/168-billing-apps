@@ -20,11 +20,6 @@ export const saveTransaction = async (data) => {
     const sanitizedOther = {};
     for (const [k, v] of Object.entries(otherData)) {
       sanitizedOther[k] = v === undefined ? null : v;
-      if (v === undefined) {
-        console.debug(
-          `   [Firestore] Sanitized undefined field '${k}' -> null before save`
-        );
-      }
     }
     // Basic validation & coercion to avoid storing invalid timestamps
     const parseTime = (t) => {

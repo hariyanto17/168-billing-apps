@@ -9,6 +9,7 @@ const navItems = [
   { name: 'Product Management', href: '/admin/table' },
   { name: 'analisis', href: '/admin/analysis' },
   { name: 'Promo', href: '/admin/promo' },
+  { name: 'Belum Bayar', href: '/admin/unpaid' },
   { name: 'Profile', href: '/admin/profile' },
 ]
 
