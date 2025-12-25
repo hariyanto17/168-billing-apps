@@ -176,9 +176,7 @@ const Finance = () => {
     setWeeklyTotals(totals)
   }, [payments])
 
-  const handleRowClick = (date: string) => {
-    router.push(`/admin/transaction/${date}`)
-  }
+
 
   const sortedDates = Object.keys(dailyData).sort(
     (a, b) => new Date(a).getTime() - new Date(b).getTime()
@@ -278,7 +276,7 @@ const Finance = () => {
               return (
                 <tr
                   key={dateString}
-                  onClick={() => handleRowClick(dateString)}
+               
                   className="cursor-pointer border-b border-gray-700 transition-colors duration-150 last:border-b-0 hover:bg-gray-700"
                 >
                   <td className="p-4 text-gray-200">{displayDate}</td>
