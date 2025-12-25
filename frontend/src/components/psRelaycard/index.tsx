@@ -97,6 +97,12 @@ const PSRelayCard = ({
     duration: number,
     isExtension = false
   ) => {
+    if (type !== process.env.NEXT_PUBLIC_ABLE_TO_ACCESS) {
+      return showWarningAlert(
+        `Anda tidak memiliki akses untuk mengoperasikan ${type}.`
+      )
+    }
+
     if (socket && isConnected) {
       const data = {
         customerName,
