@@ -4,6 +4,7 @@ import React from 'react'
 const navItems = [
   { name: 'Home', href: '/employee/home' },
   { name: 'Keuangan', href: '/employee/finance' },
+  { name: 'Belum Bayar', href: '/employee/unpaid' },
   { name: 'Profile', href: '/employee/profile' },
 ]
 
