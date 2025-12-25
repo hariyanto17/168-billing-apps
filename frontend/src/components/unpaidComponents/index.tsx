@@ -99,6 +99,9 @@ const Unpaid = () => {
               <h3 className="mb-2 text-xl font-semibold text-white">
                 {transaction.customerName || 'Unknown Customer'}
               </h3>
+              <h3 className="mb-2 text-xl font-semibold text-white">
+                Kasir:   {transaction.createBy || 'Unknown Customer'}
+              </h3>
               <div className="mb-4 space-y-1 text-sm text-gray-300">
                 <p>
                   Meja/Relay:{' '}
