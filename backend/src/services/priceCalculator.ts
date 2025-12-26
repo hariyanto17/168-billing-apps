@@ -4,12 +4,31 @@
  * Menghitung hourly rate dan payment berdasarkan waktu running dan promo
  */
 
+export interface PricingTier {
+  from: string;
+  to: string;
+  price: number;
+}
+
+export interface Promo {
+  id: string;
+  name: string;
+  price: number;
+}
+
+export interface PaymentDetails {
+  amount: number;
+  pricingType: "promo" | "hourly";
+  promoName?: string | null;
+  completedHours?: number;
+  remainingMinutes?: number;
+  hourlyRate?: number;
+}
+
 /**
  * Menghitung hourly rate berdasarkan pricing tiers dan waktu saat ini
- * @param {Array} pricingTiers - Array of {from, to, price}
- * @returns {number} Hourly rate untuk waktu saat ini
  */
-export const calculateHourlyRate = (pricingTiers) => {
+export const calculateHourlyRate = (pricingTiers: PricingTier[]): number => {
   if (!pricingTiers || pricingTiers.length === 0) {
     return 0;
   }
@@ -30,23 +49,18 @@ export const calculateHourlyRate = (pricingTiers) => {
 
   return activeTier
     ? activeTier.price
-    : pricingTiers[pricingTiers.length - 1].price;
+    : pricingTiers[pricingTiers.length - 1]?.price || 0;
 };
 
 /**
  * Menghitung payment saat relay dimatikan
- * @param {string|null} selectedPromoId - ID promo yang dipilih (null jika hourly)
- * @param {Array} promos - Array of promo objects
- * @param {number} runningTimeSeconds - Total waktu running dalam seconds
- * @param {number} hourlyRate - Current hourly rate
- * @returns {Object} { amount: number, pricingType: 'promo' | 'hourly' }
  */
 export const calculateCurrentPayment = (
-  selectedPromoId,
-  promos,
-  runningTimeSeconds,
-  hourlyRate
-) => {
+  selectedPromoId: string | null,
+  promos: Promo[],
+  runningTimeSeconds: number,
+  hourlyRate: number
+): PaymentDetails => {
   // Jika ada promo yang dipilih
   if (selectedPromoId) {
     const promo = promos.find((p) => p.id === selectedPromoId);
@@ -83,11 +97,11 @@ export const calculateCurrentPayment = (
 
 /**
  * Fungsi helper untuk menghitung amount dengan data yang sudah ada
- * @param {Object} relayData - Data relay yang berisi metadata, pricingTiers, promos
- * @param {number} runningTimeSeconds - Total running time dalam seconds
- * @returns {Object} Calculated payment details
  */
-export const calculateFinalPayment = (relayData, runningTimeSeconds) => {
+export const calculateFinalPayment = (
+  relayData: any,
+  runningTimeSeconds: number
+): PaymentDetails => {
   const { metadata = {}, pricingTiers = [], promos = [] } = relayData;
   const { selectedPromoId } = metadata;
 

@@ -2,29 +2,37 @@ import express from "express";
 import { createServer } from "http";
 import { Server } from "socket.io";
 import cors from "cors";
+import dotenv from "dotenv";
 
 // Config imports
-import { initializeFirebase } from "./config/firebase.js";
-import { initializeSerialPort } from "./config/serial.js";
-import { BROADCAST_INTERVAL, SERVER_PORT, SERVER_HOST, RELAY_COUNT } from "./config/constants.js";
+import { initializeFirebase } from "./config/firebase";
+import { initializeSerialPort } from "./config/serial";
+import {
+  BROADCAST_INTERVAL,
+  SERVER_PORT,
+  SERVER_HOST,
+  RELAY_COUNT,
+} from "./config/constants";
 
 // Service imports
-import { initializeRelayState, getRelayState } from "./services/relayState.js";
-import { loadStateFromFile, saveStateToFile } from "./services/relayService.js";
-import { initializePrisma } from "./services/prismaService.js";
+import { initializeRelayState, getRelayState } from "./services/relayState";
+import { loadStateFromFile, saveStateToFile } from "./services/relayService";
 
 // Price calculator imports
-import { calculateHourlyRate, calculateCurrentPayment } from "./priceCalculator.js";
+import {
+  calculateHourlyRate,
+  calculateCurrentPayment,
+} from "./services/priceCalculator";
 
 // Socket handler imports
-import { setupSocketHandlers } from "./socket/socketHandler.js";
+import { setupSocketHandlers } from "./socket/socketHandler";
 
 // Route imports
-import kasirApiRouter from "./routes/kasirApi.js";
 
 // ===== INITIALIZE APP =====
 const app = express();
 app.use(cors());
+dotenv.config();
 
 const httpServer = createServer(app);
 const io = new Server(httpServer, {
@@ -48,7 +56,9 @@ initializeFirebase();
 initializeSerialPort();
 
 // Initialize Relay State
-initializeRelayState();
+if (process.env.NODE_ENV === "production") {
+  initializeRelayState();
+}
 
 // ===== HELPER FUNCTIONS =====
 
@@ -58,16 +68,18 @@ initializeRelayState();
  * Tambahan: mengirim hourlyRate dan currentPayment untuk ditampilkan di frontend
  */
 const getPublicState = () => {
-  const state = {};
+  const state: Record<number, any> = {};
   const relayState = getRelayState();
   const now = Date.now();
 
   for (let i = 1; i <= RELAY_COUNT; i++) {
     const r = relayState[i];
+    if (!r) continue;
     const hourlyRate = calculateHourlyRate(r.pricingTiers || []);
 
     // Hitung running time dalam detik
-    const runningTimeSeconds = r.on && r.startTime ? Math.floor((now - r.startTime) / 1000) : 0;
+    const runningTimeSeconds =
+      r.on && r.startTime ? Math.floor((now - r.startTime) / 1000) : 0;
 
     // Hitung current payment
     const paymentData = calculateCurrentPayment(
@@ -108,27 +120,20 @@ setupSocketHandlers(io, broadcast);
 // Load state dari file saat startup
 loadStateFromFile(broadcast, io);
 
-// ===== SETUP API ROUTES =====
-// Mount kasir offline-first API
-app.use("/api/kasir", kasirApiRouter);
-
-// Health check
-app.get("/health", (req, res) => {
-  res.json({ status: "ok", message: "Server is running" });
-});
-
 // ===== SETUP BROADCAST LOOP =====
 // Broadcast setiap X interval jika ada relay yang aktif
 setInterval(() => {
   const relayState = getRelayState();
-  const hasActiveTimer = Object.values(relayState).some((r) => r.on && r.endTime);
+  const hasActiveTimer = Object.values(relayState).some(
+    (r: any) => r.on && r.endTime
+  );
   if (hasActiveTimer) {
     broadcast();
   }
 }, BROADCAST_INTERVAL);
 
 // ===== START SERVER =====
-httpServer.listen(SERVER_PORT, SERVER_HOST, () => {
+httpServer.listen(Number(SERVER_PORT), SERVER_HOST, () => {
   console.log(`\n✅ Server API berjalan di port ${SERVER_PORT}\n`);
 });
 

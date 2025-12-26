@@ -1,8 +1,24 @@
-import { getDb } from "../config/firebase.js";
-import { MIN_TRANSACTION_AMOUNT } from "../config/constants.js";
-import { MIN_BILLABLE_MINUTES } from "../config/constants.js";
+import { getDb } from "../config/firebase";
+import {
+  MIN_TRANSACTION_AMOUNT,
+  MIN_BILLABLE_MINUTES,
+} from "../config/constants";
+import { DocumentReference } from "firebase-admin/firestore";
+import { logger } from "./logger";
 
-export const saveTransaction = async (data) => {
+export interface TransactionData {
+  relay: number;
+  startTime: number | Date | string;
+  endTime: number | Date | string;
+  totalAmount: number;
+  pricingType?: string;
+  promoName?: string | null;
+  [key: string]: any;
+}
+
+export const saveTransaction = async (
+  data: TransactionData
+): Promise<DocumentReference | undefined> => {
   const db = getDb();
   if (!db) return;
 
@@ -16,8 +32,9 @@ export const saveTransaction = async (data) => {
       promoName,
       ...otherData
     } = data;
+
     // Sanitize otherData: Firestore rejects undefined values. Convert undefined -> null
-    const sanitizedOther = {};
+    const sanitizedOther: Record<string, any> = {};
     for (const [k, v] of Object.entries(otherData)) {
       sanitizedOther[k] = v === undefined ? null : v;
       if (v === undefined) {
@@ -26,8 +43,9 @@ export const saveTransaction = async (data) => {
         );
       }
     }
+
     // Basic validation & coercion to avoid storing invalid timestamps
-    const parseTime = (t) => {
+    const parseTime = (t: number | Date | string): number | null => {
       if (t instanceof Date && !Number.isNaN(t.getTime())) return t.getTime();
       if (typeof t === "number" && Number.isFinite(t)) return t;
       if (typeof t === "string" && !Number.isNaN(Date.parse(t)))
@@ -39,25 +57,30 @@ export const saveTransaction = async (data) => {
     const e = parseTime(endTime);
 
     if (s === null || e === null) {
-      console.warn(
+      logger.warn(
         "   [Firestore] Warning: startTime or endTime invalid, skipping duration calc",
         { relay, startTime, endTime }
       );
     }
 
     // Compute durationSeconds once (if both timestamps valid)
-    let durationSeconds = null;
+    let durationSeconds: number | null = null;
     if (s !== null && e !== null) {
       durationSeconds = Math.round((e - s) / 1000);
     }
 
-    let safeAmount = Number.isFinite(Number(totalAmount)) ? Number(totalAmount) : 0;
+    let safeAmount = Number.isFinite(Number(totalAmount))
+      ? Number(totalAmount)
+      : 0;
     // Enforce minimum transaction amount only when duration >= MIN_BILLABLE_MINUTES
-    if (durationSeconds !== null && durationSeconds >= MIN_BILLABLE_MINUTES * 60) {
+    if (
+      durationSeconds !== null &&
+      durationSeconds >= MIN_BILLABLE_MINUTES * 60
+    ) {
       safeAmount = Math.max(safeAmount, MIN_TRANSACTION_AMOUNT);
     }
 
-    const docRef = await db.collection("transactions").add({
+    const transactionData = {
       ...sanitizedOther,
       startTime: s !== null ? new Date(s) : null,
       endTime: e !== null ? new Date(e) : null,
@@ -66,14 +89,12 @@ export const saveTransaction = async (data) => {
       pricingType: pricingType || "unknown",
       promoName: promoName || null,
       durationSeconds,
-    });
-
-    console.log(
-      `   [Firestore] Log tersimpan: Relay ${relay}, Durasi ${durationSeconds !== null ? durationSeconds + 's' : 'n/a'}, Amount ${safeAmount} IDR, Type ${pricingType}${promoName ? ` (${promoName})` : ""
-      }`
-    );
+    };
+    const docRef = await db.collection("transactions").add(transactionData);
+    logger.info("transactionData", transactionData);
     return docRef;
   } catch (err) {
-    console.error("   [Firestore] Gagal menyimpan log:", err.message);
+    logger.error("   [Firestore] Error saving transaction:", err);
+    return undefined;
   }
 };

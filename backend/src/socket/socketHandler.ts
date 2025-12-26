@@ -1,31 +1,33 @@
+import { Server, Socket } from "socket.io";
 import {
   getRelayState,
   updateRelayState,
   clearRelayTimer,
   resetRelay,
-} from "../services/relayState.js";
+} from "../services/relayState";
 import {
   sendRelay,
   handleRelayTimeout,
   saveStateToFile,
-} from "../services/relayService.js";
-import { saveTransaction } from "../services/firebaseService.js";
-import { calculateFinalPayment } from "../priceCalculator.js";
-import { MIN_TRANSACTION_AMOUNT } from "../config/constants.js";
-import { MIN_BILLABLE_MINUTES } from "../config/constants.js";
+} from "../services/relayService";
+import { calculateFinalPayment } from "../services/priceCalculator";
+import { MIN_TRANSACTION_AMOUNT } from "../config/constants";
+import { MIN_BILLABLE_MINUTES } from "../config/constants";
+import { saveTransaction } from "../services/firebaseService";
 
-export const setupSocketHandlers = (io, broadcastFn) => {
-  io.on("connection", (socket) => {
+export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
+  io.on("connection", (socket: Socket) => {
     console.log("Client connected:", socket.id);
 
     // Kirim status saat ini begitu client connect
     const getPublicState = () => {
-      const state = {};
+      const state: Record<number, any> = {};
       const relayState = getRelayState();
       const now = Date.now();
 
       for (let i = 1; i <= 8; i++) {
         const r = relayState[i];
+        if (!r) continue;
         state[i] = {
           on: r.on,
           endTime: r.endTime,
@@ -44,7 +46,7 @@ export const setupSocketHandlers = (io, broadcastFn) => {
     }
 
     // Listen event kontrol dari client
-    socket.on("control_relay", async (data) => {
+    socket.on("control_relay", async (data: any) => {
       console.log("=> Received 'control_relay' with data:", data);
 
       const {
@@ -76,9 +78,10 @@ export const setupSocketHandlers = (io, broadcastFn) => {
           const currentState = relayState[relay];
 
           // Jika extend waktu dan relay sedang menyala, pertahankan startTime lama
-          const newStartTime = (isExtension && currentState.on && currentState.startTime)
-            ? currentState.startTime
-            : nowMs;
+          const newStartTime =
+            isExtension && currentState?.on && currentState?.startTime
+              ? currentState.startTime
+              : nowMs;
 
           updateRelayState(relay, {
             startTime: newStartTime,
@@ -95,7 +98,7 @@ export const setupSocketHandlers = (io, broadcastFn) => {
           // Relay dimatikan manual - hitung dan simpan transaction
           const relayData = relayState[relay];
 
-          if (relayData.startTime) {
+          if (relayData && relayData.startTime) {
             // Backend membuat endTime saat OFF diterima
             const endTimeMs = Date.now();
             const runningTimeSeconds = Math.round(
@@ -113,7 +116,9 @@ export const setupSocketHandlers = (io, broadcastFn) => {
             delete safeMetadata.endTime;
 
             // Ensure computed amount is valid and not zero
-            const computedAmount = Number.isFinite(Number(paymentDetails.amount))
+            const computedAmount = Number.isFinite(
+              Number(paymentDetails.amount)
+            )
               ? Number(paymentDetails.amount)
               : 0;
             const finalAmount =
@@ -139,12 +144,23 @@ export const setupSocketHandlers = (io, broadcastFn) => {
         }
 
         // 3. Jika ON dan ada durasi, set timer baru
-        if (on && typeof duration === "number" && duration > 0 && Number.isFinite(duration)) {
+        if (
+          on &&
+          typeof duration === "number" &&
+          duration > 0 &&
+          Number.isFinite(duration)
+        ) {
           let targetEndTime = Date.now() + duration;
 
           // Jika extend, tambahkan durasi ke endTime yang sudah ada (jika masih valid)
-          if (isExtension && relayState[relay].endTime && relayState[relay].endTime > Date.now()) {
-            targetEndTime = relayState[relay].endTime + duration;
+          const currentRelay = relayState[relay];
+          if (
+            isExtension &&
+            currentRelay &&
+            currentRelay.endTime &&
+            currentRelay.endTime > Date.now()
+          ) {
+            targetEndTime = currentRelay.endTime + duration;
           }
 
           const delay = Math.max(0, targetEndTime - Date.now());
@@ -171,10 +187,11 @@ export const setupSocketHandlers = (io, broadcastFn) => {
     });
 
     // Listen event penyelesaian pembayaran dari client
-    socket.on("resolve_payment", (data) => {
+    socket.on("resolve_payment", (data: any) => {
       const { relay } = data;
       const relayState = getRelayState();
-      if (relayState[relay] && relayState[relay].pendingPayment) {
+      const r = relayState[relay];
+      if (r && r.pendingPayment) {
         updateRelayState(relay, { pendingPayment: null });
         saveStateToFile();
         broadcastFn();

@@ -1,10 +1,10 @@
 import { SerialPort } from "serialport";
-import { DEFAULT_PORT, SERIAL_BAUD_RATE } from "./constants.js";
+import { DEFAULT_PORT, SERIAL_BAUD_RATE } from "./constants";
 
-let port = null;
+let port: SerialPort | null = null;
 
-export const initializeSerialPort = () => {
-  const portPath = process.platform === "win32" ? "COM3" : (process.platform === "darwin" ? "/dev/cu.usbserial-10" : "/dev/billiard_relay");
+export const initializeSerialPort = (): SerialPort | null => {
+  const portPath = DEFAULT_PORT;
 
   try {
     port = new SerialPort({
@@ -22,9 +22,12 @@ export const initializeSerialPort = () => {
 
     return port;
   } catch (err) {
-    console.error("!!! Gagal inisialisasi serial port:", err.message);
+    console.error(
+      "!!! Gagal inisialisasi serial port:",
+      (err as Error).message
+    );
     return null;
   }
 };
 
-export const getSerialPort = () => port;
+export const getSerialPort = (): SerialPort | null => port;

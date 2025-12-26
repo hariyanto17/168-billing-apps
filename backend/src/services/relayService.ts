@@ -1,20 +1,25 @@
 import fs from "fs";
 import path from "path";
-import { STATE_FILE, RELAY_COUNT } from "../config/constants.js";
+import { Server } from "socket.io";
+import {
+  STATE_FILE,
+  RELAY_COUNT,
+  MIN_TRANSACTION_AMOUNT,
+  MIN_BILLABLE_MINUTES,
+} from "../config/constants";
 import {
   getRelayState,
   updateRelayState,
   setRelayTimer,
   clearRelayTimer,
   resetRelay,
-} from "./relayState.js";
-import { saveTransaction } from "./firebaseService.js";
-import { calculateFinalPayment } from "../priceCalculator.js";
-import { getSerialPort } from "../config/serial.js";
-import { MIN_TRANSACTION_AMOUNT } from "../config/constants.js";
-import { MIN_BILLABLE_MINUTES } from "../config/constants.js";
+  type RelayData,
+} from "./relayState";
+import { calculateFinalPayment } from "./priceCalculator";
+import { getSerialPort } from "../config/serial";
+import { saveTransaction } from "./firebaseService";
 
-export const saveStateToFile = () => {
+export const saveStateToFile = (): void => {
   try {
     const dataDir = path.dirname(STATE_FILE);
     if (!fs.existsSync(dataDir)) {
@@ -22,10 +27,11 @@ export const saveStateToFile = () => {
     }
 
     const relayState = getRelayState();
-    const stateToSave = {};
+    const stateToSave: Record<number, Partial<RelayData>> = {};
 
     for (let i = 1; i <= RELAY_COUNT; i++) {
       const r = relayState[i];
+      if (!r) continue;
       stateToSave[i] = {
         on: r.on,
         endTime: r.endTime,
@@ -33,18 +39,24 @@ export const saveStateToFile = () => {
         metadata: r.metadata,
         pricingTiers: r.pricingTiers,
         promos: r.promos,
-        pendingPayment: r.pendingPayment,
+        pendingPayment: r.pendingPayment ?? null,
       };
     }
 
     fs.writeFileSync(STATE_FILE, JSON.stringify(stateToSave, null, 2));
     console.log("   [State] Tersimpan ke file:", STATE_FILE);
   } catch (err) {
-    console.error("   [State] Gagal menyimpan ke file:", err.message);
+    console.error(
+      "   [State] Gagal menyimpan ke file:",
+      (err as Error).message
+    );
   }
 };
 
-export const loadStateFromFile = (broadcastFn, io) => {
+export const loadStateFromFile = (
+  broadcastFn: () => void,
+  io: Server
+): void => {
   try {
     if (!fs.existsSync(STATE_FILE)) {
       return;
@@ -95,20 +107,27 @@ export const loadStateFromFile = (broadcastFn, io) => {
     }
     console.log("   [State] Recovery selesai.");
   } catch (err) {
-    console.error("   [State] Gagal load file state:", err.message);
+    console.error("   [State] Gagal load file state:", (err as Error).message);
   }
 };
 
-export const handleRelayTimeout = async (relayNumber, broadcastFn, io) => {
+export const handleRelayTimeout = async (
+  relayNumber: number,
+  broadcastFn: () => void,
+  io: Server
+): Promise<void> => {
   try {
     await sendRelay(relayNumber, false).catch((err) => {
-      console.error(`   [Hardware] Gagal mematikan relay ${relayNumber}:`, err.message);
+      console.error(
+        `   [Hardware] Gagal mematikan relay ${relayNumber}:`,
+        err.message
+      );
     });
 
     const relayState = getRelayState();
     const relay = relayState[relayNumber];
 
-    if (relay.startTime) {
+    if (relay && relay.startTime) {
       const runningTimeSeconds = Math.round(
         (Date.now() - relay.startTime) / 1000
       );
@@ -169,12 +188,12 @@ export const handleRelayTimeout = async (relayNumber, broadcastFn, io) => {
   } catch (err) {
     console.error(
       `!!! Error handling relay ${relayNumber} timeout:`,
-      err.message
+      (err as Error).message
     );
   }
 };
 
-export const sendRelay = (relayNumber, on) => {
+export const sendRelay = (relayNumber: number, on: boolean): Promise<void> => {
   return new Promise((resolve, reject) => {
     const port = getSerialPort();
 
