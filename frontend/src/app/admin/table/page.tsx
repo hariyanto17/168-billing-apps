@@ -22,6 +22,16 @@ const TableManagement = () => {
 
   const [filterType, setFilterType] = useState<'PS' | 'standard' | 'vip1'>('PS')
 
+  const bulkUpdateTables = async (tablesToUpdate: ProductManagement[]) => {
+    const batchPromises = tablesToUpdate.map((table) => {
+      const tableRef = doc(firestoreDb, 'tables', table.id)
+      return updateDoc(tableRef, {
+        pricingTiers: table.pricingTiers,
+      })
+    })
+    await Promise.all(batchPromises)
+  }
+
   useEffect(() => {
     const tablesRef = collection(firestoreDb, 'tables')
 
@@ -43,21 +53,30 @@ const TableManagement = () => {
           }
           await setDoc(doc(firestoreDb, 'tables', tableId), tableData)
         }
-        // // Generate Standard Billiard Tables
-        // for (let i = 0; i < 8; i++) {
-        //   const tableId = `STD-${i + 1}`
-        //   initialTablesData[tableId] = {
-        //     name: `Standard ${i + 1}`,
-        //     pricingTiers: [
-        //       { from: '10:00', to: '18:00', price: 30000 },
-        //       { from: '18:01', to: '02:00', price: 40000 },
-        //     ],
-        //     deviceId: `ESP-STD-${i + 1}`,
-        //     switch: 1,
-        //     type: 'standard',
-        //   }
-        // }
-        // Generate VIP Billiard Tables
+        // Generate Standard Billiard Tables
+        for (let vip = 1; vip < 3; vip++) {
+          for (let i = 0; i < 8; i++) {
+            const tableId = `VIP${vip}-${i + 1}`
+            const tableData: Omit<ProductManagement, 'id'> = {
+              name: `VIP${vip} ${i + 1}`,
+              pricingTiers: [
+                {
+                  from: '10:00',
+                  to: '18:00',
+                  price: 35000,
+                },
+                {
+                  from: '18:01',
+                  to: '02:00',
+                  price: 35000,
+                },
+              ],
+              switch: (i % 3) + 1,
+              type: `vip${vip}` as 'vip1' | 'vip2',
+            }
+            await setDoc(doc(firestoreDb, 'tables', tableId), tableData)
+          }
+        }
       }
 
       if (!snapshot.empty) {
