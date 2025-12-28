@@ -92,3 +92,5 @@ export interface RelayCardProps {
   promos: Promo[]
   activeSession: ActiveSession | null // Pass active session data
 }
+
+export type PaymentMethodEnum = 'tunai' | 'qris' | 'bb'

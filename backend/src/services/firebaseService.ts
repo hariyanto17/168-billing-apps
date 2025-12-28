@@ -21,6 +21,7 @@ export const saveTransaction = async (
 ): Promise<DocumentReference | undefined> => {
   const db = getDb();
   if (!db) return;
+  let transactionData;
 
   try {
     const {
@@ -80,7 +81,7 @@ export const saveTransaction = async (
       safeAmount = Math.max(safeAmount, MIN_TRANSACTION_AMOUNT);
     }
 
-    const transactionData = {
+    transactionData = {
       ...sanitizedOther,
       startTime: s !== null ? new Date(s) : null,
       endTime: e !== null ? new Date(e) : null,
@@ -89,12 +90,14 @@ export const saveTransaction = async (
       pricingType: pricingType || "unknown",
       promoName: promoName || null,
       durationSeconds,
+      switch: relay,
     };
     const docRef = await db.collection("transactions").add(transactionData);
-    logger.info("transactionData", transactionData);
+    console.log("transactionData", transactionData);
     return docRef;
   } catch (err) {
-    logger.error("   [Firestore] Error saving transaction:", err);
+    logger.error("[Firestore] Error saving transaction:", err);
+    logger.info("[Firestore] transactionData:", transactionData);
     return undefined;
   }
 };

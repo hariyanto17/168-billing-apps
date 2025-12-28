@@ -19,17 +19,54 @@ const TableManagement = () => {
   const [loading, setLoading] = useState(true)
   const { showSuccessAlert } = useAppDispatch()
   const { currentUser: user } = useSelector((state: RootState) => state.user)
+  const [isLoading, setIsLoading] = useState(false)
 
-  const [filterType, setFilterType] = useState<'PS' | 'standard' | 'vip1'>('PS')
+  const [filterType, setFilterType] = useState<'PS' | 'vip2' | 'vip1'>('PS')
 
-  const bulkUpdateTables = async (tablesToUpdate: ProductManagement[]) => {
-    const batchPromises = tablesToUpdate.map((table) => {
-      const tableRef = doc(firestoreDb, 'tables', table.id)
-      return updateDoc(tableRef, {
-        pricingTiers: table.pricingTiers,
-      })
-    })
-    await Promise.all(batchPromises)
+  const generateTable = async () => {
+    if (user?.role !== 'admin') return
+    setIsLoading(true)
+    for (let i = 0; i < 8; i++) {
+      const tableId = `vip-1-${i + 1}`
+      const tableData: Omit<ProductManagement, 'id'> = {
+        name: `VIP 1 - ${i + 1}`,
+        pricingTiers: [
+          { from: '10:00', to: '18:00', price: 35000 },
+          { from: '18:01', to: '02:00', price: 35000 },
+        ],
+        switch: i + 1,
+        type: `vip1`,
+      }
+      await setDoc(doc(firestoreDb, 'tables', tableId), tableData)
+    }
+    for (let i = 0; i < 8; i++) {
+      const tableId = `vip-2-${i + 1}`
+      const tableData: Omit<ProductManagement, 'id'> = {
+        name: `VIP 2 - ${i + 1}`,
+        pricingTiers: [
+          { from: '10:00', to: '18:00', price: 35000 },
+          { from: '18:01', to: '02:00', price: 35000 },
+        ],
+        switch: i + 1,
+        type: `vip2`,
+      }
+      await setDoc(doc(firestoreDb, 'tables', tableId), tableData)
+    }
+    for (let i = 0; i < 8; i++) {
+      const tableId = `PS-${i + 1}`
+      const tableData: Omit<ProductManagement, 'id'> = {
+        name: `PS ${i + 1}`,
+        pricingTiers: [
+          { from: '10:00', to: '18:00', price: 15000 },
+          { from: '18:01', to: '04:00', price: 15000 },
+        ],
+        switch: (i % 3) + 1,
+        type: 'PS',
+      }
+      await setDoc(doc(firestoreDb, 'tables', tableId), tableData)
+    }
+    setIsLoading(false)
+    showSuccessAlert('Tabel berhasil ditambahkan!')
   }
 
   useEffect(() => {
@@ -40,43 +77,7 @@ const TableManagement = () => {
       const snapshot = await getDocs(tablesRef)
 
       if (snapshot.empty && user?.role === 'admin') {
-        for (let i = 0; i < 8; i++) {
-          const tableId = `PS-${i + 1}`
-          const tableData: Omit<ProductManagement, 'id'> = {
-            name: `PS ${i + 1}`,
-            pricingTiers: [
-              { from: '10:00', to: '18:00', price: 15000 },
-              { from: '18:01', to: '04:00', price: 15000 },
-            ],
-            switch: (i % 3) + 1,
-            type: 'PS',
-          }
-          await setDoc(doc(firestoreDb, 'tables', tableId), tableData)
-        }
-        // Generate Standard Billiard Tables
-        for (let vip = 1; vip < 3; vip++) {
-          for (let i = 0; i < 8; i++) {
-            const tableId = `VIP${vip}-${i + 1}`
-            const tableData: Omit<ProductManagement, 'id'> = {
-              name: `VIP${vip} ${i + 1}`,
-              pricingTiers: [
-                {
-                  from: '10:00',
-                  to: '18:00',
-                  price: 35000,
-                },
-                {
-                  from: '18:01',
-                  to: '02:00',
-                  price: 35000,
-                },
-              ],
-              switch: (i % 3) + 1,
-              type: `vip${vip}` as 'vip1' | 'vip2',
-            }
-            await setDoc(doc(firestoreDb, 'tables', tableId), tableData)
-          }
-        }
+        generateTable()
       }
 
       if (!snapshot.empty) {
@@ -133,7 +134,7 @@ const TableManagement = () => {
         Table Management
       </h1>
       <div className="mb-6 flex gap-4">
-        {(['PS', 'standard', 'vip1'] as const).map((type) => (
+        {(['PS', 'vip1', 'vip2'] as const).map((type) => (
           <button
             key={type}
             onClick={() => setFilterType(type)}
@@ -145,9 +146,11 @@ const TableManagement = () => {
           >
             {type === 'PS'
               ? 'PlayStation'
-              : type === 'standard'
-                ? 'Billiard Standard'
-                : 'Billiard VIP'}
+              : type === 'vip1'
+                ? 'VIP 1'
+                : type === 'vip2'
+                  ? 'VIP 2'
+                  : 'Billiard VIP'}
           </button>
         ))}
       </div>

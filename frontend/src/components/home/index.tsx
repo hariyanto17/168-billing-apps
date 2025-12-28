@@ -7,7 +7,7 @@ import { ProductManagement, Promo } from '@/utils/interface'
 import { collection, getDocs } from 'firebase/firestore'
 import { useEffect, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
-import PSRelayCard from '../psRelaycard'
+import RelayCard from '../RelayCard'
 
 const HomeComponent = () => {
   const [filterType, setFilterType] = useState<'PS' | 'vip2' | 'vip1'>('vip1')
@@ -78,7 +78,7 @@ const HomeComponent = () => {
         </h1>
       </div>
       <div className="mb-6 flex gap-4">
-        {([ 'vip1','vip2', 'PS'] as const).map((type) => (
+        {(['vip1', 'vip2', 'PS'] as const).map((type) => (
           <button
             key={type}
             onClick={() => setFilterType(type)}
@@ -91,14 +91,16 @@ const HomeComponent = () => {
             {type === 'PS'
               ? 'PlayStation'
               : type === 'vip1'
-                ? 'Billiard VIP 1'
-                : 'Billiard VIP 2'}
+                ? 'VIP 1'
+                : type === 'vip2'
+                  ? 'VIP 2'
+                  : 'Billiard VIP'}
           </button>
         ))}
       </div>
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {filteredTables.map((table) => (
-          <PSRelayCard
+          <RelayCard
             key={table.id}
             tableData={table as ProductManagement}
             socket={socket}

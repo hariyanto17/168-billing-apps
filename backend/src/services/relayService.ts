@@ -154,7 +154,7 @@ export const handleRelayTimeout = async (
           ? Math.max(computedAmount, MIN_TRANSACTION_AMOUNT)
           : computedAmount;
 
-      const docRef = await saveTransaction({
+      const dataToSave = {
         relay: relayNumber,
         startTime: relay.startTime,
         endTime: Date.now(),
@@ -162,7 +162,13 @@ export const handleRelayTimeout = async (
         totalAmount: finalAmount,
         pricingType: paymentDetails.pricingType,
         promoName: paymentDetails.promoName || undefined,
-      });
+        tableNumber: tableId,
+        paymentType:
+          metadata.paymentOption === "later" ? "bb" : metadata.paymentType,
+      };
+      console.log("dataToSave", dataToSave);
+
+      const docRef = await saveTransaction(dataToSave);
 
       // Jika paymentOption = 'later', simpan state pendingPayment
       if (metadata?.paymentOption === "later") {

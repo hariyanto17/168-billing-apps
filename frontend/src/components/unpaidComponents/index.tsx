@@ -1,13 +1,9 @@
 'use client'
 
 import { firestoreDb } from '@/config/firebase'
-import {
-  ProductItem,
-  ProductManagement,
-  TransactionDoc,
-} from '@/utils/interface'
+import { useAppDispatch } from '@/hooks/useAppDispatch'
+import { ProductItem, TransactionDoc } from '@/utils/interface'
 import { moneyFormat } from '@/utils/moneyFormat'
-import { toDDMMYYYY, toYYYYMMDD } from '@/utils/toYYYYMMDD'
 import {
   collection,
   doc,
@@ -16,10 +12,9 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore'
-import React, { useEffect, useState } from 'react'
-import PaymentOption from '../psRelaycard/paymentOption'
+import { useEffect, useState } from 'react'
+import PaymentOption from '../RelayCard/paymentOption'
 import Button from '../button'
-import { useAppDispatch } from '@/hooks/useAppDispatch'
 import Input from '../input'
 
 interface TransactionDetail extends TransactionDoc {
@@ -98,6 +93,9 @@ const Unpaid = () => {
             <div>
               <h3 className="mb-2 text-xl font-semibold text-white">
                 {transaction.customerName || 'Unknown Customer'}
+              </h3>
+              <h3 className="mb-2 text-xl font-semibold text-white">
+                Kasir: {transaction.createBy || 'Unknown Customer'}
               </h3>
               <div className="mb-4 space-y-1 text-sm text-gray-300">
                 <p>

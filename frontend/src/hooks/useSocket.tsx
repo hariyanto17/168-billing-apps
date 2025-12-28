@@ -8,6 +8,7 @@ const useSocket = () => {
   React.useEffect(() => {
     const socketUrl =
       process.env.NEXT_PUBLIC_PS_SOCKET_URL || 'http://192.168.1.40:2104'
+    console.log('socketUrl', socketUrl)
 
     const socketInstance = io(socketUrl, {
       transports: ['websocket', 'polling'],

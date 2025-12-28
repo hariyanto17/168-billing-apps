@@ -56,9 +56,7 @@ initializeFirebase();
 initializeSerialPort();
 
 // Initialize Relay State
-if (process.env.NODE_ENV === "production") {
-  initializeRelayState();
-}
+initializeRelayState();
 
 // ===== HELPER FUNCTIONS =====
 
@@ -135,6 +133,7 @@ setInterval(() => {
 // ===== START SERVER =====
 httpServer.listen(Number(SERVER_PORT), SERVER_HOST, () => {
   console.log(`\n✅ Server API berjalan di port ${SERVER_PORT}\n`);
+  console.log(`hello bro`);
 });
 
 // ===== GRACEFUL SHUTDOWN =====
