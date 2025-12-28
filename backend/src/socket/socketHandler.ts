@@ -183,6 +183,60 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       }
     });
 
+    socket.on(
+      "transfer_relay",
+      (data: { fromRelay: number; toRelay: number }) => {
+        const { fromRelay, toRelay } = data;
+        const relayState = getRelayState();
+
+        if (
+          relayState[fromRelay] &&
+          relayState[fromRelay].on &&
+          !relayState[toRelay].on
+        ) {
+          // Simpan data dari relay asal sebelum di-reset
+          const sourceData = { ...relayState[fromRelay] };
+
+          // Nyalakan relay tujuan dengan state yang sama
+          const nowMs = Date.now();
+          updateRelayState(toRelay, {
+            on: true,
+            startTime: sourceData.startTime || nowMs,
+            endTime: sourceData.endTime,
+            metadata: sourceData.metadata || {},
+            pricingTiers: sourceData.pricingTiers,
+            promos: sourceData.promos,
+            pendingPayment: null,
+          });
+
+          // Matikan relay asal tanpa menyimpan transaksi
+          clearRelayTimer(fromRelay);
+          sendRelay(fromRelay, false);
+          resetRelay(fromRelay);
+
+          // Set timer baru untuk relay tujuan
+          const remainingDuration = sourceData.endTime
+            ? sourceData.endTime - nowMs
+            : 0;
+
+          if (remainingDuration > 0) {
+            const timer = setTimeout(() => {
+              handleRelayTimeout(toRelay, broadcastFn, io);
+            }, remainingDuration);
+
+            updateRelayState(toRelay, {
+              endTime: sourceData.endTime,
+              timer,
+            });
+          }
+
+          // Simpan state dan broadcast perubahan
+          saveStateToFile();
+          broadcastFn();
+        }
+      }
+    );
+
     // Listen event penyelesaian pembayaran dari client
     socket.on("resolve_payment", (data: any) => {
       const { relay } = data;
