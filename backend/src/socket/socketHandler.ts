@@ -14,6 +14,7 @@ import { calculateFinalPayment } from "../services/priceCalculator";
 import { MIN_TRANSACTION_AMOUNT } from "../config/constants";
 import { MIN_BILLABLE_MINUTES } from "../config/constants";
 import { saveTransaction } from "../services/firebaseService";
+import { logger } from "../services/logger";
 
 export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
   io.on("connection", (socket: Socket) => {
@@ -132,7 +133,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
               promoName: paymentDetails.promoName || undefined,
             });
           } else {
-            console.warn(
+            logger.warn(
               `   [Warning] Relay ${relay} off event but no startTime in state. Skipping transaction.`
             );
           }
@@ -178,7 +179,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
         console.log("   Broadcasting changes now...");
         broadcastFn();
       } catch (err) {
-        console.error("!!! Error in 'control_relay' handler:", err);
+        logger.error("!!! Error in 'control_relay' handler:", err);
       }
     });
 

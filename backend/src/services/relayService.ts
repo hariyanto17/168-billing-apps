@@ -105,7 +105,7 @@ export const loadStateFromFile = (
     }
     console.log("   [State] Recovery selesai.");
   } catch (err) {
-    console.error("   [State] Gagal load file state:", (err as Error).message);
+    logger.error("   [State] Gagal load file state:", (err as Error).message);
   }
 };
 
@@ -116,7 +116,7 @@ export const handleRelayTimeout = async (
 ): Promise<void> => {
   try {
     await sendRelay(relayNumber, false).catch((err) => {
-      console.error(
+      logger.error(
         `   [Hardware] Gagal mematikan relay ${relayNumber}:`,
         err.message
       );
@@ -189,7 +189,7 @@ export const handleRelayTimeout = async (
     saveStateToFile();
     broadcastFn();
   } catch (err) {
-    console.error(
+    logger.error(
       `!!! Error handling relay ${relayNumber} timeout:`,
       (err as Error).message
     );

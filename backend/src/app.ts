@@ -133,7 +133,6 @@ setInterval(() => {
 // ===== START SERVER =====
 httpServer.listen(Number(SERVER_PORT), SERVER_HOST, () => {
   console.log(`\n✅ Server API berjalan di port ${SERVER_PORT}\n`);
-  console.log(`hello bro`);
 });
 
 // ===== GRACEFUL SHUTDOWN =====

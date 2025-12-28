@@ -88,7 +88,6 @@ export const saveTransaction = async (
       switch: relay,
     };
     const docRef = await db.collection("transactions").add(transactionData);
-    console.log("transactionData", transactionData);
     return docRef;
   } catch (err) {
     logger.error("[Firestore] Error saving transaction:", err);

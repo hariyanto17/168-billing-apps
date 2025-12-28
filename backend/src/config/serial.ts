@@ -1,5 +1,6 @@
 import { SerialPort } from "serialport";
 import { DEFAULT_PORT, SERIAL_BAUD_RATE } from "./constants";
+import { logger } from "../services/logger";
 
 let port: SerialPort | null = null;
 
@@ -16,24 +17,13 @@ export const initializeSerialPort = (): SerialPort | null => {
 
     port.on("open", () => console.log(`=> Serial port TERBUKA: ${portPath}`));
     port.on("error", async (err) => {
-      console.error("!!! Serial port ERROR:", err.message);
-      try {
-        const ports = await SerialPort.list();
-        console.log("\n[INFO] Port yang tersedia di sistem:");
-        ports.forEach((p) =>
-          console.log(` - ${p.path} (${p.manufacturer || "Unknown"})`)
-        );
-        console.log("");
-      } catch (e) {}
+      logger.error("!!! Serial port ERROR:", err.message);
     });
     port.on("close", () => console.log("Serial port ditutup."));
 
     return port;
   } catch (err) {
-    console.error(
-      "!!! Gagal inisialisasi serial port:",
-      (err as Error).message
-    );
+    logger.error("!!! Gagal inisialisasi serial port:", (err as Error).message);
     return null;
   }
 };
