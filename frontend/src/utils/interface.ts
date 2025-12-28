@@ -24,6 +24,7 @@ export interface TransactionDoc {
   endTime: Timestamp
   customerName?: string
   switch: number
+  relatedTransactionId?: string
 }
 
 export interface ProductItem {
@@ -92,3 +93,5 @@ export interface RelayCardProps {
   promos: Promo[]
   activeSession: ActiveSession | null // Pass active session data
 }
+
+export type PaymentMethodEnum = 'tunai' | 'qris' | 'bb'

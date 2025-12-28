@@ -1,8 +1,8 @@
 import React from 'react'
 import Input from '../input'
 import { ProductManagement, Promo } from '@/utils/interface'
-import PaymentOption from './paymentOption'
 import TimerOption from './timerOption'
+import PaymentOption from './paymentOption'
 
 interface PaymentFormProps {
   customerName: string

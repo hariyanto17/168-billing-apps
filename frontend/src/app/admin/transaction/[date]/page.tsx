@@ -22,6 +22,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
 import FilterButton from './filterButton'
 import Modal from '@/components/modal'
+import { getSafeDate } from '@/utils/getSafeDate'
 
 interface TransactionDetail extends TransactionDoc {
   id: string
@@ -74,7 +75,7 @@ const TransactionDetailsPage = () => {
     if (filterPaymentType) {
       result = result.filter((trx) => trx.paymentType === filterPaymentType)
     }
-    return result
+    return result.filter((trx) => trx.relatedTransactionId === undefined)
   }, [transactions, filterType, filterCreator, filterPaymentType])
 
   const totalAmount = useMemo(() => {
@@ -223,7 +224,7 @@ const TransactionDetailsPage = () => {
               <div>
                 <div className="mb-4 flex items-start justify-between">
                   <span className="text-lg font-semibold text-gray-300">
-                    {trx.createdAt.toDate().toLocaleTimeString('id-ID', {
+                    {getSafeDate(trx.createdAt).toLocaleTimeString('id-ID', {
                       hour: '2-digit',
                       minute: '2-digit',
                     })}
@@ -238,7 +239,7 @@ const TransactionDetailsPage = () => {
                     <span className="font-medium text-gray-200">
                       {trx.transactionType === 'PS'
                         ? `${trx.transactionType} ${trx.tableNumber}`
-                        : `${trx.transactionType} Meja ${trx.tableNumber}`}
+                        : `${trx.transactionType} Meja ${trx.switch}`}
                     </span>
                   </div>
                   <div className="flex justify-between">
@@ -250,7 +251,7 @@ const TransactionDetailsPage = () => {
                   <div className="flex justify-between">
                     <span className="text-gray-400">Jam Mulai:</span>
                     <span className="font-medium text-gray-200">
-                      {trx.startTime.toDate().toLocaleTimeString('id-ID', {
+                      {getSafeDate(trx.startTime).toLocaleTimeString('id-ID', {
                         hour: '2-digit',
                         minute: '2-digit',
                       })}
@@ -259,7 +260,7 @@ const TransactionDetailsPage = () => {
                   <div className="flex justify-between">
                     <span className="text-gray-400">Jam Berakhir:</span>
                     <span className="font-medium text-gray-200">
-                      {trx.endTime.toDate().toLocaleTimeString('id-ID', {
+                      {getSafeDate(trx.endTime).toLocaleTimeString('id-ID', {
                         hour: '2-digit',
                         minute: '2-digit',
                       })}
@@ -269,6 +270,19 @@ const TransactionDetailsPage = () => {
                     <span className="text-gray-400">Metode Bayar:</span>
                     <span className="font-medium text-gray-200 uppercase">
                       {trx.paymentType}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-400">Split Payment:</span>
+                    <span className="font-medium text-gray-200 uppercase">
+                      {transactions
+                        .filter((t) => t.relatedTransactionId === trx.id)
+                        .map((transaction) => (
+                          <span key={transaction.id}>
+                            {transaction.paymentType} -{' '}
+                            {formatCurrency(transaction.totalAmount)}
+                          </span>
+                        ))}
                     </span>
                   </div>
                 </div>

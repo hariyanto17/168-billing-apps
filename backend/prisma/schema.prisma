@@ -3,38 +3,24 @@
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 generator client {
   provider = "prisma-client-js"
 }
 
-model Table {
-  id           String        @id // Sesuai dengan ID dokumen Firestore, contoh: "PS-1"
-  name         String
-  type         TableType
-  switchNumber Int? // Khusus untuk tipe PlayStation
-  deviceId     String? // Khusus untuk tipe Billiard
-
-  pricingTiers PricingTier[]
-
-  @@map("tables")
-}
-
-model PricingTier {
-  id      Int    @id @default(autoincrement())
-  from    String
-  to      String
-  price   Int
-  table   Table  @relation(fields: [tableId], references: [id])
-  tableId String
-
-  @@map("pricing_tiers")
-}
-
-enum TableType {
-  PS
-  standard
-  vip
+model Transaction {
+  id              String  @id @default(uuid())
+  relay           Int
+  startTime       Int
+  endTime         Int
+  customerName    String
+  paymentType     String
+  transactionType String
+  createBy        String
+  paymentOption   String
+  selectedPromoId Int?
+  totalAmount     Int
+  pricingType     String
+  promoName       String?
 }

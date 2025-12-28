@@ -2,406 +2,157 @@
 
 import { firestoreDb } from '@/config/firebase'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
-import { tuyaApi } from '@/lib/redux/api/tuyaApi'
 import { RootState } from '@/lib/redux/store'
-import { ActiveSession, RelayCardProps } from '@/utils/interface'
-import {
-  Timestamp,
-  addDoc,
-  collection,
-  deleteDoc,
-  doc,
-  serverTimestamp,
-  setDoc,
-} from 'firebase/firestore'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { addDoc, collection, doc, getDoc, updateDoc } from 'firebase/firestore'
+import { useEffect, useState } from 'react'
 import { useSelector } from 'react-redux'
-import Button from '../button'
+import ActionButtons from './ActionButtons'
+import {
+  PaymentOptionType,
+  PSRelayCardProps,
+  UpdateSplitRowAmount,
+  UpdateSplitRowMethod,
+} from './interfce'
+import PaymentForm from './paymentForm'
+import PaymentOption from './paymentOption'
+import RelayCardDisplay from './RelayCardDisplay'
+import TimerOption from './timerOption'
+import { PaymentMethodEnum } from '@/utils/interface'
 import Input from '../input'
-import { formatTime } from '@/utils/formatTime'
 
-const RelayCard = ({
-  id,
+const PSRelayCard = ({
   tableData,
-  onPaymentComplete,
+  socket,
+  isConnected,
   promos,
-  activeSession,
-}: RelayCardProps) => {
-  const { name, pricingTiers, switch: initialSwitch, deviceId } = tableData
+}: PSRelayCardProps) => {
+  const { name, pricingTiers, type, id, switch: relaySwitch } = tableData
   const { currentUser: user } = useSelector((state: RootState) => state.user)
-  const { showSuccessAlert, showErrorAlert, showWarningAlert } =
-    useAppDispatch()
+  const { showErrorAlert, showWarningAlert } = useAppDispatch()
 
-  // State derived from props or initial values
   const [customerName, setCustomerName] = useState('')
-  const [status, setStatus] = useState<'off' | 'on'>('off')
+  const [pendingTransaction, setPendingTransaction] = useState<{
+    id: string
+    amount: number
+    customerName: string
+  } | null>(null)
   const [runningTimeSeconds, setRunningTimeSeconds] = useState(0)
   const [remainingTimeSeconds, setRemainingTimeSeconds] = useState(0)
-  const [currentPayment, setCurrentPayment] = useState(0)
-  const [selectedDuration, setSelectedDuration] = useState<number | 'open'>(0)
-  const [selectedPromoId, setSelectedPromoId] = useState<string>('')
-
-  const getHourlyRate = useCallback(() => {
-    if (!pricingTiers || pricingTiers.length === 0) {
-      return 0 // Return 0 or a default price if no tiers are set
-    }
-
-    const now = new Date()
-    const currentTime = `${String(now.getHours()).padStart(2, '0')}:${String(
-      now.getMinutes()
-    ).padStart(2, '0')}`
-
-    const activeTier = pricingTiers.find((tier) => {
-      const { from, to } = tier
-      // Handle overnight tier (e.g., 18:00 - 02:00)
-      if (from > to) {
-        return currentTime >= from || currentTime <= to
-      }
-      // Handle normal tier (e.g., 10:00 - 17:59)
-      return currentTime >= from && currentTime <= to
-    })
-
-    if (activeTier) {
-      return activeTier.price
-    }
-
-    // Return the price of the last tier as a fallback if no active tier is found
-    // This can happen if the current time is outside all defined ranges
-    return pricingTiers[pricingTiers.length - 1].price
-  }, [pricingTiers])
-
-  const [hourlyRate, setHourlyRate] = useState(getHourlyRate())
-  const [paymentOption, setPaymentOption] = useState<'now' | 'later' | null>(
-    null
-  )
-  // Effect to synchronize component state with active session from Firestore
-  useEffect(() => {
-    if (activeSession) {
-      // FIX: Check if startTime exists and is not null before accessing its properties.
-      // This handles the case where the onSnapshot listener fires with local data
-      // before the server has assigned the serverTimestamp.
-      if (!activeSession.startTime) {
-        return // Wait for the next snapshot from the server with the actual timestamp
-      }
-      const nowInSeconds = Math.floor(Date.now() / 1000)
-      // Handle both Firestore Timestamp (from old data) and RTDB number (milliseconds)
-      const startTimeInSeconds =
-        typeof activeSession.startTime === 'number'
-          ? Math.floor(activeSession.startTime / 1000)
-          : (activeSession.startTime as Timestamp).seconds
-      const elapsedSeconds = nowInSeconds - startTimeInSeconds
-
-      setHourlyRate(getHourlyRate()) // Update rate when session is active
-      setPaymentOption(activeSession.paymentType)
-      setStatus('on')
-      setCustomerName(activeSession.customerName)
-      setRunningTimeSeconds(elapsedSeconds)
-
-      if (activeSession.durationSeconds === 'open') {
-        setRemainingTimeSeconds(Infinity)
-      } else {
-        setRemainingTimeSeconds(
-          Math.max(0, activeSession.durationSeconds - elapsedSeconds)
-        )
-      }
-
-      // Jika sesi ini menggunakan promo, atur pembayaran sesuai harga promo.
-      if (activeSession.promoId && activeSession.promoPrice) {
-        setSelectedPromoId(activeSession.promoId)
-        setCurrentPayment(activeSession.promoPrice)
-      } else if (activeSession.paymentType === 'now') {
-        // Untuk 'Bayar Sekarang' tanpa promo, hitung pembayaran di muka.
-        // Pastikan durasi bukan 'open' dan merupakan angka.
-        if (typeof activeSession.durationSeconds === 'number') {
-          const upfrontPayment =
-            (activeSession.durationSeconds / 3600) * getHourlyRate()
-          setCurrentPayment(upfrontPayment)
-        }
-      }
-    } else {
-      // If no active session, reset the state
-      setStatus('off')
-      setCustomerName('')
-      setRunningTimeSeconds(0)
-      setRemainingTimeSeconds(0)
-      setCurrentPayment(0)
-      setSelectedDuration(0)
-      setSelectedPromoId('')
-    }
-    // Only reset payment option if there is no active session
-    if (!activeSession) setPaymentOption(null)
-  }, [activeSession, getHourlyRate])
-
   const [showPaymentForm, setShowPaymentForm] = useState(false)
-  const [paymentMethod, setPaymentMethod] = useState<'tunai' | 'qris'>('tunai')
-  const [isProcessingPayment, setIsProcessingPayment] = useState(false)
+  const [isAddingTime, setIsAddingTime] = useState(false)
+  const [isTransferring, setIsTransferring] = useState(false)
+  const [paymentMethod, setPaymentMethod] = useState<'tunai' | 'qris' | 'bb'>(
+    'tunai'
+  )
+  const [paymentOption, setPaymentOption] = useState<PaymentOptionType>('now')
+  const [selectedPromoId, setSelectedPromoId] = useState<string | null>(null)
+  const [selectedDuration, setSelectedDuration] = useState<number | 'open'>(0)
+  const [targetRelay, setTargetRelay] = useState<number | ''>('')
+  const [status, setStatus] = useState<'off' | 'on'>('off')
+  const [hourlyRate, setHourlyRate] = useState(0)
+  const [currentPayment, setCurrentPayment] = useState(0)
+  const [isSplitPayment, setIsSplitPayment] = useState(false)
+  const [splitPayments, setSplitPayments] = useState<
+    { amount: string; method: 'tunai' | 'qris' | 'bb' }[]
+  >([{ amount: '', method: 'tunai' }])
 
-  const intervalRef = useRef<NodeJS.Timeout | null>(null)
-  const [sendTuyaCommand] = tuyaApi.useSendTuyaCommandMutation()
+  const key = `relay${relaySwitch}Update`
 
   useEffect(() => {
-    if (status === 'on' && remainingTimeSeconds !== 0) {
-      intervalRef.current = setInterval(() => {
-        setRunningTimeSeconds((prev) => prev + 1)
-        setRemainingTimeSeconds((prev) => {
-          if (prev <= 1 && prev !== Infinity) {
-            if (intervalRef.current) clearInterval(intervalRef.current)
-            setStatus('off')
-            setShowPaymentForm(true)
-            // Send turn off command to Tuya
-            sendTuyaCommand({
-              deviceId,
-              commands: [{ code: `switch_${initialSwitch}`, value: false }],
-            }).catch((err) => {
-              console.error('Failed to auto turn off device:', err)
-              showErrorAlert('Gagal mematikan perangkat secara otomatis. [2]')
-            })
-            return 0
-          }
-          return prev === Infinity ? Infinity : prev - 1
+    if (!socket) return
+
+    const handleSocketData = (data: any) => {
+      if (data.on && data.metadata && data.metadata.transactionType !== type) {
+        return
+      }
+      setStatus(data.on ? 'on' : 'off')
+      setRemainingTimeSeconds(Math.floor(data.remaining / 1000))
+      setRunningTimeSeconds(Math.floor(data.running / 1000))
+      setHourlyRate(data.hourlyRate || 0)
+      setCurrentPayment(data.currentPayment || 0)
+
+      if (data.on && data.metadata && data.metadata.paymentOption === 'later') {
+        setPaymentOption('later')
+      }
+
+      // Handle pending payment dari state utama
+      if (data.pendingPayment && data.pendingPayment.tableId === id) {
+        setPendingTransaction({
+          id: data.pendingPayment.transactionId,
+          amount: data.pendingPayment.amount,
+          customerName: data.pendingPayment.customerName,
         })
-      }, 1000)
-    } else {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current)
+      } else if (!data.pendingPayment) {
+        setPendingTransaction(null)
       }
     }
+
+    socket.on(key, handleSocketData)
 
     return () => {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current)
-      }
+      socket.off(key, handleSocketData)
     }
-  }, [status, deviceId, initialSwitch, sendTuyaCommand, remainingTimeSeconds])
+  }, [socket, key, id])
 
-  useEffect(() => {
-    if (
-      runningTimeSeconds === 0 &&
-      status === 'off' &&
-      !showPaymentForm &&
-      !selectedPromoId // Jangan reset jika promo baru saja dipilih
-    ) {
-      // Reset payment only if completely off, not in payment flow, and no promo is selected
-      setCurrentPayment(0)
-      return
-    }
-
-    // Untuk "Bayar Sekarang", harga sudah ditetapkan di awal dan tidak boleh dihitung ulang.
-    if (paymentOption === 'now') {
-      return
-    }
-
-    // Jika promo dipilih, jangan hitung ulang, karena harga sudah final.
-    if (selectedPromoId) {
-      return
-    }
-
-    // Logika perhitungan baru: Harga diperbarui setiap 10 menit.
-    if (runningTimeSeconds > 0) {
-      // Bulatkan total menit berjalan ke atas ke kelipatan 10 menit berikutnya.
-      const totalMinutes = runningTimeSeconds / 60
-
-      // 1. Hitung jam penuh yang telah selesai.
-      const completedHours = Math.floor(totalMinutes / 60)
-      const priceForCompletedHours = completedHours * hourlyRate
-
-      // 2. Hitung sisa menit setelah jam penuh.
-      const remainingMinutes = totalMinutes % 60
-      let priceForRemainingMinutes = 0
-
-      // 3. Jika sisa menit > 10 (melewati grace period), hitung biaya tambahannya.
-      if (remainingMinutes > 10) {
-        // Hitung blok 10 menit yang dapat ditagih dari sisa waktu.
-        const billableBlocks = Math.ceil(remainingMinutes / 10)
-        priceForRemainingMinutes = billableBlocks * (hourlyRate / 6)
-      }
-      const basePayment = priceForCompletedHours + priceForRemainingMinutes
-      const finalPayment = Math.ceil(basePayment / 1000) * 1000
-      setCurrentPayment(finalPayment)
-    } else {
-      setCurrentPayment(0)
-    }
-  }, [
-    runningTimeSeconds,
-    hourlyRate,
-    status,
-    showPaymentForm,
-    paymentOption,
-    selectedPromoId,
-  ])
-
-  const handleTurnOff = async () => {
-    if (!deviceId) {
-      showErrorAlert('Device ID tidak ditemukan untuk slot ini.')
-      return
-    }
-
-    // If it's a "Pay Later" session, turn off the light and show the payment form.
-    if (paymentOption === 'later') {
-      try {
-        await sendTuyaCommand({
-          deviceId,
-          commands: [{ code: `switch_${initialSwitch}`, value: false }],
-        }).unwrap()
-        setStatus('off')
-        setShowPaymentForm(true) // Show payment form
-        if (intervalRef.current) clearInterval(intervalRef.current)
-      } catch (err) {
-        showErrorAlert('Gagal mematikan perangkat Tuya.')
-        console.error(err)
-      }
-    } else if (paymentOption === 'now') {
-      // If it's a "Pay Now" session, just turn off the light and delete the session.
-      try {
-        await sendTuyaCommand({
-          deviceId,
-          commands: [{ code: `switch_${initialSwitch}`, value: false }],
-        }).unwrap()
-        setStatus('off')
-
-        // Delete the active session from Firestore directly
-        const sessionRef = doc(firestoreDb, 'activeSessions', tableData.id)
-        await deleteDoc(sessionRef)
-        showSuccessAlert(`${name} telah dimatikan.`)
-      } catch (err) {
-        showErrorAlert('Gagal mematikan perangkat atau menghapus sesi. [1]')
-        console.error(err)
-      }
-    }
-  }
-
-  const validateInputs = () => {
-    if (!customerName) {
-      showWarningAlert('Silakan masukkan nama customer terlebih dahulu.')
-      return false
-    }
-    if (selectedDuration === 0 && !selectedPromoId) {
-      showWarningAlert('Silakan pilih durasi untuk menyalakan Lampu.')
-      return false
-    }
-    if (selectedDuration === 'open' && paymentOption === 'now') {
-      showWarningAlert('Opsi "Bayar Sekarang" tidak bisa untuk durasi "Open".')
-      return false
-    }
-    return true
-  }
-
-  const handleStartPayLater = async () => {
-    setPaymentOption('later')
-    if (!validateInputs()) return
-
-    try {
-      await sendTuyaCommand({
-        deviceId,
-        commands: [{ code: `switch_${initialSwitch}`, value: true }],
-      }).unwrap()
-
-      const sessionRef = doc(firestoreDb, 'activeSessions', tableData.id)
-      const durationInSeconds =
-        selectedDuration === 'open' ? 'open' : selectedDuration * 3600
-
-      const sessionData: Partial<ActiveSession> = {
-        customerName: customerName,
-        startTime: serverTimestamp() as any,
-        durationSeconds: durationInSeconds,
-        paymentType: 'later',
-      }
-
-      if (selectedPromoId) {
-        const promo = promos.find((p) => p.id === selectedPromoId)
-        sessionData.promoId = selectedPromoId
-        sessionData.promoPrice = promo?.price
-      }
-      await setDoc(sessionRef, sessionData)
-    } catch (err) {
-      showErrorAlert('Gagal menyalakan perangkat Tuya.')
-    }
-  }
-
-  const handleConfirmPayment = async () => {
-    if (!customerName) {
-      showErrorAlert('Nama customer tidak boleh kosong.')
-      return
-    }
-    setIsProcessingPayment(true)
-
-    // Untuk 'Bayar Sekarang', kita perlu tahu waktu mulai untuk menghitung endTime.
-    const startTimeForTransaction =
-      paymentOption === 'now'
-        ? new Date() // Waktu saat ini karena sesi baru akan dimulai
-        : activeSession?.startTime // Gunakan startTime dari sesi yang sudah berjalan
-          ? typeof activeSession.startTime === 'number'
-            ? new Date(activeSession.startTime)
-            : (activeSession.startTime as Timestamp).toDate()
-          : new Date() // Fallback
-
-    try {
-      const transactionData = {
+  const emitSocketEvent = (
+    targetStatus: boolean,
+    duration: number,
+    isExtension = false
+  ) => {
+    if (socket && isConnected) {
+      const data = {
         customerName,
+        relay: relaySwitch,
+        on: targetStatus,
+        duration: duration,
         paymentType: paymentMethod,
-        transactionType: 'table' as const,
+        transactionType: type,
         createBy: user.name,
-        totalAmount: currentPayment,
-        tableNumber: id,
-        startTime: startTimeForTransaction,
-        endTime:
-          paymentOption === 'now' && typeof selectedDuration === 'number'
-            ? // Untuk 'Bayar Sekarang' dengan durasi tetap, endTime sudah pasti.
-              new Date(
-                startTimeForTransaction.getTime() +
-                  selectedDuration * 3600 * 1000
-              )
-            : activeSession?.durationSeconds !== 'open' &&
-                activeSession?.startTime
-              ? // Untuk sesi 'Bayar Nanti' dengan durasi tetap (termasuk promo).
-                new Date(
-                  (typeof activeSession.startTime === 'number'
-                    ? activeSession.startTime
-                    : (activeSession.startTime as Timestamp).toMillis()) +
-                    activeSession.durationSeconds * 1000
-                )
-              : // Untuk sesi 'open' atau saat perangkat dimatikan manual, endTime adalah sekarang.
-                serverTimestamp(),
-        createdAt: serverTimestamp(),
+        paymentOption,
+        pricingTiers,
+        promos,
+        selectedPromoId,
+        tableId: id,
+        isExtension,
+        previousTransactionId: pendingTransaction?.id,
       }
-
-      const transactionsCollectionRef = collection(firestoreDb, 'transactions')
-      await addDoc(transactionsCollectionRef, transactionData)
-
-      // If paying later, delete the session. If paying now, turn on the light.
-      if (paymentOption === 'later' || !paymentOption) {
-        // !paymentOption is for when turning off a running session
-        const sessionRef = doc(firestoreDb, 'activeSessions', tableData.id)
-        await deleteDoc(sessionRef)
-      } else if (paymentOption === 'now') {
-        await turnOnLightAndCreateSession()
-      }
-
-      onPaymentComplete(transactionData)
-      showSuccessAlert('Pembayaran meja berhasil disimpan!')
-
-      setShowPaymentForm(false)
-      setPaymentMethod('tunai')
-    } catch (error) {
-      console.error('Error saving table transaction:', error)
-      showErrorAlert('Gagal menyimpan transaksi pembayaran meja.')
-    } finally {
-      setIsProcessingPayment(false)
+      socket.emit('control_relay', data)
+    } else {
+      showWarningAlert('Koneksi ke server terputus.')
     }
   }
 
   const handleStartPayNow = () => {
-    setPaymentOption('now')
-    if (!validateInputs()) return
-
-    // Jika promo tidak dipilih, hitung pembayaran di muka berdasarkan durasi.
-    // Jika promo dipilih, harganya sudah diatur di handlePromoChange.
-    if (!selectedPromoId) {
-      const upfrontPayment = Number(selectedDuration) * hourlyRate
-      setCurrentPayment(upfrontPayment)
+    if (!customerName) {
+      return showErrorAlert('Nama customer tidak boleh kosong.')
+    }
+    if (selectedDuration === 0) {
+      return showErrorAlert('Durasi sewa harus dipilih.')
     }
 
-    setShowPaymentForm(true)
+    const BOOT_TIME_MS = 8 * 60 * 1000 // 8 menit untuk booting PlayStation
+    const durationInMs =
+      selectedDuration === 'open'
+        ? Infinity
+        : selectedDuration * 3600 * 1000 + (type === 'PS' ? BOOT_TIME_MS : 0)
+
+    setShowPaymentForm(false)
+    emitSocketEvent(true, durationInMs)
+  }
+
+  const handleAddTime = () => {
+    if (selectedDuration === 0) {
+      return showErrorAlert('Durasi tambahan harus dipilih.')
+    }
+
+    const durationInMs =
+      selectedDuration === 'open' ? Infinity : selectedDuration * 3600 * 1000
+
+    emitSocketEvent(true, durationInMs, true)
+    setIsAddingTime(false)
+    setPendingTransaction(null)
+    setSelectedDuration(0)
+    setSelectedPromoId(null)
   }
 
   const handlePromoChange = (promoId: string) => {
@@ -410,174 +161,390 @@ const RelayCard = ({
       const promo = promos.find((p) => p.id === promoId)
       if (promo) {
         setSelectedDuration(promo.totalHour)
-        setCurrentPayment(promo.price)
       }
     } else {
-      // Reset if "Pilih Promo" is selected
       setSelectedDuration(0)
-      setCurrentPayment(0)
     }
   }
 
-  const turnOnLightAndCreateSession = async () => {
-    try {
-      await sendTuyaCommand({
-        deviceId,
-        commands: [{ code: `switch_${initialSwitch}`, value: true }],
-      }).unwrap()
+  const handleTurnOff = () => {
+    emitSocketEvent(false, 0)
+  }
 
-      const sessionRef = doc(firestoreDb, 'activeSessions', tableData.id)
-      const durationInSeconds =
-        selectedDuration === 'open' ? 'open' : selectedDuration * 3600
+  const handleCompletePendingPayment = async () => {
+    if (!pendingTransaction) return
 
-      const sessionData: Partial<ActiveSession> = {
-        customerName: customerName,
-        startTime: serverTimestamp() as any,
-        durationSeconds: durationInSeconds,
-        paymentType: 'now',
+    if (isSplitPayment) {
+      const totalSplit = splitPayments.reduce(
+        (acc, curr) => acc + (Number(curr.amount) || 0),
+        0
+      )
+
+      if (totalSplit !== pendingTransaction.amount) {
+        return showErrorAlert(
+          `Total pembayaran tidak sesuai. Selisih: Rp ${(
+            pendingTransaction.amount - totalSplit
+          ).toLocaleString('id-ID')}`
+        )
       }
 
-      if (selectedPromoId) {
-        const promo = promos.find((p) => p.id === selectedPromoId)
-        sessionData.promoId = selectedPromoId
-        sessionData.promoPrice = promo?.price
+      try {
+        const txRef = doc(firestoreDb, 'transactions', pendingTransaction.id)
+        const txSnap = await getDoc(txRef)
+
+        if (txSnap.exists()) {
+          const originalData = txSnap.data()
+
+          // Helper to safely get milliseconds
+          const getMillis = (val: any) => {
+            if (val && typeof val.toMillis === 'function') return val.toMillis()
+            if (val && typeof val.toDate === 'function')
+              return val.toDate().getTime()
+            if (val instanceof Date) return val.getTime()
+            if (typeof val === 'number') return val
+            return 0
+          }
+
+          const startMillis = getMillis(originalData.startTime)
+          const endMillis = getMillis(originalData.endTime)
+          const totalDuration = endMillis - startMillis
+          let currentStartMillis = startMillis
+
+          for (let i = 0; i < splitPayments.length; i++) {
+            const split = splitPayments[i]
+            const splitAmount = Number(split.amount)
+            // Hitung durasi proporsional berdasarkan nominal bayar
+            const ratio = splitAmount / pendingTransaction.amount
+            const splitDuration = Math.round(totalDuration * ratio)
+            const splitEndMillis = currentStartMillis + splitDuration
+
+            const newStartTime = new Date(currentStartMillis)
+            const newEndTime = new Date(splitEndMillis)
+
+            if (i === 0) {
+              // Update transaksi asli untuk split pertama
+              await updateDoc(txRef, {
+                totalAmount: splitAmount,
+                paymentType: split.method,
+                startTime: newStartTime,
+                endTime: newEndTime,
+                note: 'Split payment (1)',
+              })
+            } else {
+              // Buat transaksi baru untuk split berikutnya
+              await addDoc(collection(firestoreDb, 'transactions'), {
+                ...originalData,
+                totalAmount: splitAmount,
+                paymentType: split.method,
+                startTime: newStartTime,
+                endTime: newEndTime,
+                note: `Split payment (${i + 1})`,
+                relatedTransactionId: pendingTransaction.id,
+              })
+            }
+            currentStartMillis = splitEndMillis
+          }
+        }
+
+        socket?.emit('resolve_payment', { relay: relaySwitch })
+        setCustomerName('')
+        setPaymentOption('now')
+        setIsSplitPayment(false)
+        setSplitPayments([{ amount: '', method: 'tunai' }])
+      } catch (error) {
+        console.error('Error updating payment:', error)
+        showErrorAlert('Gagal menyimpan pembayaran split.')
       }
-      await setDoc(sessionRef, sessionData)
-    } catch (error) {
-      showErrorAlert('Gagal menyalakan lampu setelah pembayaran.')
-      console.error('Error turning on light post-payment:', error)
+      return
     }
+
+    try {
+      const txRef = doc(firestoreDb, 'transactions', pendingTransaction.id)
+      await updateDoc(txRef, {
+        paymentType: paymentMethod,
+      })
+      socket?.emit('resolve_payment', { relay: relaySwitch })
+      setCustomerName('')
+      setPaymentOption('now')
+    } catch (error) {
+      console.error('Error updating payment:', error)
+      showErrorAlert('Gagal menyimpan pembayaran.')
+    }
+  }
+
+  const handleTransfer = () => {
+    if (!targetRelay) {
+      return showErrorAlert('Pilih meja tujuan.')
+    }
+
+    if (socket && isConnected) {
+      socket.emit('transfer_relay', {
+        fromRelay: relaySwitch,
+        toRelay: Number(targetRelay),
+      })
+      setIsTransferring(false)
+      setTargetRelay('')
+    } else {
+      showWarningAlert('Koneksi ke server terputus.')
+    }
+  }
+
+  const addSplitRow = () => {
+    setSplitPayments([...splitPayments, { amount: '', method: 'tunai' }])
+  }
+
+  const removeSplitRow = (index: number) => {
+    const newSplits = [...splitPayments]
+    newSplits.splice(index, 1)
+    setSplitPayments(newSplits)
+  }
+
+  const updateSplitRow = ({
+    index,
+    field,
+    value,
+  }: UpdateSplitRowAmount | UpdateSplitRowMethod) => {
+    const newSplits = [...splitPayments]
+    if (field === 'amount') {
+      newSplits[index].amount = value
+    } else {
+      newSplits[index].method = value as 'tunai' | 'qris' | 'bb'
+    }
+    setSplitPayments(newSplits)
   }
 
   return (
     <div className="card flex flex-col justify-between rounded-lg p-4 shadow-md transition-all duration-300 hover:shadow-xl">
       <div>
         <h3 className="mb-2 text-xl font-semibold text-white"> {name}</h3>
-        <p
-          className={`mb-3 text-sm font-bold ${status === 'on' ? 'text-green-400' : 'text-red-400'}`}
-        >
-          Status: {status === 'on' ? 'Aktif' : 'Non-aktif'}
-        </p>
 
-        <div className="mb-4 space-y-1 text-sm text-gray-300">
-          <p>
-            Waktu Berjalan:{' '}
-            <span className="font-medium">
-              {formatTime(runningTimeSeconds)}
-            </span>
-          </p>
-          <p>Harga Sewa: Rp {hourlyRate.toLocaleString('id-ID')}</p>
-          <p>
-            Sisa Waktu:{' '}
-            <span className="font-medium">
-              {formatTime(remainingTimeSeconds)}
-            </span>
-          </p>
-          <p>
-            Pembayaran:{' '}
-            <span className="font-medium">
-              Rp {currentPayment.toLocaleString('id-ID')}
-            </span>
-          </p>
-        </div>
+        {!showPaymentForm && (
+          <>
+            <RelayCardDisplay
+              status={status}
+              runningTimeSeconds={runningTimeSeconds}
+              hourlyRate={hourlyRate}
+              remainingTimeSeconds={remainingTimeSeconds}
+              currentPayment={currentPayment}
+            />
+          </>
+        )}
       </div>
 
       <div className="mt-auto flex flex-col gap-3">
-        {showPaymentForm ? (
-          <div className="flex flex-col gap-2">
-            <label className="text-sm text-gray-300">Tipe Pembayaran:</label>
-            <select
-              value={paymentMethod}
-              onChange={(e) =>
-                setPaymentMethod(e.target.value as 'tunai' | 'qris')
-              }
-              className="w-full rounded-md border border-gray-600 bg-gray-700 p-2 text-gray-200 focus:border-purple-500 focus:outline-none"
-            >
-              <option value="tunai">Tunai</option>
-              <option value="qris">QRIS</option>
-            </select>
-            <label className="text-sm text-gray-300">Uang Diterima:</label>
-            <input
-              type="text"
-              value={`Rp ${currentPayment.toLocaleString('id-ID')}`}
-              readOnly
-              className="w-full cursor-not-allowed rounded-md border border-gray-600 bg-gray-700 p-2 text-gray-200"
+        {pendingTransaction ? (
+          isAddingTime ? (
+            <div className="bg-secondary-dark flex flex-col gap-2 rounded-lg p-3">
+              <p className="text-sm font-bold text-white">Tambah Waktu</p>
+              <select
+                value={selectedPromoId || ''}
+                onChange={(e) => handlePromoChange(e.target.value)}
+                className="w-full rounded-md border border-gray-500 bg-gray-800 p-2 text-gray-200 focus:border-purple-500 focus:outline-none"
+              >
+                <option value="">Pilih Promo (Opsional)</option>
+                {promos.map((promo) => (
+                  <option key={promo.id} value={promo.id}>
+                    {promo.name} ({promo.totalHour} Jam - Rp{' '}
+                    {promo.price.toLocaleString('id-ID')})
+                  </option>
+                ))}
+              </select>
+              <TimerOption
+                selectedDuration={selectedDuration}
+                setSelectedDuration={setSelectedDuration}
+                selectedPromoId={selectedPromoId}
+              />
+              <div className="flex gap-2">
+                <button
+                  onClick={handleAddTime}
+                  className="flex-1 rounded-xl bg-blue-600 p-2 font-semibold text-white hover:bg-blue-700"
+                >
+                  Simpan
+                </button>
+                <button
+                  onClick={() => {
+                    setIsAddingTime(false)
+                    setSelectedDuration(0)
+                    setSelectedPromoId(null)
+                  }}
+                  className="flex-1 rounded-xl bg-gray-600 p-2 font-semibold text-white hover:bg-gray-500"
+                >
+                  Batal
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="mb-2 rounded bg-gray-700 p-2 text-sm">
+                <p className="font-bold text-yellow-400">Menunggu Pembayaran</p>
+                <p className="text-gray-300">
+                  Customer: {pendingTransaction.customerName}
+                </p>
+                <p className="font-bold text-white">
+                  Rp {pendingTransaction.amount.toLocaleString('id-ID')}
+                </p>
+              </div>
+
+              <div className="mb-2 flex gap-2">
+                <button
+                  onClick={() => setIsSplitPayment(false)}
+                  className={`flex-1 rounded p-1 text-xs ${!isSplitPayment ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300'}`}
+                >
+                  Full Payment
+                </button>
+                <button
+                  onClick={() => {
+                    setIsSplitPayment(true)
+                    if (
+                      splitPayments.length === 1 &&
+                      splitPayments[0].amount === ''
+                    ) {
+                      setSplitPayments([
+                        {
+                          amount: pendingTransaction.amount.toString(),
+                          method: 'tunai',
+                        },
+                      ])
+                    }
+                  }}
+                  className={`flex-1 rounded p-1 text-xs ${isSplitPayment ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300'}`}
+                >
+                  Split Payment
+                </button>
+              </div>
+
+              {isSplitPayment ? (
+                <div className="mb-2 flex flex-col gap-2">
+                  {splitPayments.map((split, idx) => (
+                    <div key={idx} className="flex flex-col gap-1">
+                      <Input
+                        type="number"
+                        placeholder="Rp"
+                        value={split.amount}
+                        onChange={(e) =>
+                          updateSplitRow({
+                            index: idx,
+                            field: 'amount',
+                            value: e.target.value,
+                          })
+                        }
+                      />
+                      <PaymentOption
+                        paymentMethod={split.method}
+                        setPaymentMethod={(val: PaymentMethodEnum) =>
+                          updateSplitRow({
+                            index: idx,
+                            field: 'method',
+                            value: val,
+                          })
+                        }
+                        type={type}
+                      />
+                      {splitPayments.length > 1 && (
+                        <button
+                          onClick={() => removeSplitRow(idx)}
+                          className="px-1 text-red-400 hover:text-red-300"
+                        >
+                          ✕
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                  <div className="flex justify-between text-xs">
+                    <button
+                      onClick={addSplitRow}
+                      className="text-blue-400 hover:text-blue-300"
+                    >
+                      + Tambah
+                    </button>
+                    <span
+                      className={
+                        splitPayments.reduce(
+                          (a, b) => a + (Number(b.amount) || 0),
+                          0
+                        ) === pendingTransaction.amount
+                          ? 'text-green-400'
+                          : 'text-red-400'
+                      }
+                    >
+                      Total: Rp{' '}
+                      {splitPayments
+                        .reduce((a, b) => a + (Number(b.amount) || 0), 0)
+                        .toLocaleString('id-ID')}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <PaymentOption
+                  paymentMethod={paymentMethod}
+                  setPaymentMethod={setPaymentMethod}
+                  type={type}
+                />
+              )}
+
+              <button
+                onClick={handleCompletePendingPayment}
+                className="cursor-pointer rounded-xl bg-green-600 p-1 font-semibold text-white hover:bg-green-700"
+              >
+                Simpan Pembayaran
+              </button>
+              <button
+                onClick={() => setIsAddingTime(true)}
+                className="cursor-pointer rounded-xl bg-blue-600 p-1 font-semibold text-white hover:bg-blue-700"
+              >
+                Tambah Waktu
+              </button>
+            </>
+          )
+        ) : status === 'off' ? (
+          showPaymentForm ? (
+            <PaymentForm
+              customerName={customerName}
+              setCustomerName={setCustomerName}
+              selectedPromoId={selectedPromoId}
+              handlePromoChange={handlePromoChange}
+              selectedDuration={selectedDuration}
+              setSelectedDuration={setSelectedDuration}
+              paymentOption={paymentOption}
+              setPaymentOption={setPaymentOption}
+              paymentMethod={paymentMethod}
+              setPaymentMethod={setPaymentMethod}
+              promos={promos}
+              handleTurnOn={handleStartPayNow}
+              type={type}
             />
-            <Button
-              onClick={handleConfirmPayment}
-              disabled={isProcessingPayment}
+          ) : (
+            <button
+              onClick={() => setShowPaymentForm(true)}
+              className="bg-primary-cta text-accent-silver cursor-pointer rounded-xl p-1 font-semibold hover:font-bold"
             >
-              {isProcessingPayment ? 'Memproses...' : 'Bayar'}
-            </Button>
-          </div>
+              Nyalakan
+            </button>
+          )
         ) : (
           <>
-            {status === 'off' && (
-              <>
-                <Input
-                  label="Customer"
-                  placeholder="Nama customer"
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                />
-                <select
-                  value={selectedPromoId}
-                  onChange={(e) => handlePromoChange(e.target.value)}
-                  className="w-full rounded-md border border-gray-600 bg-gray-700 p-2 text-gray-200 focus:border-purple-500 focus:outline-none"
-                >
-                  <option value="">Pilih Promo</option>
-                  {promos.map((promo) => (
-                    <option key={promo.id} value={promo.id}>
-                      {promo.name} ({promo.totalHour} Jam - Rp
-                      {promo.price.toLocaleString('id-ID')})
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={selectedDuration}
-                  disabled={!!selectedPromoId}
-                  onChange={(e) =>
-                    setSelectedDuration(
-                      e.target.value === 'open'
-                        ? 'open'
-                        : Number(e.target.value)
-                    )
-                  }
-                  className="w-full rounded-md border border-gray-600 bg-gray-700 p-2 text-gray-200 focus:border-purple-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <option value={0} disabled>
-                    Pilih Durasi
-                  </option>
-                  <option value="open">Open</option>
-                  {[...Array(4)].map((_, i) => (
-                    <option key={i + 1} value={i + 1}>
-                      {i + 1} Jam
-                    </option>
-                  ))}
-                </select>
-                <div className="grid grid-cols-2 gap-2">
-                  {selectedDuration !== 'open' && (
-                    <button
-                      className="text-accent-silver border-accent-silver cursor-pointer rounded-md border p-1.5 text-xs"
-                      onClick={handleStartPayNow}
-                    >
-                      Bayar Sekarang
-                    </button>
-                  )}
-                  <button
-                    className="text-accent-silver border-accent-silver cursor-pointer rounded-md border p-1.5 text-xs"
-                    onClick={handleStartPayLater}
-                  >
-                    Bayar Nanti
-                  </button>
-                </div>
-              </>
-            )}
-            {status === 'on' && (
-              <Button onClick={handleTurnOff}>
-                {paymentOption === 'later' ? 'Matikan & Bayar' : 'Matikan'}
-              </Button>
-            )}
+            <ActionButtons
+              isAddingTime={isAddingTime}
+              setIsAddingTime={setIsAddingTime}
+              isTransferring={isTransferring}
+              setIsTransferring={setIsTransferring}
+              selectedPromoId={selectedPromoId}
+              handlePromoChange={handlePromoChange}
+              promos={promos}
+              selectedDuration={selectedDuration}
+              setSelectedDuration={setSelectedDuration}
+              setSelectedPromoId={setSelectedPromoId}
+              handleAddTime={handleAddTime}
+              targetRelay={targetRelay}
+              setTargetRelay={setTargetRelay}
+              handleTransfer={handleTransfer}
+              relayNumber={relaySwitch}
+              paymentOption={paymentOption}
+              paymentMethod={paymentMethod}
+              setPaymentMethod={setPaymentMethod}
+              type={type}
+              handleTurnOff={handleTurnOff}
+            />
           </>
         )}
       </div>
@@ -585,4 +552,4 @@ const RelayCard = ({
   )
 }
 
-export default RelayCard
+export default PSRelayCard

@@ -1,20 +1,26 @@
 import fs from "fs";
 import path from "path";
-import { STATE_FILE, RELAY_COUNT } from "../config/constants.js";
+import { Server } from "socket.io";
+import {
+  STATE_FILE,
+  RELAY_COUNT,
+  MIN_TRANSACTION_AMOUNT,
+  MIN_BILLABLE_MINUTES,
+} from "../config/constants";
 import {
   getRelayState,
   updateRelayState,
   setRelayTimer,
   clearRelayTimer,
   resetRelay,
-} from "./relayState.js";
-import { saveTransaction } from "./firebaseService.js";
-import { calculateFinalPayment } from "../priceCalculator.js";
-import { getSerialPort } from "../config/serial.js";
-import { MIN_TRANSACTION_AMOUNT } from "../config/constants.js";
-import { MIN_BILLABLE_MINUTES } from "../config/constants.js";
+  type RelayData,
+} from "./relayState";
+import { calculateFinalPayment } from "./priceCalculator";
+import { getSerialPort } from "../config/serial";
+import { saveTransaction } from "./firebaseService";
+import { logger } from "./logger";
 
-export const saveStateToFile = () => {
+export const saveStateToFile = (): void => {
   try {
     const dataDir = path.dirname(STATE_FILE);
     if (!fs.existsSync(dataDir)) {
@@ -22,10 +28,11 @@ export const saveStateToFile = () => {
     }
 
     const relayState = getRelayState();
-    const stateToSave = {};
+    const stateToSave: Record<number, Partial<RelayData>> = {};
 
     for (let i = 1; i <= RELAY_COUNT; i++) {
       const r = relayState[i];
+      if (!r) continue;
       stateToSave[i] = {
         on: r.on,
         endTime: r.endTime,
@@ -33,18 +40,21 @@ export const saveStateToFile = () => {
         metadata: r.metadata,
         pricingTiers: r.pricingTiers,
         promos: r.promos,
-        pendingPayment: r.pendingPayment,
+        pendingPayment: r.pendingPayment ?? null,
       };
     }
 
     fs.writeFileSync(STATE_FILE, JSON.stringify(stateToSave, null, 2));
-    console.log("   [State] Tersimpan ke file:", STATE_FILE);
+    console.log("[State] Tersimpan ke file:", STATE_FILE);
   } catch (err) {
-    console.error("   [State] Gagal menyimpan ke file:", err.message);
+    logger.error("[State] Gagal simpan file state:", (err as Error).message);
   }
 };
 
-export const loadStateFromFile = (broadcastFn, io) => {
+export const loadStateFromFile = (
+  broadcastFn: () => void,
+  io: Server
+): void => {
   try {
     if (!fs.existsSync(STATE_FILE)) {
       return;
@@ -95,20 +105,27 @@ export const loadStateFromFile = (broadcastFn, io) => {
     }
     console.log("   [State] Recovery selesai.");
   } catch (err) {
-    console.error("   [State] Gagal load file state:", err.message);
+    logger.error("   [State] Gagal load file state:", (err as Error).message);
   }
 };
 
-export const handleRelayTimeout = async (relayNumber, broadcastFn, io) => {
+export const handleRelayTimeout = async (
+  relayNumber: number,
+  broadcastFn: () => void,
+  io: Server
+): Promise<void> => {
   try {
     await sendRelay(relayNumber, false).catch((err) => {
-      console.error(`   [Hardware] Gagal mematikan relay ${relayNumber}:`, err.message);
+      logger.error(
+        `   [Hardware] Gagal mematikan relay ${relayNumber}:`,
+        err.message
+      );
     });
 
     const relayState = getRelayState();
     const relay = relayState[relayNumber];
 
-    if (relay.startTime) {
+    if (relay && relay.startTime) {
       const runningTimeSeconds = Math.round(
         (Date.now() - relay.startTime) / 1000
       );
@@ -135,7 +152,7 @@ export const handleRelayTimeout = async (relayNumber, broadcastFn, io) => {
           ? Math.max(computedAmount, MIN_TRANSACTION_AMOUNT)
           : computedAmount;
 
-      const docRef = await saveTransaction({
+      const dataToSave = {
         relay: relayNumber,
         startTime: relay.startTime,
         endTime: Date.now(),
@@ -143,7 +160,12 @@ export const handleRelayTimeout = async (relayNumber, broadcastFn, io) => {
         totalAmount: finalAmount,
         pricingType: paymentDetails.pricingType,
         promoName: paymentDetails.promoName || undefined,
-      });
+        tableNumber: tableId,
+        paymentType:
+          metadata.paymentOption === "later" ? "bb" : metadata.paymentType,
+      };
+
+      const docRef = await saveTransaction(dataToSave);
 
       // Jika paymentOption = 'later', simpan state pendingPayment
       if (metadata?.paymentOption === "later") {
@@ -167,14 +189,14 @@ export const handleRelayTimeout = async (relayNumber, broadcastFn, io) => {
     saveStateToFile();
     broadcastFn();
   } catch (err) {
-    console.error(
+    logger.error(
       `!!! Error handling relay ${relayNumber} timeout:`,
-      err.message
+      (err as Error).message
     );
   }
 };
 
-export const sendRelay = (relayNumber, on) => {
+export const sendRelay = (relayNumber: number, on: boolean): Promise<void> => {
   return new Promise((resolve, reject) => {
     const port = getSerialPort();
 

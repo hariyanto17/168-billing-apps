@@ -7,7 +7,7 @@ import { ProductManagement, Promo } from '@/utils/interface'
 import { collection, getDocs } from 'firebase/firestore'
 import { useEffect, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
-import PSRelayCard from '../psRelaycard'
+import RelayCard from '../RelayCard'
 
 const HomeComponent = () => {
   const [filterType, setFilterType] = useState<'PS' | 'vip2' | 'vip1'>('vip1')
@@ -17,7 +17,35 @@ const HomeComponent = () => {
   const [loading, setLoading] = useState(true)
   const { currentUser } = useSelector((state: RootState) => state.user)
 
-  const { socket, isSocketConnected } = useSocket()
+  // Inisialisasi 3 koneksi socket untuk masing-masing tipe
+  // Pastikan Anda mengupdate hook useSocket agar menerima parameter URL
+  const { socket: socketVip1, isSocketConnected: isConnectedVip1 } = useSocket(
+    process.env.NEXT_PUBLIC_SOCKET_VIP1_URL
+  )
+  const { socket: socketVip2, isSocketConnected: isConnectedVip2 } = useSocket(
+    process.env.NEXT_PUBLIC_SOCKET_VIP2_URL
+  )
+  const { socket: socketPS, isSocketConnected: isConnectedPS } = useSocket(
+    process.env.NEXT_PUBLIC_SOCKET_PS_URL
+  )
+
+  // Tentukan socket mana yang akan digunakan berdasarkan filterType yang aktif
+  const currentSocketData = useMemo(() => {
+    if (filterType === 'PS')
+      return { socket: socketPS, isConnected: isConnectedPS }
+    if (filterType === 'vip2')
+      return { socket: socketVip2, isConnected: isConnectedVip2 }
+    // Default ke vip1
+    return { socket: socketVip1, isConnected: isConnectedVip1 }
+  }, [
+    filterType,
+    socketPS,
+    isConnectedPS,
+    socketVip2,
+    isConnectedVip2,
+    socketVip1,
+    isConnectedVip1,
+  ])
 
   useEffect(() => {
     const fetchData = async () => {
@@ -78,7 +106,7 @@ const HomeComponent = () => {
         </h1>
       </div>
       <div className="mb-6 flex gap-4">
-        {([ 'vip1','vip2', 'PS'] as const).map((type) => (
+        {(['vip1', 'vip2', 'PS'] as const).map((type) => (
           <button
             key={type}
             onClick={() => setFilterType(type)}
@@ -91,18 +119,20 @@ const HomeComponent = () => {
             {type === 'PS'
               ? 'PlayStation'
               : type === 'vip1'
-                ? 'Billiard VIP 1'
-                : 'Billiard VIP 2'}
+                ? 'VIP 1'
+                : type === 'vip2'
+                  ? 'VIP 2'
+                  : 'Billiard VIP'}
           </button>
         ))}
       </div>
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {filteredTables.map((table) => (
-          <PSRelayCard
+          <RelayCard
             key={table.id}
             tableData={table as ProductManagement}
-            socket={socket}
-            isConnected={isSocketConnected}
+            socket={currentSocketData.socket}
+            isConnected={currentSocketData.isConnected}
             promos={promos}
           />
         ))}

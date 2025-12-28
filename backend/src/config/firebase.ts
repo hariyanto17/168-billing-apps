@@ -1,9 +1,10 @@
 import { initializeApp, cert } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import fs from "fs";
-import { FIREBASE_SERVICE_ACCOUNT } from "./constants.js";
+import { FIREBASE_SERVICE_ACCOUNT } from "./constants";
+import { logger } from "../services/logger";
 
-let db = null;
+let db: FirebaseFirestore.Firestore | null = null;
 
 export const initializeFirebase = () => {
   if (fs.existsSync(FIREBASE_SERVICE_ACCOUNT)) {
@@ -18,11 +19,13 @@ export const initializeFirebase = () => {
       console.log("=> Firebase Firestore terkoneksi.");
       return true;
     } catch (error) {
-      console.error("!!! Gagal inisialisasi Firebase:", error.message);
+      logger.error(
+        `!!! Gagal inisialisasi Firebase: ${(error as Error).message}`
+      );
       return false;
     }
   } else {
-    console.log(
+    logger.error(
       "=> Warning: serviceAccountKey.json tidak ditemukan. Fitur log Firestore non-aktif."
     );
     return false;
