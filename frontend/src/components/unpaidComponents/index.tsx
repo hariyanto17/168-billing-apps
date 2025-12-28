@@ -15,9 +15,9 @@ import {
   where,
 } from 'firebase/firestore'
 import { useEffect, useState } from 'react'
-import PaymentOption from '../RelayCard/paymentOption'
 import Button from '../button'
 import Input from '../input'
+import PaymentOption from '../relayCard/paymentOption'
 
 interface TransactionDetail extends TransactionDoc {
   id: string
