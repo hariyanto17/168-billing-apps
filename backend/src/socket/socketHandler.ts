@@ -17,8 +17,6 @@ import { saveTransaction } from "../services/firebaseService";
 
 export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
   io.on("connection", (socket: Socket) => {
-    console.log("Client connected:", socket.id);
-
     // Kirim status saat ini begitu client connect
     const getPublicState = () => {
       const state: Record<number, any> = {};
@@ -47,8 +45,6 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
 
     // Listen event kontrol dari client
     socket.on("control_relay", async (data: any) => {
-      console.log("=> Received 'control_relay' with data:", data);
-
       const {
         relay,
         on,

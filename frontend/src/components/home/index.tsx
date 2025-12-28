@@ -17,7 +17,35 @@ const HomeComponent = () => {
   const [loading, setLoading] = useState(true)
   const { currentUser } = useSelector((state: RootState) => state.user)
 
-  const { socket, isSocketConnected } = useSocket()
+  // Inisialisasi 3 koneksi socket untuk masing-masing tipe
+  // Pastikan Anda mengupdate hook useSocket agar menerima parameter URL
+  const { socket: socketVip1, isSocketConnected: isConnectedVip1 } = useSocket(
+    process.env.NEXT_PUBLIC_SOCKET_VIP1_URL
+  )
+  const { socket: socketVip2, isSocketConnected: isConnectedVip2 } = useSocket(
+    process.env.NEXT_PUBLIC_SOCKET_VIP2_URL
+  )
+  const { socket: socketPS, isSocketConnected: isConnectedPS } = useSocket(
+    process.env.NEXT_PUBLIC_SOCKET_PS_URL
+  )
+
+  // Tentukan socket mana yang akan digunakan berdasarkan filterType yang aktif
+  const currentSocketData = useMemo(() => {
+    if (filterType === 'PS')
+      return { socket: socketPS, isConnected: isConnectedPS }
+    if (filterType === 'vip2')
+      return { socket: socketVip2, isConnected: isConnectedVip2 }
+    // Default ke vip1
+    return { socket: socketVip1, isConnected: isConnectedVip1 }
+  }, [
+    filterType,
+    socketPS,
+    isConnectedPS,
+    socketVip2,
+    isConnectedVip2,
+    socketVip1,
+    isConnectedVip1,
+  ])
 
   useEffect(() => {
     const fetchData = async () => {
@@ -103,8 +131,8 @@ const HomeComponent = () => {
           <RelayCard
             key={table.id}
             tableData={table as ProductManagement}
-            socket={socket}
-            isConnected={isSocketConnected}
+            socket={currentSocketData.socket}
+            isConnected={currentSocketData.isConnected}
             promos={promos}
           />
         ))}

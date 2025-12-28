@@ -22,21 +22,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
 import FilterButton from './filterButton'
 import Modal from '@/components/modal'
+import { getSafeDate } from '@/utils/getSafeDate'
 
 interface TransactionDetail extends TransactionDoc {
   id: string
   items: ProductItem[]
-}
-
-const getSafeDate = (timestamp: any) => {
-  if (!timestamp) return new Date()
-  if (typeof timestamp.toDate === 'function') {
-    return timestamp.toDate()
-  }
-  if (typeof timestamp.seconds === 'number') {
-    return new Date(timestamp.seconds * 1000)
-  }
-  return new Date(timestamp)
 }
 
 const TransactionDetailsPage = () => {
@@ -85,7 +75,7 @@ const TransactionDetailsPage = () => {
     if (filterPaymentType) {
       result = result.filter((trx) => trx.paymentType === filterPaymentType)
     }
-    return result
+    return result.filter((trx) => trx.relatedTransactionId === undefined)
   }, [transactions, filterType, filterCreator, filterPaymentType])
 
   const totalAmount = useMemo(() => {
@@ -195,8 +185,6 @@ const TransactionDetailsPage = () => {
     )
   }
 
-  console.log('filteredTransactions', filteredTransactions)
-
   return (
     <div className="container mx-auto py-8">
       <Button onClick={() => router.back()} className="text-accent-silver mb-8">
@@ -282,6 +270,19 @@ const TransactionDetailsPage = () => {
                     <span className="text-gray-400">Metode Bayar:</span>
                     <span className="font-medium text-gray-200 uppercase">
                       {trx.paymentType}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-400">Split Payment:</span>
+                    <span className="font-medium text-gray-200 uppercase">
+                      {transactions
+                        .filter((t) => t.relatedTransactionId === trx.id)
+                        .map((transaction) => (
+                          <span key={transaction.id}>
+                            {transaction.paymentType} -{' '}
+                            {formatCurrency(transaction.totalAmount)}
+                          </span>
+                        ))}
                     </span>
                   </div>
                 </div>

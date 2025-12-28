@@ -18,6 +18,7 @@ import {
 import { calculateFinalPayment } from "./priceCalculator";
 import { getSerialPort } from "../config/serial";
 import { saveTransaction } from "./firebaseService";
+import { logger } from "./logger";
 
 export const saveStateToFile = (): void => {
   try {
@@ -44,12 +45,9 @@ export const saveStateToFile = (): void => {
     }
 
     fs.writeFileSync(STATE_FILE, JSON.stringify(stateToSave, null, 2));
-    console.log("   [State] Tersimpan ke file:", STATE_FILE);
+    console.log("[State] Tersimpan ke file:", STATE_FILE);
   } catch (err) {
-    console.error(
-      "   [State] Gagal menyimpan ke file:",
-      (err as Error).message
-    );
+    logger.error("[State] Gagal simpan file state:", (err as Error).message);
   }
 };
 
@@ -166,7 +164,6 @@ export const handleRelayTimeout = async (
         paymentType:
           metadata.paymentOption === "later" ? "bb" : metadata.paymentType,
       };
-      console.log("dataToSave", dataToSave);
 
       const docRef = await saveTransaction(dataToSave);
 

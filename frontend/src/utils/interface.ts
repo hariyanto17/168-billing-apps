@@ -24,6 +24,7 @@ export interface TransactionDoc {
   endTime: Timestamp
   customerName?: string
   switch: number
+  relatedTransactionId?: string
 }
 
 export interface ProductItem {

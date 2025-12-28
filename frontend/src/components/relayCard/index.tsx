@@ -18,6 +18,7 @@ import PaymentOption from './paymentOption'
 import RelayCardDisplay from './RelayCardDisplay'
 import TimerOption from './timerOption'
 import { PaymentMethodEnum } from '@/utils/interface'
+import Input from '../input'
 
 const PSRelayCard = ({
   tableData,
@@ -98,12 +99,6 @@ const PSRelayCard = ({
     duration: number,
     isExtension = false
   ) => {
-    if (type !== process.env.NEXT_PUBLIC_ABLE_TO_ACCESS) {
-      return showWarningAlert(
-        `Anda tidak memiliki akses untuk mengoperasikan ${type}.`
-      )
-    }
-
     if (socket && isConnected) {
       const data = {
         customerName,
@@ -121,7 +116,6 @@ const PSRelayCard = ({
         isExtension,
         previousTransactionId: pendingTransaction?.id,
       }
-      console.log('data', data)
       socket.emit('control_relay', data)
     } else {
       showWarningAlert('Koneksi ke server terputus.')
@@ -200,8 +194,21 @@ const PSRelayCard = ({
 
         if (txSnap.exists()) {
           const originalData = txSnap.data()
-          const totalDuration = originalData.endTime - originalData.startTime
-          let currentStartTime = originalData.startTime
+
+          // Helper to safely get milliseconds
+          const getMillis = (val: any) => {
+            if (val && typeof val.toMillis === 'function') return val.toMillis()
+            if (val && typeof val.toDate === 'function')
+              return val.toDate().getTime()
+            if (val instanceof Date) return val.getTime()
+            if (typeof val === 'number') return val
+            return 0
+          }
+
+          const startMillis = getMillis(originalData.startTime)
+          const endMillis = getMillis(originalData.endTime)
+          const totalDuration = endMillis - startMillis
+          let currentStartMillis = startMillis
 
           for (let i = 0; i < splitPayments.length; i++) {
             const split = splitPayments[i]
@@ -209,15 +216,18 @@ const PSRelayCard = ({
             // Hitung durasi proporsional berdasarkan nominal bayar
             const ratio = splitAmount / pendingTransaction.amount
             const splitDuration = Math.round(totalDuration * ratio)
-            const splitEndTime = currentStartTime + splitDuration
+            const splitEndMillis = currentStartMillis + splitDuration
+
+            const newStartTime = new Date(currentStartMillis)
+            const newEndTime = new Date(splitEndMillis)
 
             if (i === 0) {
               // Update transaksi asli untuk split pertama
               await updateDoc(txRef, {
                 totalAmount: splitAmount,
                 paymentType: split.method,
-                startTime: currentStartTime,
-                endTime: splitEndTime,
+                startTime: newStartTime,
+                endTime: newEndTime,
                 note: 'Split payment (1)',
               })
             } else {
@@ -226,13 +236,13 @@ const PSRelayCard = ({
                 ...originalData,
                 totalAmount: splitAmount,
                 paymentType: split.method,
-                startTime: currentStartTime,
-                endTime: splitEndTime,
+                startTime: newStartTime,
+                endTime: newEndTime,
                 note: `Split payment (${i + 1})`,
                 relatedTransactionId: pendingTransaction.id,
               })
             }
-            currentStartTime = splitEndTime
+            currentStartMillis = splitEndMillis
           }
         }
 
@@ -406,8 +416,8 @@ const PSRelayCard = ({
               {isSplitPayment ? (
                 <div className="mb-2 flex flex-col gap-2">
                   {splitPayments.map((split, idx) => (
-                    <div key={idx} className="flex gap-1">
-                      <input
+                    <div key={idx} className="flex flex-col gap-1">
+                      <Input
                         type="number"
                         placeholder="Rp"
                         value={split.amount}
@@ -418,7 +428,6 @@ const PSRelayCard = ({
                             value: e.target.value,
                           })
                         }
-                        className="w-1/2 rounded border border-gray-600 bg-gray-800 p-1 text-sm text-white focus:border-blue-500 focus:outline-none"
                       />
                       <PaymentOption
                         paymentMethod={split.method}
