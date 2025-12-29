@@ -2,6 +2,7 @@
 
 import { firestoreDb } from '@/config/firebase'
 import useSocket from '@/hooks/useSocket'
+import useReservations from '@/hooks/useReservations'
 import { RootState } from '@/lib/redux/store'
 import { ProductManagement, Promo } from '@/utils/interface'
 import { collection, getDocs } from 'firebase/firestore'
@@ -16,6 +17,9 @@ const HomeComponent = () => {
 
   const [loading, setLoading] = useState(true)
   const { currentUser } = useSelector((state: RootState) => state.user)
+
+  // Sync reservations on mount (login)
+  useReservations()
 
   // Inisialisasi 3 koneksi socket untuk masing-masing tipe
   // Pastikan Anda mengupdate hook useSocket agar menerima parameter URL

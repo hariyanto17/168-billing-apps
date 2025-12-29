@@ -1,0 +1,49 @@
+import { Timestamp } from "firebase-admin/firestore";
+
+export type PaymentMethodEnum = "tunai" | "qris" | "bb";
+export type TransactionType = "PS" | "vip1" | "vip2";
+export type PaymentOptionType = "now" | "later";
+
+export interface PriceTier {
+  from: string;
+  to: string;
+  price: number;
+}
+
+export interface Promo {
+  id: string;
+  name: string;
+  totalHour: number;
+  price: number;
+  promoCode?: string;
+}
+
+export interface ControlRelay {
+  customerName: string;
+  relay: number;
+  on: boolean;
+  duration: number;
+  paymentType: PaymentMethodEnum;
+  transactionType: TransactionType;
+  createBy: string;
+  paymentOption: PaymentOptionType;
+  pricingTiers: PriceTier[];
+  promos: Promo[];
+  selectedPromoId: string | null;
+  tableId: string;
+  isExtension: false;
+  previousTransactionId?: string;
+}
+
+export interface Reservations {
+  createBy: string;
+  customerName: string;
+  phoneNumber: number;
+  location: TransactionType;
+  tableNumber: number;
+  totalHours: number;
+  startTime: number;
+  autoTurnOn: boolean;
+  id: string;
+  createdAt: Timestamp;
+}

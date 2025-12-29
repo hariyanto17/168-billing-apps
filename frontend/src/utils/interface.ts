@@ -1,3 +1,4 @@
+import { StringSchema } from 'firebase/ai'
 import { FieldValue, Timestamp } from 'firebase/firestore'
 
 export interface Product {
@@ -95,3 +96,15 @@ export interface RelayCardProps {
 }
 
 export type PaymentMethodEnum = 'tunai' | 'qris' | 'bb'
+
+export interface Reservations {
+  createBy: string
+  customerName: string
+  phoneNumber: number
+  location: string
+  tableNumber: number
+  totalHour: number
+  startTime: number
+  autoTurnOn: boolean
+  id: string
+}

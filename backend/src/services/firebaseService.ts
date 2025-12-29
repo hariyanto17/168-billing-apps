@@ -1,4 +1,5 @@
 import { getDb } from "../config/firebase";
+import { Reservations, TransactionType } from "../utils/interface";
 import {
   MIN_TRANSACTION_AMOUNT,
   MIN_BILLABLE_MINUTES,
@@ -94,4 +95,42 @@ export const saveTransaction = async (
     logger.info("[Firestore] transactionData:", transactionData);
     return undefined;
   }
+};
+
+export const getTableBySwitchAndType = async (
+  switchId: number,
+  type: TransactionType
+) => {
+  const db = getDb();
+  if (!db) return;
+
+  const tablesRef = db.collection("tables");
+  const tableQuery = tablesRef
+    .where("switch", "==", switchId)
+    .where("type", "==", type); // This 'type' refers to the parameter, not the 'type' field in the document
+  const tableSnapshot = await tableQuery.get();
+
+  const tableDoc = tableSnapshot.docs[0];
+  const pricingTiers = tableDoc.data().pricingTiers || [];
+  const tableId = tableDoc.id;
+  return { pricingTiers, tableId };
+};
+
+export const getAllReservation = async () => {
+  const db = getDb();
+  if (!db) return;
+  const reservationsRef = db.collection("reservations");
+  const reservationsSnapshot = await reservationsRef.get();
+  const reservations = reservationsSnapshot.docs.map((doc) => ({
+    id: doc.id,
+    ...doc.data(),
+  }));
+  return reservations as Reservations[];
+};
+
+export const deleteReservationById = async (reservationId: string) => {
+  const db = getDb();
+  if (!db) return;
+  const reservationRef = db.collection("reservations").doc(reservationId);
+  await reservationRef.delete();
 };
