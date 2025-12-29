@@ -116,23 +116,21 @@ const ActionButtons = ({
           type={type}
         />
       )}
-      <div className="flex gap-2">
-        <button
-          onClick={() => setIsAddingTime(true)}
-          className="bg-primary-cta text-accent-silver flex-1 cursor-pointer rounded-xl p-1 font-semibold hover:font-bold"
-        >
-          Tambah Waktu
-        </button>
-        <button
-          onClick={handleTurnOff}
-          className="bg-primary-cta text-accent-silver flex-1 cursor-pointer rounded-xl p-1 font-semibold hover:font-bold"
-        >
-          {paymentOption === 'later' ? 'Matikan & Bayar' : 'Matikan'}
-        </button>
-      </div>
+      <button
+        onClick={() => setIsAddingTime(true)}
+        className="bg-primary-cta text-accent-silver flex-1 cursor-pointer rounded-xl p-2 text-xs font-semibold hover:font-bold"
+      >
+        Tambah Waktu
+      </button>
+      <button
+        onClick={handleTurnOff}
+        className="bg-primary-cta text-accent-silver flex-1 cursor-pointer rounded-xl p-2 text-xs font-semibold hover:font-bold"
+      >
+        {paymentOption === 'later' ? 'Matikan & Bayar' : 'Matikan'}
+      </button>
       <button
         onClick={() => setIsTransferring(true)}
-        className="bg-primary-cta text-accent-silver mt-2 w-full cursor-pointer rounded-xl p-1 font-semibold hover:font-bold"
+        className="bg-primary-cta text-accent-silver w-full cursor-pointer rounded-xl p-2 text-xs font-semibold hover:font-bold"
       >
         Pindah Meja
       </button>

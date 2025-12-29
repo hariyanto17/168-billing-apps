@@ -1,7 +1,7 @@
 import { PaymentMethodEnum, ProductManagement, Promo } from '@/utils/interface'
 import { Socket } from 'socket.io-client'
 
-export interface PSRelayCardProps {
+export interface RelayCardProps {
   tableData: ProductManagement
   socket: Socket | null
   isConnected: boolean

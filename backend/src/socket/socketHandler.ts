@@ -220,7 +220,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
     } catch (error) {
       logger.error("Error in reservation timer check:", error);
     }
-  }, 60000);
+  }, 10000);
 
   io.on("connection", (socket: Socket) => {
     // Kirim status saat ini begitu client connect
@@ -270,6 +270,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
 
           // Nyalakan relay tujuan dengan state yang sama
           const nowMs = Date.now();
+          sendRelay(toRelay, true);
           updateRelayState(toRelay, {
             on: true,
             startTime: sourceData.startTime || nowMs,
