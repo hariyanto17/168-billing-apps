@@ -1,4 +1,6 @@
 import { Server, Socket } from "socket.io";
+import * as fs from "fs";
+import * as path from "path";
 import {
   getRelayState,
   updateRelayState,
@@ -10,13 +12,216 @@ import {
   handleRelayTimeout,
   saveStateToFile,
 } from "../services/relayService";
-import { calculateFinalPayment } from "../services/priceCalculator";
+import {
+  calculateFinalPayment,
+  PricingTier,
+} from "../services/priceCalculator";
 import { MIN_TRANSACTION_AMOUNT } from "../config/constants";
 import { MIN_BILLABLE_MINUTES } from "../config/constants";
-import { saveTransaction } from "../services/firebaseService";
+import {
+  getTableBySwitchAndType,
+  saveTransaction,
+} from "../services/firebaseService";
 import { logger } from "../services/logger";
+import { ControlRelay, Reservations } from "../utils/interface";
 
 export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
+  const controlRelay = async (data: ControlRelay) => {
+    const {
+      relay,
+      on,
+      duration,
+      pricingTiers = [],
+      promos = [],
+      selectedPromoId,
+      isExtension,
+      previousTransactionId,
+      ...clientMetadata
+    } = data;
+
+    const relayState = getRelayState();
+    if (!relayState[relay]) return;
+
+    try {
+      // 1. Bersihkan timer lama jika ada
+      clearRelayTimer(relay);
+
+      // 2. Kirim perintah ke hardware
+      await sendRelay(relay, on);
+      updateRelayState(relay, { on });
+
+      if (on) {
+        // Relay dihidupkan - backend mencatat startTime sekarang
+        const nowMs = Date.now();
+        const currentState = relayState[relay];
+
+        // Jika extend waktu dan relay sedang menyala, pertahankan startTime lama
+        const newStartTime =
+          isExtension && currentState?.on && currentState?.startTime
+            ? currentState.startTime
+            : nowMs;
+
+        updateRelayState(relay, {
+          startTime: newStartTime,
+          metadata: {
+            ...clientMetadata,
+            selectedPromoId,
+            previousTransactionId,
+          },
+          pricingTiers,
+          promos,
+          pendingPayment: null,
+        });
+      } else {
+        // Relay dimatikan manual - hitung dan simpan transaction
+        const relayData = relayState[relay];
+
+        if (relayData && relayData.startTime) {
+          // Backend membuat endTime saat OFF diterima
+          const endTimeMs = Date.now();
+          const runningTimeSeconds = Math.round(
+            (endTimeMs - relayData.startTime) / 1000
+          );
+          const paymentDetails = calculateFinalPayment(
+            relayData,
+            runningTimeSeconds
+          );
+          const metadata = relayData.metadata || {};
+
+          // Prevent client-provided metadata dari menyertakan startTime/endTime
+          const safeMetadata = { ...metadata };
+          delete safeMetadata.startTime;
+          delete safeMetadata.endTime;
+
+          // Ensure computed amount is valid and not zero
+          const computedAmount = Number.isFinite(Number(paymentDetails.amount))
+            ? Number(paymentDetails.amount)
+            : 0;
+          const finalAmount =
+            runningTimeSeconds >= MIN_BILLABLE_MINUTES * 60
+              ? Math.max(computedAmount, MIN_TRANSACTION_AMOUNT)
+              : computedAmount;
+
+          await saveTransaction({
+            relay,
+            startTime: relayData.startTime,
+            endTime: endTimeMs,
+            ...safeMetadata,
+            totalAmount: finalAmount,
+            pricingType: paymentDetails.pricingType,
+            promoName: paymentDetails.promoName || undefined,
+          });
+        } else {
+          logger.warn(
+            `   [Warning] Relay ${relay} off event but no startTime in state. Skipping transaction.`
+          );
+        }
+        resetRelay(relay);
+      }
+
+      // 3. Jika ON dan ada durasi, set timer baru
+      if (
+        on &&
+        typeof duration === "number" &&
+        duration > 0 &&
+        Number.isFinite(duration)
+      ) {
+        let targetEndTime = Date.now() + duration;
+
+        // Jika extend, tambahkan durasi ke endTime yang sudah ada (jika masih valid)
+        const currentRelay = relayState[relay];
+        if (
+          isExtension &&
+          currentRelay &&
+          currentRelay.endTime &&
+          currentRelay.endTime > Date.now()
+        ) {
+          targetEndTime = currentRelay.endTime + duration;
+        }
+
+        const delay = Math.max(0, targetEndTime - Date.now());
+
+        const timer = setTimeout(() => {
+          handleRelayTimeout(relay, broadcastFn, io);
+        }, delay);
+
+        updateRelayState(relay, {
+          endTime: targetEndTime,
+          timer,
+        });
+      }
+
+      // 4. Simpan state ke file
+      saveStateToFile();
+
+      // 5. Broadcast perubahan status ke semua client
+      console.log("   Broadcasting changes now...");
+      broadcastFn();
+    } catch (err) {
+      logger.error("!!! Error in 'control_relay' handler:", err);
+    }
+  };
+
+  // Interval untuk mengecek reservasi setiap menit
+  setInterval(async () => {
+    try {
+      const dataDir = path.join(process.cwd(), "data");
+      const filePath = path.join(dataDir, "reservation.json");
+
+      if (!fs.existsSync(filePath)) return;
+
+      const fileContent = fs.readFileSync(filePath, "utf-8");
+      const reservations: Reservations[] = JSON.parse(fileContent);
+      const relayState = getRelayState();
+      const currentHour = new Date().getHours();
+      const currentMinutes = new Date().getMinutes();
+
+      for (const res of reservations) {
+        if (
+          res.autoTurnOn &&
+          Number(res.startTime) === currentHour &&
+          currentMinutes < 10
+        ) {
+          const relay = Number(res.tableNumber);
+
+          // Cek apakah relay valid dan sedang mati
+          if (relayState[relay] && !relayState[relay].on) {
+            logger.info(
+              `[Timer] Auto turning on Relay ${relay} for reservation: ${res.customerName}`
+            );
+
+            const response = await getTableBySwitchAndType(
+              res.tableNumber,
+              res.location
+            );
+
+            if (!response) {
+              continue;
+            }
+
+            controlRelay({
+              customerName: res.customerName,
+              relay: res.tableNumber,
+              on: true,
+              duration: res.totalHours * 3600 * 1000,
+              paymentType: "bb",
+              transactionType: res.location,
+              createBy: res.createBy,
+              paymentOption: "later",
+              pricingTiers: response.pricingTiers,
+              promos: [],
+              selectedPromoId: null,
+              tableId: response.tableId,
+              isExtension: false,
+            });
+          }
+        }
+      }
+    } catch (error) {
+      logger.error("Error in reservation timer check:", error);
+    }
+  }, 10000);
+
   io.on("connection", (socket: Socket) => {
     // Kirim status saat ini begitu client connect
     const getPublicState = () => {
@@ -45,142 +250,8 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
     }
 
     // Listen event kontrol dari client
-    socket.on("control_relay", async (data: any) => {
-      const {
-        relay,
-        on,
-        duration,
-        pricingTiers = [],
-        promos = [],
-        selectedPromoId,
-        isExtension,
-        previousTransactionId,
-        ...clientMetadata
-      } = data;
-
-      const relayState = getRelayState();
-      if (!relayState[relay]) return;
-
-      try {
-        // 1. Bersihkan timer lama jika ada
-        clearRelayTimer(relay);
-
-        // 2. Kirim perintah ke hardware
-        await sendRelay(relay, on);
-        updateRelayState(relay, { on });
-
-        if (on) {
-          // Relay dihidupkan - backend mencatat startTime sekarang
-          const nowMs = Date.now();
-          const currentState = relayState[relay];
-
-          // Jika extend waktu dan relay sedang menyala, pertahankan startTime lama
-          const newStartTime =
-            isExtension && currentState?.on && currentState?.startTime
-              ? currentState.startTime
-              : nowMs;
-
-          updateRelayState(relay, {
-            startTime: newStartTime,
-            metadata: {
-              ...clientMetadata,
-              selectedPromoId,
-              previousTransactionId,
-            },
-            pricingTiers,
-            promos,
-            pendingPayment: null, // Reset pending payment saat relay dinyalakan
-          });
-        } else {
-          // Relay dimatikan manual - hitung dan simpan transaction
-          const relayData = relayState[relay];
-
-          if (relayData && relayData.startTime) {
-            // Backend membuat endTime saat OFF diterima
-            const endTimeMs = Date.now();
-            const runningTimeSeconds = Math.round(
-              (endTimeMs - relayData.startTime) / 1000
-            );
-            const paymentDetails = calculateFinalPayment(
-              relayData,
-              runningTimeSeconds
-            );
-            const metadata = relayData.metadata || {};
-
-            // Prevent client-provided metadata dari menyertakan startTime/endTime
-            const safeMetadata = { ...metadata };
-            delete safeMetadata.startTime;
-            delete safeMetadata.endTime;
-
-            // Ensure computed amount is valid and not zero
-            const computedAmount = Number.isFinite(
-              Number(paymentDetails.amount)
-            )
-              ? Number(paymentDetails.amount)
-              : 0;
-            const finalAmount =
-              runningTimeSeconds >= MIN_BILLABLE_MINUTES * 60
-                ? Math.max(computedAmount, MIN_TRANSACTION_AMOUNT)
-                : computedAmount;
-
-            await saveTransaction({
-              relay,
-              startTime: relayData.startTime,
-              endTime: endTimeMs,
-              ...safeMetadata,
-              totalAmount: finalAmount,
-              pricingType: paymentDetails.pricingType,
-              promoName: paymentDetails.promoName || undefined,
-            });
-          } else {
-            logger.warn(
-              `   [Warning] Relay ${relay} off event but no startTime in state. Skipping transaction.`
-            );
-          }
-          resetRelay(relay);
-        }
-
-        // 3. Jika ON dan ada durasi, set timer baru
-        if (
-          on &&
-          typeof duration === "number" &&
-          duration > 0 &&
-          Number.isFinite(duration)
-        ) {
-          let targetEndTime = Date.now() + duration;
-
-          // Jika extend, tambahkan durasi ke endTime yang sudah ada (jika masih valid)
-          const currentRelay = relayState[relay];
-          if (
-            isExtension &&
-            currentRelay &&
-            currentRelay.endTime &&
-            currentRelay.endTime > Date.now()
-          ) {
-            targetEndTime = currentRelay.endTime + duration;
-          }
-
-          const delay = Math.max(0, targetEndTime - Date.now());
-
-          const timer = setTimeout(() => {
-            handleRelayTimeout(relay, broadcastFn, io);
-          }, delay);
-
-          updateRelayState(relay, {
-            endTime: targetEndTime,
-            timer,
-          });
-        }
-
-        // 4. Simpan state ke file
-        saveStateToFile();
-
-        // 5. Broadcast perubahan status ke semua client
-        console.log("   Broadcasting changes now...");
-        broadcastFn();
-      } catch (err) {
-        logger.error("!!! Error in 'control_relay' handler:", err);
-      }
+    socket.on("control_relay", async (data: ControlRelay) => {
+      controlRelay(data);
     });
 
     socket.on(
@@ -199,6 +270,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
 
           // Nyalakan relay tujuan dengan state yang sama
           const nowMs = Date.now();
+          sendRelay(toRelay, true);
           updateRelayState(toRelay, {
             on: true,
             startTime: sourceData.startTime || nowMs,
@@ -246,6 +318,71 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
         updateRelayState(relay, { pendingPayment: null });
         saveStateToFile();
         broadcastFn();
+      }
+    });
+
+    // listen to sync_reservations and save to data/reservation.json
+    socket.on("sync_reservations", async (reservations: Reservations[]) => {
+      try {
+        const dataDir = path.join(process.cwd(), "data");
+        if (!fs.existsSync(dataDir)) {
+          fs.mkdirSync(dataDir, { recursive: true });
+        }
+        fs.writeFileSync(
+          path.join(dataDir, "reservation.json"),
+          JSON.stringify(reservations, null, 2)
+        );
+
+        const relayState = getRelayState();
+        const currentHour = new Date().getHours();
+        const currentMinutes = new Date().getMinutes();
+
+        for (const res of reservations) {
+          if (
+            res.autoTurnOn &&
+            Number(res.startTime) === currentHour &&
+            currentMinutes < 10
+          ) {
+            const relay = Number(res.tableNumber);
+
+            // Cek apakah relay valid dan sedang mati
+            if (relayState[relay] && !relayState[relay].on) {
+              logger.info(
+                `Auto turning on Relay ${relay} for reservation: ${res.customerName}`
+              );
+
+              const response = await getTableBySwitchAndType(
+                res.tableNumber,
+                res.location
+              );
+
+              if (!response) {
+                logger.warn(
+                  `Table data not found for reservation, skipping auto-on for ${res.customerName} (switch: ${res.tableNumber}, type: ${res.location})`
+                );
+                continue;
+              }
+
+              controlRelay({
+                customerName: res.customerName,
+                relay: res.tableNumber,
+                on: true,
+                duration: res.totalHours * 3600 * 1000, // Durasi dalam milidetik
+                paymentType: "bb",
+                transactionType: res.location,
+                createBy: res.createBy,
+                paymentOption: "later",
+                pricingTiers: response.pricingTiers,
+                promos: [],
+                selectedPromoId: null,
+                tableId: response.tableId,
+                isExtension: false,
+              });
+            }
+          }
+        }
+      } catch (error) {
+        logger.error("Error handling sync_reservations:", error);
       }
     });
   });

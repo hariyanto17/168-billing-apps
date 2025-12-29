@@ -14,11 +14,13 @@ import { useDispatch } from 'react-redux'
 import { setUser } from '@/lib/redux/slice/userSlice'
 import { doc, getDoc } from 'firebase/firestore'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
+import useReservations from '@/hooks/useReservations'
 
 const SignIn = () => {
   const router = useRouter()
   const dispatch = useDispatch()
   const { showErrorAlert } = useAppDispatch()
+  const { fetchReservations } = useReservations()
 
   const {
     formData,
@@ -66,6 +68,7 @@ const SignIn = () => {
           )
           return
         }
+        fetchReservations()
         if (userData.role === 'employee') router.push('/employee/home')
         if (userData.role === 'admin') router.push('/admin/finance')
       }

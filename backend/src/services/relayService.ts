@@ -165,25 +165,8 @@ export const handleRelayTimeout = async (
           metadata.paymentOption === "later" ? "bb" : metadata.paymentType,
       };
 
-      const docRef = await saveTransaction(dataToSave);
-
-      // Jika paymentOption = 'later', simpan state pendingPayment
-      if (metadata?.paymentOption === "later") {
-        clearRelayTimer(relayNumber);
-        updateRelayState(relayNumber, {
-          on: false,
-          startTime: null,
-          endTime: null,
-          pendingPayment: {
-            transactionId: docRef?.id,
-            amount: finalAmount,
-            customerName: metadata.customerName,
-            tableId,
-          },
-        });
-      } else {
-        resetRelay(relayNumber);
-      }
+      await saveTransaction(dataToSave);
+      resetRelay(relayNumber);
     }
 
     saveStateToFile();

@@ -17,6 +17,7 @@ import {
 // Service imports
 import { initializeRelayState, getRelayState } from "./services/relayState";
 import { loadStateFromFile, saveStateToFile } from "./services/relayService";
+import { startReservationCleanupCron } from "./services/cronService";
 
 // Price calculator imports
 import {
@@ -57,6 +58,9 @@ initializeSerialPort();
 
 // Initialize Relay State
 initializeRelayState();
+
+// Initialize Cron Jobs
+startReservationCleanupCron();
 
 // ===== HELPER FUNCTIONS =====
 
