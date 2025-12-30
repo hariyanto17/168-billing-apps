@@ -17,7 +17,9 @@ import {
 import { useEffect, useState } from 'react'
 import Button from '../button'
 import Input from '../input'
+import { getSafeDate } from '@/utils/getSafeDate'
 import PaymentOption from '../relayCard/paymentOption'
+
 
 interface TransactionDetail extends TransactionDoc {
   id: string
@@ -181,6 +183,24 @@ const UnpaidCard = ({
             Tanggal :
             <span className="font-medium">
               {getDisplayDate(transaction.createdAt)}
+            </span>
+          </p>
+          <p>
+            Jam Mulai :
+            <span className="font-medium">
+              {getSafeDate(transaction.startTime).toLocaleTimeString('id-ID', {
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
+            </span>
+          </p>
+          <p>
+            Jam Selesai :
+            <span className="font-medium">
+              {getSafeDate(transaction.endTime).toLocaleTimeString('id-ID', {
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
             </span>
           </p>
 

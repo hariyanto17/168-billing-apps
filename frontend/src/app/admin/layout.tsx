@@ -10,7 +10,7 @@ const navItems = [
   { name: 'analisis', href: '/admin/analysis' },
   { name: 'Promo', href: '/admin/promo' },
   { name: 'Belum Bayar', href: '/admin/unpaid' },
-  { name: 'Belum Bayar', href: '/admin/reservation' },
+  { name: 'Reservation', href: '/admin/reservation' },
   { name: 'Profile', href: '/admin/profile' },
 ]
 
