@@ -9,7 +9,6 @@ module.exports = {
         },
         exp_backoff_restart_delay: 100,
         max_restarts: 10,
-        error_file: "./logs/err.log",
         cwd: "/home/billiard/Documents/168-billing-apps/backend"
     },
     {
@@ -18,7 +17,6 @@ module.exports = {
         args: "start -H 0.0.0.0 -p 3000",
         exp_backoff_restart_delay: 100,
         max_restarts: 10,
-        error_file: "./logs/err.log",
         cwd: "/home/billiard/Documents/168-billing-apps/frontend"
     }]
 }
