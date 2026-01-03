@@ -24,6 +24,8 @@ import {
 } from "../services/firebaseService";
 import { logger } from "../services/logger";
 import { ControlRelay, Reservations } from "../utils/interface";
+import { getPublicStateWithPayment } from "../utils/stateHelpers";
+import { RELAY_COUNT } from "../config/constants";
 
 export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
   const controlRelay = async (data: ControlRelay) => {
@@ -36,6 +38,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       selectedPromoId,
       isExtension,
       previousTransactionId,
+      paymentType,
       ...clientMetadata
     } = data;
 
@@ -103,13 +106,14 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
               : computedAmount;
 
           await saveTransaction({
+            ...safeMetadata,
             relay,
             startTime: relayData.startTime,
             endTime: endTimeMs,
-            ...safeMetadata,
             totalAmount: finalAmount,
             pricingType: paymentDetails.pricingType,
             promoName: paymentDetails.promoName || undefined,
+            paymentType,
           });
         } else {
           logger.warn(
@@ -223,31 +227,14 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
   }, 10000);
 
   io.on("connection", (socket: Socket) => {
-    // Kirim status saat ini begitu client connect
-    const getPublicState = () => {
-      const state: Record<number, any> = {};
-      const relayState = getRelayState();
-      const now = Date.now();
-
-      for (let i = 1; i <= 8; i++) {
-        const r = relayState[i];
-        if (!r) continue;
-        state[i] = {
-          on: r.on,
-          endTime: r.endTime,
-          remaining: r.endTime ? Math.max(0, r.endTime - now) : 0,
-          running: r.on && r.startTime ? now - r.startTime : 0,
-          metadata: r.metadata,
-          pendingPayment: r.pendingPayment || null,
-        };
+    // Listen untuk request initial state dari client
+    socket.on("request_initial_state", () => {
+      const state = getPublicStateWithPayment(RELAY_COUNT);
+      for (let i = 1; i <= RELAY_COUNT; i++) {
+        const key = `relay${i}Update`;
+        socket.emit(key, state[i]);
       }
-      return state;
-    };
-
-    const state = getPublicState();
-    for (let i = 1; i <= 8; i++) {
-      socket.emit(`relay${i}Update`, state[i]);
-    }
+    });
 
     // Listen event kontrol dari client
     socket.on("control_relay", async (data: ControlRelay) => {

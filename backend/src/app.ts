@@ -28,6 +28,9 @@ import {
 // Socket handler imports
 import { setupSocketHandlers } from "./socket/socketHandler";
 
+// State helper imports
+import { getPublicStateWithPayment } from "./utils/stateHelpers";
+
 // Route imports
 
 // ===== INITIALIZE APP =====
@@ -65,51 +68,10 @@ startReservationCleanupCron();
 // ===== HELPER FUNCTIONS =====
 
 /**
- * Mengirimkan state publik ke semua client
- * State publik tidak mengandung timer object, hanya data yang aman dikirim
- * Tambahan: mengirim hourlyRate dan currentPayment untuk ditampilkan di frontend
- */
-const getPublicState = () => {
-  const state: Record<number, any> = {};
-  const relayState = getRelayState();
-  const now = Date.now();
-
-  for (let i = 1; i <= RELAY_COUNT; i++) {
-    const r = relayState[i];
-    if (!r) continue;
-    const hourlyRate = calculateHourlyRate(r.pricingTiers || []);
-
-    // Hitung running time dalam detik
-    const runningTimeSeconds =
-      r.on && r.startTime ? Math.floor((now - r.startTime) / 1000) : 0;
-
-    // Hitung current payment
-    const paymentData = calculateCurrentPayment(
-      r.metadata?.selectedPromoId || null,
-      r.promos || [],
-      runningTimeSeconds,
-      hourlyRate
-    );
-
-    state[i] = {
-      on: r.on,
-      endTime: r.endTime,
-      remaining: r.endTime ? Math.max(0, r.endTime - now) : 0,
-      running: runningTimeSeconds * 1000, // konversi ke ms untuk konsistensi
-      metadata: r.metadata,
-      hourlyRate,
-      currentPayment: paymentData.amount,
-      pendingPayment: r.pendingPayment || null,
-    };
-  }
-  return state;
-};
-
-/**
  * Broadcast state ke semua client yang terhubung
  */
 const broadcast = () => {
-  const state = getPublicState();
+  const state = getPublicStateWithPayment(RELAY_COUNT);
   for (let i = 1; i <= RELAY_COUNT; i++) {
     io.emit(`relay${i}Update`, state[i]);
   }

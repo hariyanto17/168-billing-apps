@@ -1,12 +1,11 @@
 import React from 'react'
 import { io, Socket } from 'socket.io-client'
 
-const useSocket = (socketUrl) => {
+const useSocket = (socketUrl: string) => {
   const [socket, setSocket] = React.useState<Socket | null>(null)
   const [isSocketConnected, setIsSocketConnected] = React.useState(false)
 
   React.useEffect(() => {
-    console.log('socketUrl', socketUrl)
     const socketInstance = io(socketUrl, {
       transports: ['websocket', 'polling'],
       reconnection: true,
