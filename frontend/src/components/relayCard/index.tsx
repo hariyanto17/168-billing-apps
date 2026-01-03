@@ -35,11 +35,28 @@ const RelayCard = ({
   const [status, setStatus] = useState<'off' | 'on'>('off')
   const [hourlyRate, setHourlyRate] = useState(0)
   const [currentPayment, setCurrentPayment] = useState(0)
-
-  const key = `relay${relaySwitch}Update`
+  const [hasRequestedInitialState, setHasRequestedInitialState] =
+    useState(false)
 
   useEffect(() => {
-    if (!socket) return
+    if (!socket) {
+      return
+    }
+
+    const key = `relay${relaySwitch}Update`
+
+    // Add universal wildcard listener for debugging
+    const handleAllEvents = (event: any, ...args: any[]) => {
+      if (
+        typeof event === 'string' &&
+        event.includes('relay') &&
+        event.includes('Update')
+      ) {
+        // wildcard listener ready
+      }
+    }
+
+    socket.onAny(handleAllEvents)
 
     const handleSocketData = (data: any) => {
       if (data.on && data.metadata && data.metadata.transactionType !== type) {
@@ -60,8 +77,20 @@ const RelayCard = ({
 
     return () => {
       socket.off(key, handleSocketData)
+      socket.offAny(handleAllEvents)
     }
-  }, [socket, key, id])
+  }, [socket, relaySwitch, type])
+
+  // Request initial state setelah listeners siap
+  useEffect(() => {
+    if (!socket || !isConnected || hasRequestedInitialState) return
+
+    // Hanya request dari relay pertama saja untuk avoid multiple requests
+    if (relaySwitch === 1) {
+      socket.emit('request_initial_state')
+      setHasRequestedInitialState(true)
+    }
+  }, [socket, isConnected, relaySwitch, hasRequestedInitialState])
 
   const emitSocketEvent = (
     targetStatus: boolean,
@@ -85,6 +114,7 @@ const RelayCard = ({
         isExtension,
         previousTransactionId: undefined,
       }
+
       socket.emit('control_relay', data)
     } else {
       showWarningAlert('Koneksi ke server terputus.')

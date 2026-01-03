@@ -8,7 +8,8 @@ import { ProductManagement, Promo } from '@/utils/interface'
 import { collection, getDocs } from 'firebase/firestore'
 import { useEffect, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
-import RelayCard from '../relayCard'
+import RelayCard from '../RelayCard'
+import { useAppDispatch } from '@/hooks/useAppDispatch'
 
 const HomeComponent = () => {
   const [filterType, setFilterType] = useState<'PS' | 'vip2' | 'vip1'>('vip1')
@@ -17,6 +18,7 @@ const HomeComponent = () => {
 
   const [loading, setLoading] = useState(true)
   const { currentUser } = useSelector((state: RootState) => state.user)
+  const { showWarningAlert } = useAppDispatch()
 
   // Sync reservations on mount (login)
   useReservations()
@@ -87,6 +89,14 @@ const HomeComponent = () => {
     fetchData()
   }, [])
 
+  const handleRefreshData = () => {
+    if (currentSocketData.socket && currentSocketData.isConnected) {
+      currentSocketData.socket.emit('request_initial_state')
+    } else {
+      showWarningAlert('Koneksi ke server terputus.')
+    }
+  }
+
   const filteredTables = useMemo(() => {
     return tables.filter((table) => table.type === filterType)
   }, [tables, filterType])
@@ -109,27 +119,37 @@ const HomeComponent = () => {
           Hallo: {currentUser.name}
         </h1>
       </div>
-      <div className="mb-6 flex gap-4">
-        {(['vip1', 'vip2', 'PS'] as const).map((type) => (
-          <button
-            key={type}
-            onClick={() => setFilterType(type)}
-            className={`rounded px-4 py-2 font-semibold transition-colors ${
-              filterType === type
-                ? 'bg-primary-cta text-white'
-                : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
-            }`}
-          >
-            {type === 'PS'
-              ? 'PlayStation'
-              : type === 'vip1'
-                ? 'VIP 1'
-                : type === 'vip2'
-                  ? 'VIP 2'
-                  : 'Billiard VIP'}
-          </button>
-        ))}
+      <div className="mb-6 flex">
+        <div className="flex flex-1 gap-4">
+          {(['vip1', 'vip2', 'PS'] as const).map((type) => (
+            <button
+              key={type}
+              onClick={() => setFilterType(type)}
+              className={`rounded px-4 py-2 font-semibold transition-colors ${
+                filterType === type
+                  ? 'bg-primary-cta text-white'
+                  : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+              }`}
+            >
+              {type === 'PS'
+                ? 'PlayStation'
+                : type === 'vip1'
+                  ? 'VIP 1'
+                  : type === 'vip2'
+                    ? 'VIP 2'
+                    : 'Billiard VIP'}
+            </button>
+          ))}
+        </div>
+        <button
+          onClick={handleRefreshData}
+          className="mb-2 rounded bg-gray-600 px-4 py-2 text-xs font-semibold text-white hover:bg-gray-700"
+          title="Refresh data dari server"
+        >
+          🔄 Refresh
+        </button>
       </div>
+
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {filteredTables.map((table) => (
           <RelayCard
