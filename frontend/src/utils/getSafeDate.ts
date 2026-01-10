@@ -6,5 +6,6 @@ export const getSafeDate = (timestamp: any) => {
   if (typeof timestamp.seconds === 'number') {
     return new Date(timestamp.seconds * 1000)
   }
+
   return new Date(timestamp)
 }

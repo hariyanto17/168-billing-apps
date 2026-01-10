@@ -11,6 +11,7 @@ const navItems = [
   { name: 'Promo', href: '/admin/promo' },
   { name: 'Belum Bayar', href: '/admin/unpaid' },
   { name: 'Reservation', href: '/admin/reservation' },
+  { name: 'Kontrak karyawan', href: '/admin/contract' },
   { name: 'Profile', href: '/admin/profile' },
 ]
 

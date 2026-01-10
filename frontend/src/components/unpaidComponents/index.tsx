@@ -18,8 +18,7 @@ import { useEffect, useState } from 'react'
 import Button from '../button'
 import Input from '../input'
 import { getSafeDate } from '@/utils/getSafeDate'
-import PaymentOption from '../relayCard/paymentOption'
-
+import PaymentOption from '../RelayCard/paymentOption'
 
 interface TransactionDetail extends TransactionDoc {
   id: string
