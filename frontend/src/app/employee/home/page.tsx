@@ -9,7 +9,7 @@ import { collection, getDocs } from 'firebase/firestore'
 import { useEffect, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
-import RelayCard from '@/components/RelayCard'
+import RelayCard from '@/components/relayCard'
 
 const Home = () => {
   const [filterType, setFilterType] = useState<'PS' | 'vip2' | 'vip1'>('vip1')
