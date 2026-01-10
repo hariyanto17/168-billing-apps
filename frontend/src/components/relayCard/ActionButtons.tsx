@@ -1,5 +1,5 @@
+import PaymentOption from '../paymentOption'
 import { ActionButtonsProps } from './interfce'
-import PaymentOption from './paymentOption'
 import TimerOption from './timerOption'
 
 const ActionButtons = ({
