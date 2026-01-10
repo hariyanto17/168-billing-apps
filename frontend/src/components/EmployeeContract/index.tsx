@@ -1,10 +1,9 @@
+import { getSafeDate } from '@/utils/getSafeDate'
 import { FormEmployeeContract } from '@/utils/interface'
 import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
 import Footer from './Footer'
 import Header from './Header'
-import { roleConfig } from './roleConfig'
 import Watermarks from './Watermark'
-import { getSafeDate } from '@/utils/getSafeDate'
 
 const styles = StyleSheet.create({
   page: {
@@ -82,11 +81,10 @@ type ContractPreviewProps = {
 }
 
 const EmployeeContract = ({ appLogoUrl, formData }: ContractPreviewProps) => {
-  const { title, duties, sop } = roleConfig[formData.employeeRole]
   return (
     <Document>
       <Page size="FOLIO" style={styles.page}>
-        <Header logo={appLogoUrl} title={title} />
+        <Header logo={appLogoUrl} title={formData.employeeRole} />
         <Watermarks logo={appLogoUrl} />
         <View style={styles.section}>
           <Text>
@@ -154,8 +152,8 @@ const EmployeeContract = ({ appLogoUrl, formData }: ContractPreviewProps) => {
           <Text style={styles.bold}>Pihak Kedua</Text>
         </Text>
         <Text style={{ marginBottom: 10 }}>
-          Pihak Pertama dan Pihak Kedua secara bersama-sama selanjutnya
-          disebutsebagai Para Pihak.
+          Pihak Pertama dan Pihak Kedua secara bersama-sama selanjutnya disebut
+          sebagai Para Pihak.
         </Text>
 
         <Text style={{ marginBottom: 10 }}>
@@ -202,7 +200,7 @@ const EmployeeContract = ({ appLogoUrl, formData }: ContractPreviewProps) => {
         <View style={styles.section}>
           <View style={styles.bab}>
             <Text style={styles.bold}>Pasal 2</Text>
-            <Text style={styles.bold}>Jam Kerja dan Sistem Shift</Text>
+            <Text style={styles.bold}>Jam Kerja dan Upah</Text>
           </View>
           <Text>
             Jam kerja 8 (delapan) jam per hari. Sistem kerja menggunakan shift
@@ -217,87 +215,23 @@ const EmployeeContract = ({ appLogoUrl, formData }: ContractPreviewProps) => {
           <Text>
             {formData.employeeRole} wajib hadir 15 menit sebelum shift dimulai.
           </Text>
+          <Text>
+            Upah {formData.employeeRole} sebesar {formatIDR(formData.salary)} /
+            bulan. Gaji dibayarkan setiap tanggal 27.
+          </Text>
+          <Text>Bonus kinerja bersifat tidak tetap berdasarkan:</Text>
+          <Text style={styles.listItem}>• Kecepatan dan ketepatan kerja</Text>
+          <Text style={styles.listItem}>• Kedisiplinan dan sikap kerja</Text>
+          <Text>Kelalaian kerja dapat mengurangi nilai bonus.</Text>
         </View>
 
         {/* PASAL 3 */}
         <View style={styles.section}>
           <View style={styles.bab}>
             <Text style={styles.bold}>Pasal 3</Text>
-            <Text style={styles.bold}>
-              Tugas dan Tanggung Jawab {formData.employeeRole}
-            </Text>
-          </View>
-          {duties.map((duty) => (
-            <Text key={duty} style={styles.listItem}>
-              • {duty}
-            </Text>
-          ))}
-        </View>
-
-        {/* PASAL 4 */}
-        <View style={styles.section}>
-          <View style={styles.bab}>
-            <Text style={styles.bold}>Pasal 4</Text>
-            <Text style={styles.bold}>
-              SOP (Standard Operating Procedure) {formData.employeeRole}
-            </Text>
-          </View>
-          {sop.map((sopItem) => (
-            <Text key={sopItem} style={styles.listItem}>
-              • {sopItem}
-            </Text>
-          ))}
-        </View>
-
-        {/* PASAL 5 */}
-        <View style={styles.section}>
-          <View style={styles.bab}>
-            <Text style={styles.bold}>Pasal 5</Text>
-            <Text style={styles.bold}>Upah, Gaji, dan Bonus</Text>
-          </View>
-          <Text>
-            Upah {formData.employeeRole} sebesar {formatIDR(formData.salary)} /
-            bulan. Gaji dibayarkan setiap tanggal 27.
-          </Text>
-          <Text>Bonus kinerja bersifat tidak tetap berdasarkan:</Text>
-          <Text style={styles.listItem}>• Kepatuhan terhadap SOP</Text>
-          <Text style={styles.listItem}>• Kecepatan dan ketepatan kerja</Text>
-          <Text style={styles.listItem}>• Kedisiplinan dan sikap kerja</Text>
-          <Text>Kelalaian kerja dapat mengurangi nilai bonus.</Text>
-        </View>
-
-        {/* PASAL 6 */}
-        <View style={styles.section}>
-          <View style={styles.bab}>
-            <Text style={styles.bold}>Pasal 6</Text>
-            <Text style={styles.bold}>Penilaian Kinerja</Text>
-          </View>
-          <Text style={styles.listItem}>• Kepatuhan terhadap SOP</Text>
-          <Text style={styles.listItem}>
-            • Ketepatan dan kecepatan menaikkan bola
-          </Text>
-          <Text style={styles.listItem}>
-            • Sikap dan pelayanan kepada pelanggan
-          </Text>
-          <Text style={styles.listItem}>• Kedisiplinan hadir dan bekerja</Text>
-        </View>
-
-        {/* PASAL 7 */}
-        <View style={styles.section}>
-          <View style={styles.bab}>
-            <Text style={styles.bold}>Pasal 7</Text>
             <Text style={styles.bold}>Larangan</Text>
           </View>
-          <Text style={styles.listItem}>
-            • Dilarang menggunakan handphone saat jam kerja, kecuali panggilan
-            darurat dari orang tua.
-          </Text>
-          <Text style={styles.listItem}>
-            • Dilarang duduk santai, bermain, atau mengobrol berlebihan.
-          </Text>
-          <Text style={styles.listItem}>
-            • Dilarang meninggalkan area meja tanpa izin.
-          </Text>
+
           <Text style={styles.listItem}>
             • Dilarang mengonsumsi alkohol atau narkoba.
           </Text>
@@ -309,10 +243,10 @@ const EmployeeContract = ({ appLogoUrl, formData }: ContractPreviewProps) => {
           </Text>
         </View>
 
-        {/* PASAL 8 */}
+        {/* PASAL 4 */}
         <View style={styles.section}>
           <View style={styles.bab}>
-            <Text style={styles.bold}>Pasal 8</Text>
+            <Text style={styles.bold}>Pasal 4</Text>
             <Text style={styles.bold}>Sanksi</Text>
           </View>
           <Text>Pelanggaran ringan: teguran lisan atau tertulis.</Text>
@@ -323,10 +257,10 @@ const EmployeeContract = ({ appLogoUrl, formData }: ContractPreviewProps) => {
           </Text>
         </View>
 
-        {/* PASAL 9 */}
+        {/* PASAL 5 */}
         <View style={styles.section}>
           <View style={styles.bab}>
-            <Text style={styles.bold}>Pasal 9</Text>
+            <Text style={styles.bold}>Pasal 5</Text>
             <Text style={styles.bold}>Pemutusan Hubungan Kerja</Text>
           </View>
           <Text>
@@ -339,10 +273,10 @@ const EmployeeContract = ({ appLogoUrl, formData }: ContractPreviewProps) => {
           </Text>
         </View>
 
-        {/* PASAL 10 */}
+        {/* PASAL 6 */}
         <View style={styles.section}>
           <View style={styles.bab}>
-            <Text style={styles.bold}>Pasal 10</Text>
+            <Text style={styles.bold}>Pasal 6</Text>
             <Text style={styles.bold}>Penutup</Text>
           </View>
           <Text>
@@ -362,7 +296,6 @@ const EmployeeContract = ({ appLogoUrl, formData }: ContractPreviewProps) => {
           </View>
           <View style={styles.signatureBlock}>
             <Text>Pihak Kedua</Text>
-            <Text>Materai Rp10.000</Text>
             <Text>{'\n'}(____________________)</Text>
             <Text>{formData.employeeName}</Text>
           </View>
