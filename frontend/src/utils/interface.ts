@@ -108,3 +108,20 @@ export interface Reservations {
   autoTurnOn: boolean
   id: string
 }
+
+export type EmployeeRole = 'WAITERS' | 'OB' | 'BARISTA' | 'RACKER'
+
+export interface FormEmployeeContract {
+  createdAt: Date
+  creator: string
+  creatorJobTitle: 'Chief Executive Officer' | 'Manager'
+  employeeName: string
+  employeeRole: EmployeeRole
+  dob: Date
+  PlaceofBirth: string
+  address: string
+  idNumber: string
+  effectiveDate: Date
+  endDate: Date
+  salary: number
+}
