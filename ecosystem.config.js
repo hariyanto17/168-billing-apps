@@ -9,7 +9,7 @@ module.exports = {
         },
         exp_backoff_restart_delay: 100,
         max_restarts: 10,
-        cwd: "/home/billiard/Documents/168-billing-apps/backend"
+        cwd: "/home/cashier/Documents/168-billing-apps/backend"
     },
     {
         name: "billiard-fe",
@@ -17,6 +17,6 @@ module.exports = {
         args: "start -H 0.0.0.0 -p 3000",
         exp_backoff_restart_delay: 100,
         max_restarts: 10,
-        cwd: "/home/billiard/Documents/168-billing-apps/frontend"
+        cwd: "/home/cashier/Documents/168-billing-apps/frontend"
     }]
 }

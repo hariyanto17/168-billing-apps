@@ -8,8 +8,8 @@ import { ProductManagement, Promo } from '@/utils/interface'
 import { collection, getDocs } from 'firebase/firestore'
 import { useEffect, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
-import RelayCard from '../RelayCard'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
+import RelayCard from '../relayCard'
 
 const HomeComponent = () => {
   const [filterType, setFilterType] = useState<'PS' | 'vip2' | 'vip1'>('vip1')
