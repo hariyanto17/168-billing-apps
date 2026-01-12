@@ -54,3 +54,11 @@ export interface Reservations {
   id: string;
   createdAt: Timestamp;
 }
+
+export interface PrinterData {
+  peiceHour : number
+  runningTimeSeconds : number
+  cashierName : string
+  customerName : string
+  totalAmount: number
+}

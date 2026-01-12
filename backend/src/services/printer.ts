@@ -3,6 +3,7 @@
 import escpos from "escpos";
 import USB from "escpos-usb";
 import path from "path";
+import { PrinterData } from "../utils/interface";
 
 escpos.USB = USB;
 
@@ -18,7 +19,10 @@ function setPaperWidth(printer: escpos.Printer) {
   printer.raw(Buffer.from([0x1d, 0x57, nL, nH]));
 }
 
-export const printerService = () => {
+export const printerService = ({cashierName, customerName, peiceHour, runningTimeSeconds, totalAmount} : PrinterData) => {
+  const hours = Math.floor(runningTimeSeconds / 3600);
+  const minutes = Math.floor((runningTimeSeconds % 3600) / 60);
+
   device.open(() => {
     const imagePath = path.resolve("src/assets/logo.png");
 
@@ -35,28 +39,25 @@ export const printerService = () => {
         .text("168 BILLIARD & CAFE")
         .text("Jl. Jend. Sudirman")
         .text("Kabupaten Bone")
-        .text("WA Admin: 0851 2345 678")
+        .text("WA Admin: 085175174604")
         .text("--------------------------------");
 
       // ================= INFO =================
       printer.align("LT");
-      printer.text(`Kasir   : Rajes`);
-      printer.text(`Customer: Harianto`);
+      printer.text(`Kasir   : ${cashierName}`);
+      printer.text(`Customer: ${customerName}`);
       printer.text(`Tanggal : ${new Date().toLocaleString("id-ID")}`);
       printer.text("--------------------------------");
 
       // ================= BILLING =================
-      const jamMain = 3;
-      const hargaPerJam = 35000;
-      const total = jamMain * hargaPerJam;
 
       printer.text("Meja Billiard");
-      printer.text(`${jamMain} Jam x ${hargaPerJam.toLocaleString("id-ID")}`);
+      printer.text(`${hours} Jam, ${minutes} Menit x ${peiceHour.toLocaleString("id-ID")}`);
       printer.text("--------------------------------");
 
       // ================= TOTAL =================
       printer.align("RT");
-      printer.text(`TOTAL : Rp ${total.toLocaleString("id-ID")}`);
+      printer.text(`TOTAL : Rp ${totalAmount.toLocaleString("id-ID")}`);
       printer.text("--------------------------------");
 
       // ================= FOOTER =================
