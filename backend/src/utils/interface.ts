@@ -1,4 +1,11 @@
 import { Timestamp } from "firebase-admin/firestore";
+import "escpos";
+
+declare module "escpos" {
+  interface Printer {
+    raw(data: Buffer): this;
+  }
+}
 
 export type PaymentMethodEnum = "tunai" | "qris" | "bb";
 export type TransactionType = "PS" | "vip1" | "vip2";

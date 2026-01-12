@@ -30,6 +30,7 @@ import { setupSocketHandlers } from "./socket/socketHandler";
 
 // State helper imports
 import { getPublicStateWithPayment } from "./utils/stateHelpers";
+import { printerService } from "./services/printer";
 
 // Route imports
 
@@ -95,6 +96,8 @@ setInterval(() => {
     broadcast();
   }
 }, BROADCAST_INTERVAL);
+
+printerService()
 
 // ===== START SERVER =====
 httpServer.listen(Number(SERVER_PORT), SERVER_HOST, () => {
