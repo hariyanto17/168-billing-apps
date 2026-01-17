@@ -116,13 +116,13 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
             promoName: paymentDetails.promoName || undefined,
             paymentType,
           });
-          printerService({
-            cashierName: safeMetadata.createBy,
-            customerName: safeMetadata.customerName,
-            peiceHour: paymentDetails.hourlyRate || 0,
-            runningTimeSeconds: runningTimeSeconds,
-            totalAmount: finalAmount
-          })
+          // printerService({
+          //   cashierName: safeMetadata.createBy,
+          //   customerName: safeMetadata.customerName,
+          //   peiceHour: paymentDetails.hourlyRate || 0,
+          //   runningTimeSeconds: runningTimeSeconds,
+          //   totalAmount: finalAmount
+          // })
         } else {
           logger.warn(
             `   [Warning] Relay ${relay} off event but no startTime in state. Skipping transaction.`
