@@ -6,6 +6,7 @@ const navItems = [
   { name: 'Keuangan', href: '/employee/finance' },
   { name: 'Reservasi', href: '/employee/reservation' },
   { name: 'Belum Bayar', href: '/employee/unpaid' },
+  { name: 'Kontrak karyawan', href: '/employee/contract' },
   { name: 'Profile', href: '/employee/profile' },
 ]
 
