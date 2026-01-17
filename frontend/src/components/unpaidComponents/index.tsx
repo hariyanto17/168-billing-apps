@@ -14,7 +14,7 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Button from '../button'
 import Input from '../input'
 import { getSafeDate } from '@/utils/getSafeDate'
@@ -40,6 +40,9 @@ const UnpaidCard = ({
   const [splitPayments, setSplitPayments] = useState<
     { amount: string; method: 'tunai' | 'qris' | 'bb' }[]
   >([{ amount: '', method: 'tunai' }])
+  const [customerName, setCustomerName] = useState(transaction.customerName)
+
+  console.log('transaction', transaction)
 
   const addSplitRow = () => {
     setSplitPayments([...splitPayments, { amount: '', method: 'tunai' }])
@@ -155,6 +158,18 @@ const UnpaidCard = ({
     }
   }
 
+  const handleUpdateCustomerName = useCallback(async () => {
+    try {
+      const transactionRef = doc(firestoreDb, 'transactions', transaction.id)
+      await updateDoc(transactionRef, {
+        customerName: customerName,
+      })
+      showSuccessAlert('Nama customer berhasil diperbarui')
+    } catch (error) {
+      showErrorAlert('Gagal memperbarui nama customer')
+    }
+  }, [transaction.id, customerName, showErrorAlert, showSuccessAlert])
+
   // Helper for date display
   const getDisplayDate = (dateVal: any) => {
     if (!dateVal) return '-'
@@ -167,9 +182,22 @@ const UnpaidCard = ({
   return (
     <div className="card flex flex-col justify-between rounded-lg bg-gray-800 p-4 shadow-md transition-all duration-300 hover:shadow-xl">
       <div>
-        <h3 className="mb-2 text-xl font-semibold text-white">
-          {transaction.customerName || 'Unknown Customer'}
-        </h3>
+        <div className="flex flex-col gap-2">
+          <Input
+            placeholder="Cari Nama Customer"
+            label="Nama customer"
+            value={customerName}
+            onChange={(e) => setCustomerName(e.target.value)}
+            extraContainerClasses="w-full"
+          />
+          <Button
+            extraClasses="max-h-11  text-sm max-w-full"
+            onClick={handleUpdateCustomerName}
+          >
+            Perbarui Nama customer
+          </Button>
+        </div>
+
         <h3 className="mb-2 text-xl font-semibold text-white">
           Kasir: {transaction.createBy || 'Unknown Customer'}
         </h3>
