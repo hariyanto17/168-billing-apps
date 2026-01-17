@@ -20,9 +20,9 @@ import {
 import { useParams, useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
-import FilterButton from './filterButton'
 import Modal from '@/components/modal'
 import { getSafeDate } from '@/utils/getSafeDate'
+import FilterButton from '@/components/filterButton'
 
 interface TransactionDetail extends TransactionDoc {
   id: string
