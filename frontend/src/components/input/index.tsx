@@ -6,6 +6,7 @@ interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string
   error?: string
   description?: string
+  extraContainerClasses?: string
 }
 
 const Input = ({
@@ -14,11 +15,14 @@ const Input = ({
   error,
   onFocus,
   onBlur,
+  extraContainerClasses,
   ...props
 }: InputProps) => {
   const [focus, setFocus] = useState(false)
   return (
-    <div className="relative mb-4 flex flex-col">
+    <div
+      className={`relative mb-4 flex flex-col ${extraContainerClasses || ''}`}
+    >
       {label && (
         <label
           htmlFor={props.id}

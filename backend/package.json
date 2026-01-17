@@ -12,8 +12,11 @@
   "dependencies": {
     "@prisma/adapter-pg": "^7.2.0",
     "@prisma/client": "^7.2.0",
+    "@types/escpos": "^2.5.5",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
+    "escpos": "^3.0.0-alpha.6",
+    "escpos-usb": "^0.0.1-alpha.0",
     "express": "^5.2.1",
     "firebase-admin": "^13.6.0",
     "node-cron": "^4.2.1",
@@ -21,6 +24,7 @@
     "pg": "^8.16.3",
     "serialport": "^13.0.0",
     "socket.io": "^4.7.4",
+    "usb": "1.9.2",
     "winston": "^3.19.0",
     "winston-daily-rotate-file": "^5.0.0"
   },
@@ -30,5 +34,8 @@
     "prisma": "^7.2.0",
     "ts-node": "^10.9.2",
     "typescript": "^5.9.3"
+  },
+    "resolutions": {
+    "usb": "1.9.2"
   }
 }

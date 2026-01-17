@@ -1,4 +1,11 @@
 import { Timestamp } from "firebase-admin/firestore";
+import "escpos";
+
+declare module "escpos" {
+  interface Printer {
+    raw(data: Buffer): this;
+  }
+}
 
 export type PaymentMethodEnum = "tunai" | "qris" | "bb";
 export type TransactionType = "PS" | "vip1" | "vip2";
@@ -46,4 +53,12 @@ export interface Reservations {
   autoTurnOn: boolean;
   id: string;
   createdAt: Timestamp;
+}
+
+export interface PrinterData {
+  peiceHour : number
+  runningTimeSeconds : number
+  cashierName : string
+  customerName : string
+  totalAmount: number
 }

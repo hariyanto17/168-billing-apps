@@ -174,6 +174,8 @@ const RelayCard = ({
       return showErrorAlert('Pilih meja tujuan.')
     }
 
+    console.log('targetRelay', socket , isConnected)
+
     if (socket && isConnected) {
       socket.emit('transfer_relay', {
         fromRelay: relaySwitch,

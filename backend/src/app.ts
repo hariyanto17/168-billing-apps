@@ -1,29 +1,25 @@
+import cors from "cors";
+import dotenv from "dotenv";
 import express from "express";
 import { createServer } from "http";
 import { Server } from "socket.io";
-import cors from "cors";
-import dotenv from "dotenv";
 
 // Config imports
-import { initializeFirebase } from "./config/firebase";
-import { initializeSerialPort } from "./config/serial";
 import {
   BROADCAST_INTERVAL,
-  SERVER_PORT,
-  SERVER_HOST,
   RELAY_COUNT,
+  SERVER_HOST,
+  SERVER_PORT,
 } from "./config/constants";
+import { initializeFirebase } from "./config/firebase";
+import { initializeSerialPort } from "./config/serial";
 
 // Service imports
-import { initializeRelayState, getRelayState } from "./services/relayState";
-import { loadStateFromFile, saveStateToFile } from "./services/relayService";
 import { startReservationCleanupCron } from "./services/cronService";
+import { loadStateFromFile, saveStateToFile } from "./services/relayService";
+import { getRelayState, initializeRelayState } from "./services/relayState";
 
 // Price calculator imports
-import {
-  calculateHourlyRate,
-  calculateCurrentPayment,
-} from "./services/priceCalculator";
 
 // Socket handler imports
 import { setupSocketHandlers } from "./socket/socketHandler";

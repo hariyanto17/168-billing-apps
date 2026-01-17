@@ -19,6 +19,7 @@ import { calculateFinalPayment } from "./priceCalculator";
 import { getSerialPort } from "../config/serial";
 import { saveTransaction } from "./firebaseService";
 import { logger } from "./logger";
+import { printerService } from "./printer";
 
 export const saveStateToFile = (): void => {
   try {
@@ -166,6 +167,13 @@ export const handleRelayTimeout = async (
       };
 
       await saveTransaction(dataToSave);
+      printerService({
+        cashierName: safeMetadata.createBy,
+        customerName: safeMetadata.customerName,
+        peiceHour: paymentDetails.hourlyRate || 0,
+        runningTimeSeconds: runningTimeSeconds,
+        totalAmount: finalAmount
+      })
       resetRelay(relayNumber);
     }
 
