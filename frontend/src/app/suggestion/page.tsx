@@ -26,13 +26,16 @@ const Suggestion = () => {
         suggestion: suggestion,
         createdAt: serverTimestamp(),
         createIn: 'umum',
+        status: 'I',
+        reviewBy: null,
+        reviewAt: null,
       })
       showSuccessAlert('Terima kasih atas saran Anda!')
       setName('')
       setSuggestion('')
     } catch (error) {
       console.error('Error adding suggestion: ', error)
-      showErrorAlert('Gagal mengirim saran. Silakan coba lagi.')
+      showErrorAlert('Gagal mengirim saran. Silakan coba lagi.', error.message)
     } finally {
       setLoading(false)
     }
