@@ -1,5 +1,12 @@
-import { StringSchema } from 'firebase/ai'
 import { FieldValue, Timestamp } from 'firebase/firestore'
+
+export interface UserDocs {
+  uid: string
+  name: string
+  email: string
+  role: 'admin' | 'employee'
+  isActive: boolean
+}
 
 export interface Product {
   id: string

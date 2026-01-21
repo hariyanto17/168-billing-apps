@@ -1,6 +1,6 @@
 import { SerialPort } from "serialport";
 import { DEFAULT_PORT, SERIAL_BAUD_RATE } from "./constants";
-import { logger } from "../services/logger";
+import { logger } from "../utils/logger";
 
 let port: SerialPort | null = null;
 

@@ -42,3 +42,5 @@ temp/
 
 # Secrets
 serviceAccountKey.json
+
+/src/generated/prisma

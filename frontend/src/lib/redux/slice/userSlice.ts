@@ -1,11 +1,7 @@
+import { UserDocs } from '@/utils/interface'
 import { createSlice, PayloadAction } from '@reduxjs/toolkit'
 
-interface User {
-  uid: string
-  name: string
-  email: string
-  role: 'employee' | 'admin'
-}
+type User = Omit<UserDocs, 'isActive'>
 
 interface UserState {
   currentUser: User | null
