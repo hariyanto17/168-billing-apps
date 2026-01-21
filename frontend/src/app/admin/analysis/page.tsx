@@ -3,6 +3,7 @@
 import DailyIncomeBarChart from '@/components/DailyIncomeBarChart'
 import HourlyVisitsChart from '@/components/HourlyVisitsChart'
 import PopularTableBarChart from '@/components/PopularTableBarChart'
+import DayOfWeekVisitsChart from '@/components/DayOfWeekVisitsChart'
 import { firestoreDb } from '@/config/firebase'
 import { RootState } from '@/lib/redux/store'
 import { getSafeDate } from '@/utils/getSafeDate'
@@ -167,6 +168,7 @@ const Analysis = () => {
       <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
         <DailyIncomeBarChart transactions={transactions} />
         <HourlyVisitsChart transactions={transactions} />
+        <DayOfWeekVisitsChart transactions={transactions} />
         <PopularTableBarChart
           transactions={transactions}
           transactionType="PS"
