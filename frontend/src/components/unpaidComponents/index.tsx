@@ -368,6 +368,20 @@ const Unpaid = () => {
           id: doc.id,
           ...(doc.data() as TransactionDoc),
         })) as TransactionDetail[]
+
+        // Sort by createdAt in descending order (newest first)
+        fetchedTransactions.sort((a, b) => {
+          const dateA =
+            a.createdAt instanceof Date
+              ? a.createdAt.getTime()
+              : new Date(getSafeDate(a.createdAt)).getTime()
+          const dateB =
+            b.createdAt instanceof Date
+              ? b.createdAt.getTime()
+              : new Date(getSafeDate(b.createdAt)).getTime()
+          return dateB - dateA
+        })
+
         setTransactions(fetchedTransactions)
       } catch (error) {
         console.error('Error fetching unpaid transactions:', error)
@@ -389,6 +403,36 @@ const Unpaid = () => {
       .includes(searchCustomer.toLowerCase())
   )
 
+  // Group transactions by date
+  const groupedByDate = filteredTransactions.reduce(
+    (acc, transaction) => {
+      const date =
+        transaction.createdAt instanceof Date
+          ? transaction.createdAt.toLocaleDateString('id-ID')
+          : new Date(getSafeDate(transaction.createdAt)).toLocaleDateString(
+              'id-ID',
+              {
+                month: 'long',
+                day: 'numeric',
+                year: 'numeric',
+              }
+            )
+
+      if (!acc[date]) {
+        acc[date] = []
+      }
+      acc[date].push(transaction)
+      return acc
+    },
+    {} as Record<string, TransactionDetail[]>
+  )
+
+  const sortedDates = Object.keys(groupedByDate).sort((a, b) => {
+    const dateA = new Date(a)
+    const dateB = new Date(b)
+    return dateB.getTime() - dateA.getTime()
+  })
+
   if (loading) {
     return <div className="text-white">Loading...</div>
   }
@@ -400,20 +444,25 @@ const Unpaid = () => {
         value={searchCustomer}
         onChange={(e) => setSearchCustomer(e.target.value)}
       />
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {filteredTransactions.map((transaction) => (
-          <UnpaidCard
-            key={transaction.id}
-            transaction={transaction}
-            onSuccess={handlePaymentSuccess}
-          />
-        ))}
-        {transactions.length === 0 && (
-          <div className="col-span-full text-center text-gray-400">
-            Tidak ada transaksi belum bayar.
+      {sortedDates.map((date) => (
+        <div key={date} className="mb-6">
+          <h2 className="mb-4 text-lg font-semibold text-white">{date}</h2>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {groupedByDate[date].map((transaction) => (
+              <UnpaidCard
+                key={transaction.id}
+                transaction={transaction}
+                onSuccess={handlePaymentSuccess}
+              />
+            ))}
           </div>
-        )}
-      </div>
+        </div>
+      ))}
+      {transactions.length === 0 && (
+        <div className="col-span-full text-center text-gray-400">
+          Tidak ada transaksi belum bayar.
+        </div>
+      )}
     </div>
   )
 }
