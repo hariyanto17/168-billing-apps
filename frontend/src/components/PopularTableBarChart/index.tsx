@@ -10,18 +10,51 @@ interface TransactionDetail extends TransactionDoc {
 
 interface PopularTableBarChartProps {
   transactions: TransactionDetail[]
+  transactionType?: 'PS' | 'vip1' | 'vip2'
 }
 
 interface TableData {
-  tableNumber: number
+  tableNumber: string
+  displayName: string
   count: number
 }
 
-const PopularTableBarChart = ({ transactions }: PopularTableBarChartProps) => {
+const PopularTableBarChart = ({
+  transactions,
+  transactionType,
+}: PopularTableBarChartProps) => {
   const svgRef = useRef<SVGSVGElement | null>(null)
   const containerRef = useRef<HTMLDivElement | null>(null)
   const tooltipRef = useRef<HTMLDivElement | null>(null)
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 })
+
+  // Tentukan title berdasarkan transaction type
+  const getTitleAndLabel = () => {
+    switch (transactionType) {
+      case 'PS':
+        return { title: 'PlayStation Paling Laris', label: 'PS' }
+      case 'vip1':
+        return { title: 'Meja Billiard VIP 1 Paling Laris', label: 'Meja' }
+      case 'vip2':
+        return { title: 'Meja Billiard VIP 2 Paling Laris', label: 'Meja' }
+      default:
+        return { title: 'Meja/Mesin Paling Laris', label: 'Meja' }
+    }
+  }
+
+  const { title, label } = getTitleAndLabel()
+
+  // Helper function untuk ekstrak nomor dari tableNumber
+  const extractTableNumber = (table: any) => {
+    if (typeof table === 'number') return table.toString()
+    if (typeof table === 'string') {
+      // Format: "vip-1-3" atau "PS 3"
+      // Ambil nomor terakhir
+      const match = table.match(/\d+$/)
+      return match ? match[0] : table
+    }
+    return ''
+  }
 
   useEffect(() => {
     if (!containerRef.current) return
@@ -47,17 +80,43 @@ const PopularTableBarChart = ({ transactions }: PopularTableBarChartProps) => {
     )
       return
 
-    // 1. Proses Data: Agregasi jumlah transaksi per meja
-    const tableCounts: Record<number, number> = {}
-    transactions.forEach((trx) => {
+    // 1. Proses Data: Agregasi jumlah transaksi per meja/mesin
+    let filteredTransactions = transactions
+
+    // Filter berdasarkan transaction type jika ada
+    if (transactionType) {
+      filteredTransactions = transactions.filter(
+        (trx) => trx.transactionType === transactionType
+      )
+    }
+
+    // Jika tidak ada data yang terfilter, tampilkan pesan
+    if (filteredTransactions.length === 0) {
+      const svg = d3.select(svgRef.current)
+      svg.selectAll('*').remove()
+      svg
+        .append('text')
+        .attr('x', 50)
+        .attr('y', 50)
+        .style('fill', '#9ca3af')
+        .style('font-size', '14px')
+        .text('Tidak ada data untuk tipe transaksi ini')
+      return
+    }
+
+    const tableCounts: Record<string, number> = {}
+    filteredTransactions.forEach((trx) => {
       if (trx.tableNumber) {
-        tableCounts[trx.tableNumber] = (tableCounts[trx.tableNumber] || 0) + 1
+        const tableStr = trx.tableNumber.toString().split('-').pop()
+        console.log('tableStr', tableStr)
+        tableCounts[tableStr] = (tableCounts[tableStr] || 0) + 1
       }
     })
 
     const data: TableData[] = Object.entries(tableCounts)
       .map(([tableNumber, count]) => ({
-        tableNumber: parseInt(tableNumber),
+        tableNumber,
+        displayName: extractTableNumber(tableNumber),
         count,
       }))
       .sort((a, b) => b.count - a.count) // Urutkan dari yang paling laris
@@ -81,7 +140,7 @@ const PopularTableBarChart = ({ transactions }: PopularTableBarChartProps) => {
     // 3. Definisikan Skala (Scales)
     const x = d3
       .scaleBand()
-      .domain(data.map((d) => d.tableNumber.toString()))
+      .domain(data.map((d) => d.tableNumber))
       .range([0, width])
       .padding(0.2)
 
@@ -109,7 +168,7 @@ const PopularTableBarChart = ({ transactions }: PopularTableBarChartProps) => {
       .enter()
       .append('rect')
       .attr('class', 'bar')
-      .attr('x', (d) => x(d.tableNumber.toString())!)
+      .attr('x', (d) => x(d.tableNumber)!)
       .attr('width', x.bandwidth())
       .attr('fill', '#34d399')
       // Atribut awal untuk animasi
@@ -121,7 +180,7 @@ const PopularTableBarChart = ({ transactions }: PopularTableBarChartProps) => {
         tooltip
           .style('opacity', 1)
           .html(
-            `Meja <strong>${d.tableNumber}</strong><br/><strong>${d.count}</strong> kunjungan`
+            `${label} <strong>${d.displayName}</strong><br/><strong>${d.count}</strong> kunjungan`
           )
       })
       .on('mousemove', function (event) {
@@ -138,16 +197,14 @@ const PopularTableBarChart = ({ transactions }: PopularTableBarChartProps) => {
       .delay((d, i) => i * 50) // Jeda agar bar muncul berurutan
       .attr('y', (d) => y(d.count))
       .attr('height', (d) => height - y(d.count))
-  }, [transactions, dimensions])
+  }, [transactions, dimensions, transactionType])
 
   return (
     <div
       ref={containerRef}
       className="card relative col-span-1 p-6 md:col-span-2"
     >
-      <h2 className="text-accent-silver mb-4 text-xl font-semibold">
-        Grafik Meja Paling Laris
-      </h2>
+      <h2 className="text-accent-silver mb-4 text-xl font-semibold">{title}</h2>
       <div className="flex w-full justify-center">
         <svg ref={svgRef}></svg>
       </div>

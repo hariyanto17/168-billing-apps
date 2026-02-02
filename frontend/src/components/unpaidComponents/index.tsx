@@ -14,12 +14,11 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Button from '../button'
 import Input from '../input'
 import { getSafeDate } from '@/utils/getSafeDate'
-import PaymentOption from '../relayCard/paymentOption'
-
+import PaymentOption from '../paymentOption'
 
 interface TransactionDetail extends TransactionDoc {
   id: string
@@ -41,6 +40,9 @@ const UnpaidCard = ({
   const [splitPayments, setSplitPayments] = useState<
     { amount: string; method: 'tunai' | 'qris' | 'bb' }[]
   >([{ amount: '', method: 'tunai' }])
+  const [customerName, setCustomerName] = useState(transaction.customerName)
+
+  console.log('transaction', transaction)
 
   const addSplitRow = () => {
     setSplitPayments([...splitPayments, { amount: '', method: 'tunai' }])
@@ -156,6 +158,18 @@ const UnpaidCard = ({
     }
   }
 
+  const handleUpdateCustomerName = useCallback(async () => {
+    try {
+      const transactionRef = doc(firestoreDb, 'transactions', transaction.id)
+      await updateDoc(transactionRef, {
+        customerName: customerName,
+      })
+      showSuccessAlert('Nama customer berhasil diperbarui')
+    } catch (error) {
+      showErrorAlert('Gagal memperbarui nama customer')
+    }
+  }, [transaction.id, customerName, showErrorAlert, showSuccessAlert])
+
   // Helper for date display
   const getDisplayDate = (dateVal: any) => {
     if (!dateVal) return '-'
@@ -168,9 +182,22 @@ const UnpaidCard = ({
   return (
     <div className="card flex flex-col justify-between rounded-lg bg-gray-800 p-4 shadow-md transition-all duration-300 hover:shadow-xl">
       <div>
-        <h3 className="mb-2 text-xl font-semibold text-white">
-          {transaction.customerName || 'Unknown Customer'}
-        </h3>
+        <div className="flex flex-col gap-2">
+          <Input
+            placeholder="Cari Nama Customer"
+            label="Nama customer"
+            value={customerName}
+            onChange={(e) => setCustomerName(e.target.value)}
+            extraContainerClasses="w-full"
+          />
+          <Button
+            extraClasses="max-h-11  text-sm max-w-full"
+            onClick={handleUpdateCustomerName}
+          >
+            Perbarui Nama customer
+          </Button>
+        </div>
+
         <h3 className="mb-2 text-xl font-semibold text-white">
           Kasir: {transaction.createBy || 'Unknown Customer'}
         </h3>
@@ -341,6 +368,20 @@ const Unpaid = () => {
           id: doc.id,
           ...(doc.data() as TransactionDoc),
         })) as TransactionDetail[]
+
+        // Sort by createdAt in descending order (newest first)
+        fetchedTransactions.sort((a, b) => {
+          const dateA =
+            a.createdAt instanceof Date
+              ? a.createdAt.getTime()
+              : new Date(getSafeDate(a.createdAt)).getTime()
+          const dateB =
+            b.createdAt instanceof Date
+              ? b.createdAt.getTime()
+              : new Date(getSafeDate(b.createdAt)).getTime()
+          return dateB - dateA
+        })
+
         setTransactions(fetchedTransactions)
       } catch (error) {
         console.error('Error fetching unpaid transactions:', error)
@@ -382,30 +423,33 @@ const Unpaid = () => {
   )
 
   // Group transactions by date
-  const groupedByDate = filteredTransactions.reduce((acc, transaction) => {
-    const dateStr = getDisplayDate(transaction.createdAt)
-    if (!acc[dateStr]) {
-      acc[dateStr] = []
-    }
-    acc[dateStr].push(transaction)
-    return acc
-  }, {} as Record<string, TransactionDetail[]>)
+  const groupedByDate = filteredTransactions.reduce(
+    (acc, transaction) => {
+      const date =
+        transaction.createdAt instanceof Date
+          ? transaction.createdAt.toLocaleDateString('id-ID')
+          : new Date(getSafeDate(transaction.createdAt)).toLocaleDateString(
+              'id-ID',
+              {
+                month: 'long',
+                day: 'numeric',
+                year: 'numeric',
+              }
+            )
 
-  // Sort dates (newest first) and get array of [date, transactions]
-  const sortedDates = Object.entries(groupedByDate).sort((a, b) => {
-    const dateA = a[1][0].createdAt
-    const dateB = b[1][0].createdAt
-    
-    const getTime = (val: any) => {
-      if (!val) return 0
-      if (typeof val.toMillis === 'function') return val.toMillis()
-      if (typeof val.toDate === 'function') return val.toDate().getTime()
-      if (val instanceof Date) return val.getTime()
-      if (typeof val === 'number') return val
-      return 0
-    }
-    
-    return getTime(dateB) - getTime(dateA)
+      if (!acc[date]) {
+        acc[date] = []
+      }
+      acc[date].push(transaction)
+      return acc
+    },
+    {} as Record<string, TransactionDetail[]>
+  )
+
+  const sortedDates = Object.keys(groupedByDate).sort((a, b) => {
+    const dateA = new Date(a)
+    const dateB = new Date(b)
+    return dateB.getTime() - dateA.getTime()
   })
 
   if (loading) {
@@ -419,32 +463,25 @@ const Unpaid = () => {
         value={searchCustomer}
         onChange={(e) => setSearchCustomer(e.target.value)}
       />
-      <div className="space-y-6">
-        {sortedDates.map(([date, dateTransactions]) => (
-          <div key={date} className="space-y-3">
-            <h2 className="text-xl font-bold text-white border-b border-gray-600 pb-2">
-              {date}
-              <span className="ml-3 text-sm font-normal text-gray-400">
-                ({dateTransactions.length} transaksi)
-              </span>
-            </h2>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {dateTransactions.map((transaction) => (
-                <UnpaidCard
-                  key={transaction.id}
-                  transaction={transaction}
-                  onSuccess={handlePaymentSuccess}
-                />
-              ))}
-            </div>
+      {sortedDates.map((date) => (
+        <div key={date} className="mb-6">
+          <h2 className="mb-4 text-lg font-semibold text-white">{date}</h2>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {groupedByDate[date].map((transaction) => (
+              <UnpaidCard
+                key={transaction.id}
+                transaction={transaction}
+                onSuccess={handlePaymentSuccess}
+              />
+            ))}
           </div>
-        ))}
-        {transactions.length === 0 && (
-          <div className="text-center text-gray-400">
-            Tidak ada transaksi belum bayar.
-          </div>
-        )}
-      </div>
+        </div>
+      ))}
+      {transactions.length === 0 && (
+        <div className="col-span-full text-center text-gray-400">
+          Tidak ada transaksi belum bayar.
+        </div>
+      )}
     </div>
   )
 }

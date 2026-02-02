@@ -7,6 +7,7 @@ import * as d3 from 'd3'
 
 interface TransactionDetail extends TransactionDoc {
   id: string
+  durationSeconds?: number
 }
 
 interface DailyIncomeBarChartProps {
@@ -15,7 +16,12 @@ interface DailyIncomeBarChartProps {
 
 interface DailyData {
   date: string
-  totalIncome: number
+  PS: number
+  vip1: number
+  vip2: number
+  PSduration: number
+  vip1duration: number
+  vip2duration: number
 }
 
 const DailyIncomeBarChart = ({ transactions }: DailyIncomeBarChartProps) => {
@@ -47,15 +53,34 @@ const DailyIncomeBarChart = ({ transactions }: DailyIncomeBarChartProps) => {
     )
       return
 
-    // 1. Proses Data: Agregasi pendapatan per hari
-    const incomeByDate: Record<string, number> = {}
+    // 1. Proses Data: Agregasi pendapatan dan durasi per hari berdasarkan tipe transaksi
+    const incomeByDateAndType: Record<string, Record<string, number>> = {}
+    const durationByDateAndType: Record<string, Record<string, number>> = {}
+
     transactions.forEach((trx) => {
       const dateStr = toYYYYMMDD(trx.createdAt.toDate())
-      incomeByDate[dateStr] = (incomeByDate[dateStr] || 0) + trx.totalAmount
+      const type = trx.transactionType as 'PS' | 'vip1' | 'vip2'
+
+      if (!incomeByDateAndType[dateStr]) {
+        incomeByDateAndType[dateStr] = { PS: 0, vip1: 0, vip2: 0 }
+        durationByDateAndType[dateStr] = { PS: 0, vip1: 0, vip2: 0 }
+      }
+      incomeByDateAndType[dateStr][type] =
+        (incomeByDateAndType[dateStr][type] || 0) + trx.totalAmount
+      durationByDateAndType[dateStr][type] =
+        (durationByDateAndType[dateStr][type] || 0) + (trx.durationSeconds || 0)
     })
 
-    const data: DailyData[] = Object.entries(incomeByDate)
-      .map(([date, totalIncome]) => ({ date, totalIncome }))
+    const data: DailyData[] = Object.entries(incomeByDateAndType)
+      .map(([date, income]) => ({
+        date,
+        PS: income.PS || 0,
+        vip1: income.vip1 || 0,
+        vip2: income.vip2 || 0,
+        PSduration: durationByDateAndType[date].PS || 0,
+        vip1duration: durationByDateAndType[date].vip1 || 0,
+        vip2duration: durationByDateAndType[date].vip2 || 0,
+      }))
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
 
     // 2. Setup D3 Chart
@@ -74,19 +99,24 @@ const DailyIncomeBarChart = ({ transactions }: DailyIncomeBarChartProps) => {
       .attr('transform', `translate(${margin.left},${margin.top})`)
 
     // 3. Definisikan Skala
-    const x = d3
+    const x0 = d3
       .scaleBand()
       .domain(data.map((d) => d.date))
       .range([0, width])
       .padding(0.2)
 
-    const y = d3
-      .scaleLinear()
-      .domain([0, d3.max(data, (d) => d.totalIncome) || 0])
-      .range([height, 0])
+    const x1 = d3
+      .scaleBand()
+      .domain(['PS', 'vip1', 'vip2'])
+      .range([0, x0.bandwidth()])
+      .padding(0.05)
+
+    const maxIncome = d3.max(data, (d) => Math.max(d.PS, d.vip1, d.vip2)) || 0
+
+    const y = d3.scaleLinear().domain([0, maxIncome]).range([height, 0])
 
     // 4. Gambar Sumbu
-    const xAxis = d3.axisBottom(x)
+    const xAxis = d3.axisBottom(x0)
     chart
       .append('g')
       .attr('transform', `translate(0,${height})`)
@@ -96,24 +126,58 @@ const DailyIncomeBarChart = ({ transactions }: DailyIncomeBarChartProps) => {
       .style('text-anchor', 'end')
       .style('fill', '#9ca3af')
 
-    const yAxis = d3.axisLeft(y).tickFormat(d3.format('~s')) // Format (misal: 1M, 500k)
+    const yAxis = d3.axisLeft(y).tickFormat(d3.format('~s'))
     chart.append('g').call(yAxis).selectAll('text').style('fill', '#9ca3af')
 
-    // 5. Gambar Batang (Bars) dengan warna kondisional
-    const colorBelowThreshold = '#ef4444' // Merah
-    const colorAboveThreshold = '#34d399' // Hijau
+    chart.selectAll('.domain').remove()
+
+    // 4.5 Tambahkan Label Sumbu
+    chart
+      .append('text')
+      .attr('transform', 'rotate(-90)')
+      .attr('y', 0 - margin.left)
+      .attr('x', 0 - height / 2)
+      .attr('dy', '1em')
+      .style('text-anchor', 'middle')
+      .style('fill', '#9ca3af')
+      .style('font-size', '12px')
+      .text('Total Pendapatan (Rp)')
 
     chart
-      .selectAll('.bar')
+      .append('text')
+      .attr('x', width / 2)
+      .attr('y', height + margin.bottom - 10)
+      .style('text-anchor', 'middle')
+      .style('fill', '#9ca3af')
+      .style('font-size', '12px')
+      .text('Tanggal')
+
+    // 5. Definisikan warna untuk setiap tipe
+    const colors = {
+      PS: '#a7f3d0', // accent-light (cyan)
+      vip1: '#60a5fa', // blue
+      vip2: '#f87171', // red
+    }
+
+    // 6. Gambar Grouped Bars
+    const types: ('PS' | 'vip1' | 'vip2')[] = ['PS', 'vip1', 'vip2']
+
+    chart
+      .selectAll('g.date-group')
       .data(data)
       .enter()
-      .append('rect')
-      .attr('class', 'bar')
-      .attr('x', (d) => x(d.date)!)
-      .attr('width', x.bandwidth())
-      .attr('fill', (d) =>
-        d.totalIncome < 150000 ? colorBelowThreshold : colorAboveThreshold
+      .append('g')
+      .attr('class', 'date-group')
+      .attr('transform', (d) => `translate(${x0(d.date)},0)`)
+      .selectAll('rect')
+      .data((d) =>
+        types.map((type) => ({ date: d.date, type, value: d[type] }))
       )
+      .enter()
+      .append('rect')
+      .attr('x', (d) => x1(d.type)!)
+      .attr('width', x1.bandwidth())
+      .attr('fill', (d) => colors[d.type as 'PS' | 'vip1' | 'vip2'])
       .attr('y', height)
       .attr('height', 0)
       .on('mouseover', function (event, d) {
@@ -121,9 +185,7 @@ const DailyIncomeBarChart = ({ transactions }: DailyIncomeBarChartProps) => {
         tooltip
           .style('opacity', 1)
           .html(
-            `<strong>${d.date}</strong><br/>Rp ${d.totalIncome.toLocaleString(
-              'id-ID'
-            )}`
+            `<strong>${d.date}</strong><br/><strong>${d.type}</strong><br/>Rp ${d.value.toLocaleString('id-ID')}`
           )
       })
       .on('mousemove', function (event) {
@@ -137,8 +199,92 @@ const DailyIncomeBarChart = ({ transactions }: DailyIncomeBarChartProps) => {
       .transition()
       .duration(800)
       .delay((d, i) => i * 20)
-      .attr('y', (d) => y(d.totalIncome))
-      .attr('height', (d) => height - y(d.totalIncome))
+      .attr('y', (d) => y(d.value))
+      .attr('height', (d) => height - y(d.value))
+
+    // 7. Hitung rata-rata pendapatan dan durasi per tipe transaksi
+    const averagesByType = {
+      PS: data.reduce((sum, d) => sum + d.PS, 0) / data.length || 0,
+      vip1: data.reduce((sum, d) => sum + d.vip1, 0) / data.length || 0,
+      vip2: data.reduce((sum, d) => sum + d.vip2, 0) / data.length || 0,
+    }
+
+    const averageDurationByType = {
+      PS:
+        data.reduce((sum, d) => sum + d.PSduration, 0) / data.length / 3600 ||
+        0, // Konversi dari detik ke jam
+      vip1:
+        data.reduce((sum, d) => sum + d.vip1duration, 0) / data.length / 3600 ||
+        0,
+      vip2:
+        data.reduce((sum, d) => sum + d.vip2duration, 0) / data.length / 3600 ||
+        0,
+    }
+
+    // 8. Gambar 3 garis rata-rata berdasarkan tipe transaksi
+    const averageLineStyle = [
+      {
+        type: 'PS',
+        color: '#a7f3d0',
+        average: averagesByType.PS,
+        duration: averageDurationByType.PS,
+      },
+      {
+        type: 'vip1',
+        color: '#60a5fa',
+        average: averagesByType.vip1,
+        duration: averageDurationByType.vip1,
+      },
+      {
+        type: 'vip2',
+        color: '#f87171',
+        average: averagesByType.vip2,
+        duration: averageDurationByType.vip2,
+      },
+    ]
+
+    averageLineStyle.forEach((line, index) => {
+      if (line.average > 0) {
+        // Gambar garis
+        chart
+          .append('line')
+          .attr('x1', 0)
+          .attr('x2', width)
+          .attr('y1', y(line.average))
+          .attr('y2', y(line.average))
+          .attr('stroke', line.color)
+          .attr('stroke-width', 2)
+          .attr('stroke-dasharray', '5,5')
+          .attr('opacity', 0.6)
+
+        // Gambar label dengan offset agar tidak saling tindih
+        const labelOffset = index * 15
+        const durationHours = line.duration.toFixed(2)
+        const averageIncome = Math.round(line.average)
+        const labelText = `Rata-rata ${line.type}: Rp ${averageIncome.toLocaleString('id-ID')} Durasi: ${durationHours}j`
+
+        // Gambar background rectangle untuk label
+        chart
+          .append('rect')
+          .attr('x', width - 250) // Background dimulai lebih ke kiri untuk mengelilingi text
+          .attr('y', y(line.average) - 20 - labelOffset)
+          .attr('width', 250) // Lebar background yang cukup untuk mengelilingi text yang lebih panjang
+          .attr('height', 18) // Tinggi background
+          .attr('fill', '#121e3d')
+          .attr('rx', 4) // Border radius
+          .style('text-anchor', 'end')
+
+        // Gambar text label
+        chart
+          .append('text')
+          .attr('x', width - 5)
+          .attr('y', y(line.average) - 8 - labelOffset)
+          .style('text-anchor', 'end')
+          .style('fill', line.color)
+          .style('font-size', '11px')
+          .text(labelText)
+      }
+    })
   }, [transactions, dimensions])
 
   return (
@@ -149,6 +295,29 @@ const DailyIncomeBarChart = ({ transactions }: DailyIncomeBarChartProps) => {
       <h2 className="text-accent-silver mb-4 text-xl font-semibold">
         Grafik Pendapatan Harian
       </h2>
+      <div className="mb-4 flex gap-4">
+        <div className="flex items-center gap-2">
+          <div
+            className="h-3 w-3 rounded-full"
+            style={{ backgroundColor: '#a7f3d0' }}
+          ></div>
+          <span className="text-sm text-gray-300">PS</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <div
+            className="h-3 w-3 rounded-full"
+            style={{ backgroundColor: '#60a5fa' }}
+          ></div>
+          <span className="text-sm text-gray-300">VIP 1</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <div
+            className="h-3 w-3 rounded-full"
+            style={{ backgroundColor: '#f87171' }}
+          ></div>
+          <span className="text-sm text-gray-300">VIP 2</span>
+        </div>
+      </div>
       <div className="flex w-full justify-center">
         <svg ref={svgRef}></svg>
       </div>

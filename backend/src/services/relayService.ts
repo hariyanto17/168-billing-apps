@@ -175,13 +175,13 @@ export const handleRelayTimeout = async (
       };
 
       await saveTransaction(dataToSave);
-      printerService({
-        cashierName: safeMetadata.createBy,
-        customerName: safeMetadata.customerName,
-        peiceHour: paymentDetails.hourlyRate || 0,
-        runningTimeSeconds: runningTimeSeconds,
-        totalAmount: finalAmount
-      })
+      // printerService({
+      //   cashierName: safeMetadata.createBy,
+      //   customerName: safeMetadata.customerName,
+      //   peiceHour: paymentDetails.hourlyRate || 0,
+      //   runningTimeSeconds: runningTimeSeconds,
+      //   totalAmount: finalAmount
+      // })
       resetRelay(relayNumber);
     }
 

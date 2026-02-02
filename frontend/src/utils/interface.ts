@@ -1,5 +1,12 @@
-import { StringSchema } from 'firebase/ai'
 import { FieldValue, Timestamp } from 'firebase/firestore'
+
+export interface UserDocs {
+  uid: string
+  name: string
+  email: string
+  role: 'admin' | 'employee'
+  isActive: boolean
+}
 
 export interface Product {
   id: string
@@ -107,4 +114,21 @@ export interface Reservations {
   startTime: number
   autoTurnOn: boolean
   id: string
+}
+
+export type EmployeeRole = 'WAITERS' | 'OB' | 'BARISTA' | 'RACKER'
+
+export interface FormEmployeeContract {
+  createdAt: Date
+  creator: string
+  creatorJobTitle: 'Chief Executive Officer' | 'Manager'
+  employeeName: string
+  employeeRole: EmployeeRole
+  dob: Date
+  PlaceofBirth: string
+  address: string
+  idNumber: string
+  effectiveDate: Date
+  endDate: Date
+  salary: number
 }

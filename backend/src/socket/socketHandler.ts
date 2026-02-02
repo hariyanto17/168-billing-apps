@@ -1,32 +1,30 @@
-import { Server, Socket } from "socket.io";
 import * as fs from "fs";
 import * as path from "path";
+import { Server, Socket } from "socket.io";
 import {
-  getRelayState,
-  updateRelayState,
-  clearRelayTimer,
-  resetRelay,
-} from "../services/relayState";
-import {
-  sendRelay,
-  handleRelayTimeout,
-  saveStateToFile,
-} from "../services/relayService";
-import {
-  calculateFinalPayment,
-  PricingTier,
-} from "../services/priceCalculator";
-import { MIN_TRANSACTION_AMOUNT } from "../config/constants";
-import { MIN_BILLABLE_MINUTES } from "../config/constants";
+  MIN_BILLABLE_MINUTES,
+  MIN_TRANSACTION_AMOUNT,
+  RELAY_COUNT,
+} from "../config/constants";
 import {
   getTableBySwitchAndType,
   saveTransaction,
 } from "../services/firebaseService";
 import { logger } from "../services/logger";
+import { calculateFinalPayment } from "../services/priceCalculator";
+import {
+  handleRelayTimeout,
+  saveStateToFile,
+  sendRelay,
+} from "../services/relayService";
+import {
+  clearRelayTimer,
+  getRelayState,
+  resetRelay,
+  updateRelayState,
+} from "../services/relayState";
 import { ControlRelay, Reservations } from "../utils/interface";
 import { getPublicStateWithPayment } from "../utils/stateHelpers";
-import { RELAY_COUNT } from "../config/constants";
-import { printerService } from "../services/printer";
 
 export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
   const controlRelay = async (data: ControlRelay) => {
@@ -85,11 +83,11 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
           // Backend membuat endTime saat OFF diterima
           const endTimeMs = Date.now();
           const runningTimeSeconds = Math.round(
-            (endTimeMs - relayData.startTime) / 1000
+            (endTimeMs - relayData.startTime) / 1000,
           );
           const paymentDetails = calculateFinalPayment(
             relayData,
-            runningTimeSeconds
+            runningTimeSeconds,
           );
           const metadata = relayData.metadata || {};
 
@@ -117,16 +115,16 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
             promoName: paymentDetails.promoName || undefined,
             paymentType,
           });
-          printerService({
-            cashierName: safeMetadata.createBy,
-            customerName: safeMetadata.customerName,
-            peiceHour: paymentDetails.hourlyRate || 0,
-            runningTimeSeconds: runningTimeSeconds,
-            totalAmount: finalAmount
-          })
+          // printerService({
+          //   cashierName: safeMetadata.createBy,
+          //   customerName: safeMetadata.customerName,
+          //   peiceHour: paymentDetails.hourlyRate || 0,
+          //   runningTimeSeconds: runningTimeSeconds,
+          //   totalAmount: finalAmount
+          // })
         } else {
           logger.warn(
-            `   [Warning] Relay ${relay} off event but no startTime in state. Skipping transaction.`
+            `   [Warning] Relay ${relay} off event but no startTime in state. Skipping transaction.`,
           );
         }
         resetRelay(relay);
@@ -175,7 +173,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
     }
   };
 
-  // Interval untuk mengecek reservasi setiap menit
+  // Interval untuk mengecek reservasi setiap 10 detik
   setInterval(async () => {
     try {
       const dataDir = path.join(process.cwd(), "data");
@@ -200,12 +198,12 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
           // Cek apakah relay valid dan sedang mati
           if (relayState[relay] && !relayState[relay].on) {
             logger.info(
-              `[Timer] Auto turning on Relay ${relay} for reservation: ${res.customerName}`
+              `[Timer] Auto turning on Relay ${relay} for reservation: ${res.customerName}`,
             );
 
             const response = await getTableBySwitchAndType(
               res.tableNumber,
-              res.location
+              res.location,
             );
 
             if (!response) {
@@ -303,7 +301,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
           saveStateToFile();
           broadcastFn();
         }
-      }
+      },
     );
 
     // Listen event penyelesaian pembayaran dari client
@@ -327,7 +325,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
         }
         fs.writeFileSync(
           path.join(dataDir, "reservation.json"),
-          JSON.stringify(reservations, null, 2)
+          JSON.stringify(reservations, null, 2),
         );
 
         const relayState = getRelayState();
@@ -345,17 +343,17 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
             // Cek apakah relay valid dan sedang mati
             if (relayState[relay] && !relayState[relay].on) {
               logger.info(
-                `Auto turning on Relay ${relay} for reservation: ${res.customerName}`
+                `Auto turning on Relay ${relay} for reservation: ${res.customerName}`,
               );
 
               const response = await getTableBySwitchAndType(
                 res.tableNumber,
-                res.location
+                res.location,
               );
 
               if (!response) {
                 logger.warn(
-                  `Table data not found for reservation, skipping auto-on for ${res.customerName} (switch: ${res.tableNumber}, type: ${res.location})`
+                  `Table data not found for reservation, skipping auto-on for ${res.customerName} (switch: ${res.tableNumber}, type: ${res.location})`,
                 );
                 continue;
               }
