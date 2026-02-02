@@ -21,3 +21,11 @@ export const syncTransactionService = async (id: string) => {
 export const getTransactionsService = async () => {
   return prisma.transaction.findMany();
 };
+
+export const getUnsyncedTransactionsService = async () => {
+  return prisma.transaction.findMany({
+    where: {
+      syncStatus: false,
+    },
+  });
+};

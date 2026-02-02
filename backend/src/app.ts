@@ -15,7 +15,7 @@ import { initializeFirebase } from "./config/firebase";
 import { initializeSerialPort } from "./config/serial";
 
 // Service imports
-import { startReservationCleanupCron } from "./services/cronService";
+import { startReservationCleanupCron, startTransactionSyncCron } from "./services/cronService";
 import { loadStateFromFile, saveStateToFile } from "./services/relayService";
 import { getRelayState, initializeRelayState } from "./services/relayState";
 
@@ -60,6 +60,7 @@ initializeRelayState();
 
 // Initialize Cron Jobs
 startReservationCleanupCron();
+startTransactionSyncCron();
 
 // ===== HELPER FUNCTIONS =====
 

@@ -1,6 +1,8 @@
 import cron from "node-cron";
 import { logger } from "./logger";
 import { getAllReservation, deleteReservationById } from "./firebaseService";
+import vipBackendApi from "../utils/axios";
+import { getDb } from "../config/firebase";
 
 // Fungsi untuk membersihkan reservasi lama
 const cleanupOldReservations = async () => {
@@ -44,5 +46,90 @@ export const startReservationCleanupCron = () => {
   });
   logger.info(
     "Reservation cleanup cron job scheduled to run daily at 17:00 (Asia/Jakarta)."
+  );
+};
+
+// Fungsi untuk sync transaksi dari VIP backend ke Firebase
+const syncUnsyncedTransactions = async () => {
+  logger.info("Running cron job: Syncing unsynced transactions to Firebase...");
+  try {
+    // Get unsynced transactions from VIP backend
+    const response = await vipBackendApi.get("/transaction/unsynced");
+    const unsyncedTransactions = response.data?.data || [];
+
+    if (!unsyncedTransactions || unsyncedTransactions.length === 0) {
+      logger.info("No unsynced transactions found.");
+      return;
+    }
+
+    logger.info(`Found ${unsyncedTransactions.length} unsynced transactions.`);
+
+    const db = getDb();
+    if (!db) {
+      logger.error("Firebase DB not available.");
+      return;
+    }
+
+    let successCount = 0;
+    let failCount = 0;
+
+    for (const transaction of unsyncedTransactions) {
+      try {
+        // Save to Firebase
+        const transactionData = {
+          startTime: transaction.startTime ? new Date(transaction.startTime) : null,
+          endTime: transaction.endTime ? new Date(transaction.endTime) : null,
+          createdAt: new Date(),
+          totalAmount: transaction.totalAmount,
+          pricingType: transaction.pricingType,
+          promoName: transaction.promoName || null,
+          durationSeconds: transaction.durationSeconds,
+          switch: transaction.switch,
+          createBy: transaction.createBy,
+          customerName: transaction.customerName,
+          paymentType: transaction.paymentType,
+          transactionType: transaction.transactionType,
+          paymentOption: transaction.paymentOption,
+          selectedPromoId: transaction.selectedPromoId || null,
+          note: transaction.note || null,
+          previousTransactionId: transaction.previousTransactionId || null,
+          relatedTransactionId: transaction.relatedTransactionId,
+          tableNumber: transaction.tableNumber,
+          vipTransactionId: transaction.id,
+          syncedFromCron: true,
+        };
+
+        await db.collection("transactions").add(transactionData);
+
+        // Mark as synced in VIP backend
+        await vipBackendApi.patch(`/transaction/sync/${transaction.id}`);
+        
+        successCount++;
+        logger.info(`Successfully synced transaction ${transaction.id}`);
+      } catch (error: any) {
+        failCount++;
+        logger.error(`Failed to sync transaction ${transaction.id}:`, {
+          error: error.response?.data || error.message,
+        });
+      }
+    }
+
+    logger.info(
+      `Transaction sync completed. Success: ${successCount}, Failed: ${failCount}`
+    );
+  } catch (error: any) {
+    logger.error("Error during transaction sync cron job:", {
+      error: error.response?.data || error.message,
+    });
+  }
+};
+
+export const startTransactionSyncCron = () => {
+  // '30 * * * *' = jalankan setiap jam pada menit ke-30 (1:30, 2:30, 3:30, dst.)
+  cron.schedule("30 * * * *", syncUnsyncedTransactions, {
+    timezone: "Asia/Jakarta",
+  });
+  logger.info(
+    "Transaction sync cron job scheduled to run every hour at :30 (Asia/Jakarta)."
   );
 };

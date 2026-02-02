@@ -141,6 +141,8 @@ const TransactionDetailsPage = () => {
           id: doc.id,
           ...(doc.data() as TransactionDoc),
         })) as TransactionDetail[]
+
+        console.log('fetchedTransactions', fetchedTransactions)
         setTransactions(fetchedTransactions)
       } catch (error) {
         console.error('Error fetching transaction details: ', error)

@@ -5,6 +5,7 @@ import { responseHandler } from "../../utils/responeHandler";
 import {
   createTransactionService,
   getTransactionsService,
+  getUnsyncedTransactionsService,
   syncTransactionService,
 } from "./services";
 
@@ -60,5 +61,24 @@ export const getTransactions = async (
     res,
     result,
     "Berhasil mendapatkan daftar transaksi",
+  );
+};
+
+export const getUnsyncedTransactions = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  const result = await getUnsyncedTransactionsService();
+
+  if (result instanceof AppError) {
+    next(result);
+    return;
+  }
+
+  return responseHandler.ok(
+    res,
+    result,
+    "Berhasil mendapatkan transaksi yang belum tersinkronkan",
   );
 };

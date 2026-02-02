@@ -6,6 +6,7 @@ import {
 } from "../config/constants";
 import { DocumentReference } from "firebase-admin/firestore";
 import { logger } from "./logger";
+import vipBackendApi from "../utils/axios";
 
 export interface TransactionData {
   relay: number;
@@ -23,6 +24,7 @@ export const saveTransaction = async (
   const db = getDb();
   if (!db) return;
   let transactionData;
+  let vipTransactionId: string | undefined;
 
   try {
     const {
@@ -77,6 +79,40 @@ export const saveTransaction = async (
       safeAmount = Math.max(safeAmount, MIN_TRANSACTION_AMOUNT);
     }
 
+    // Prepare VIP backend transaction data
+    const vipTransactionData = {
+      createBy: sanitizedOther.createBy || "system",
+      customerName: sanitizedOther.customerName || "Guest",
+      switch: relay,
+      startTime: s !== null ? new Date(s).toISOString() : new Date().toISOString(),
+      endTime: e !== null ? new Date(e).toISOString() : new Date().toISOString(),
+      durationSeconds: durationSeconds || 0,
+      paymentType: sanitizedOther.paymentType || "cash",
+      transactionType: sanitizedOther.transactionType || "PS",
+      paymentOption: sanitizedOther.paymentOption || "now",
+      selectedPromoId: sanitizedOther.selectedPromoId || null,
+      totalAmount: safeAmount,
+      pricingType: pricingType || "regular",
+      promoName: promoName || null,
+      note: sanitizedOther.note || null,
+      previousTransactionId: sanitizedOther.previousTransactionId || null,
+      relatedTransactionId: sanitizedOther.relatedTransactionId || `FB-${Date.now()}-${relay}`,
+      tableNumber: sanitizedOther.tableNumber || relay.toString(),
+    };
+
+    // 1. Hit backend-vip-1 to create transaction
+    try {
+      const vipResponse = await vipBackendApi.post("/transaction", vipTransactionData);
+      vipTransactionId = vipResponse.data?.data?.id;
+      logger.info("[VIP Backend] Transaction created successfully", { id: vipTransactionId });
+    } catch (vipError: any) {
+      logger.error("[VIP Backend] Failed to create transaction", {
+        error: vipError.response?.data || vipError.message,
+        data: vipTransactionData
+      });
+      // Continue with Firebase save even if VIP backend fails
+    }
+
     transactionData = {
       ...sanitizedOther,
       startTime: s !== null ? new Date(s) : null,
@@ -87,8 +123,23 @@ export const saveTransaction = async (
       promoName: promoName || null,
       durationSeconds,
       switch: relay,
+      vipTransactionId: vipTransactionId || null,
     };
     const docRef = await db.collection("transactions").add(transactionData);
+    
+    // 2. If VIP transaction was created and Firebase save successful, sync status
+    if (vipTransactionId) {
+      try {
+        await vipBackendApi.patch(`/transaction/sync/${vipTransactionId}`);
+        logger.info("[VIP Backend] Transaction synced successfully", { id: vipTransactionId });
+      } catch (syncError: any) {
+        logger.error("[VIP Backend] Failed to sync transaction", {
+          error: syncError.response?.data || syncError.message,
+          id: vipTransactionId
+        });
+      }
+    }
+    
     return docRef;
   } catch (err) {
     logger.error("[Firestore] Error saving transaction:", err);

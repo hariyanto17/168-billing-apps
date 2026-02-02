@@ -1,4 +1,3 @@
-import { User } from "../../generated/prisma/client";
 import { AppError } from "../../utils/errorHandler";
 import { ERROR_CODE, RegisterRequest } from "../../utils/interface";
 import { prisma } from "../../utils/prisma";
