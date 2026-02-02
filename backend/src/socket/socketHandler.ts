@@ -51,6 +51,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       clearRelayTimer(relay);
 
       // 2. Kirim perintah ke hardware
+      console.log('relay, on', relay, on)
       await sendRelay(relay, on);
       updateRelayState(relay, { on });
 
@@ -246,6 +247,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
 
     // Listen event kontrol dari client
     socket.on("control_relay", async (data: ControlRelay) => {
+      console.log('data', data)
       controlRelay(data);
     });
 

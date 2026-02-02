@@ -7,8 +7,15 @@ import { PrinterData } from "../utils/interface";
 
 escpos.USB = USB;
 
-const device = new escpos.USB();
-const printer = new escpos.Printer(device);
+let device: any = null;
+let printer: escpos.Printer | null = null;
+
+try {
+  device = new escpos.USB();
+  printer = new escpos.Printer(device);
+} catch (error) {
+  console.warn("⚠️ Printer USB tidak terdeteksi saat startup.");
+}
 
 // ⚠️ Untuk 58mm Epson TM-T20III
 function setPaperWidth(printer: escpos.Printer) {
@@ -20,21 +27,39 @@ function setPaperWidth(printer: escpos.Printer) {
 }
 
 export const printerService = ({cashierName, customerName, peiceHour, runningTimeSeconds, totalAmount} : PrinterData) => {
+  if (!device || !printer) {
+    try {
+      device = new escpos.USB();
+      printer = new escpos.Printer(device);
+    } catch (error) {
+      console.error("❌ Gagal mencetak: Printer tidak ditemukan.");
+      return;
+    }
+  }
+
   const hours = Math.floor(runningTimeSeconds / 3600);
   const minutes = Math.floor((runningTimeSeconds % 3600) / 60);
 
-  device.open(() => {
-    const imagePath = path.resolve("src/assets/logo.png");
+  try {
+    device.open((error: Error) => {
+      if (error) {
+        console.error("❌ Gagal membuka koneksi printer:", error);
+        device = null;
+        printer = null;
+        return;
+      }
 
-    setPaperWidth(printer);
+      const imagePath = path.resolve("src/assets/logo.png");
 
-    escpos.Image.load(imagePath, (image : any) => {
+      setPaperWidth(printer!);
+
+      escpos.Image.load(imagePath, (image : any) => {
       // ================= LOGO =================
-      printer.align("CT");
-      printer.image(image, "D24");
+      printer!.align("CT");
+      printer!.image(image, "D24");
 
       // ================= HEADER =================
-      printer
+      printer!
         .feed(1)
         .text("168 BILLIARD & CAFE")
         .text("Jl. Jend. Sudirman")
@@ -43,26 +68,26 @@ export const printerService = ({cashierName, customerName, peiceHour, runningTim
         .text("--------------------------------");
 
       // ================= INFO =================
-      printer.align("LT");
-      printer.text(`Kasir   : ${cashierName}`);
-      printer.text(`Customer: ${customerName}`);
-      printer.text(`Tanggal : ${new Date().toLocaleString("id-ID")}`);
-      printer.text("--------------------------------");
+      printer!.align("LT");
+      printer!.text(`Kasir   : ${cashierName}`);
+      printer!.text(`Customer: ${customerName}`);
+      printer!.text(`Tanggal : ${new Date().toLocaleString("id-ID")}`);
+      printer!.text("--------------------------------");
 
       // ================= BILLING =================
 
-      printer.text("Meja Billiard");
-      printer.text(`${hours} Jam, ${minutes} Menit x ${peiceHour.toLocaleString("id-ID")}`);
-      printer.text("--------------------------------");
+      printer!.text("Meja Billiard");
+      printer!.text(`${hours} Jam, ${minutes} Menit x ${peiceHour.toLocaleString("id-ID")}`);
+      printer!.text("--------------------------------");
 
       // ================= TOTAL =================
-      printer.align("RT");
-      printer.text(`TOTAL : Rp ${totalAmount.toLocaleString("id-ID")}`);
-      printer.text("--------------------------------");
+      printer!.align("RT");
+      printer!.text(`TOTAL : Rp ${totalAmount.toLocaleString("id-ID")}`);
+      printer!.text("--------------------------------");
 
       // ================= FOOTER =================
-      printer.align("CT");
-      printer
+      printer!.align("CT");
+      printer!
         .feed(1)
         .text("Penasaran dengan skor kemarin?")
         .text("Balaskan dendammu di meja besok!")
@@ -73,5 +98,10 @@ export const printerService = ({cashierName, customerName, peiceHour, runningTim
         .cut()
         .close();
     });
-  });
+    });
+  } catch (error) {
+    console.error("❌ Gagal mengakses printer:", error);
+    device = null;
+    printer = null;
+  }
 };

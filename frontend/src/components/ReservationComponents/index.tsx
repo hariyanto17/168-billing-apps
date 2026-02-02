@@ -66,6 +66,7 @@ const ReservationComponents = () => {
         (res) =>
           res.tableNumber === reservationData.tableNumber &&
           res.startTime === reservationData.startTime &&
+          res.location === reservationData.location &&
           res.id !== editingId
       )
 

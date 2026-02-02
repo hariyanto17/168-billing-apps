@@ -356,11 +356,57 @@ const Unpaid = () => {
     setTransactions((prev) => prev.filter((t) => t.id !== transactionId))
   }
 
+  // Helper for date display
+  const getDisplayDate = (dateVal: any) => {
+    if (!dateVal) return '-'
+    if (typeof dateVal.toDate === 'function') {
+      return dateVal.toDate().toLocaleDateString('id-ID', {
+        weekday: 'long',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric'
+      })
+    }
+    return new Date(dateVal).toLocaleDateString('id-ID', {
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric'
+    })
+  }
+
   const filteredTransactions = transactions.filter((transaction) =>
     transaction.customerName
       ?.toLowerCase()
       .includes(searchCustomer.toLowerCase())
   )
+
+  // Group transactions by date
+  const groupedByDate = filteredTransactions.reduce((acc, transaction) => {
+    const dateStr = getDisplayDate(transaction.createdAt)
+    if (!acc[dateStr]) {
+      acc[dateStr] = []
+    }
+    acc[dateStr].push(transaction)
+    return acc
+  }, {} as Record<string, TransactionDetail[]>)
+
+  // Sort dates (newest first) and get array of [date, transactions]
+  const sortedDates = Object.entries(groupedByDate).sort((a, b) => {
+    const dateA = a[1][0].createdAt
+    const dateB = b[1][0].createdAt
+    
+    const getTime = (val: any) => {
+      if (!val) return 0
+      if (typeof val.toMillis === 'function') return val.toMillis()
+      if (typeof val.toDate === 'function') return val.toDate().getTime()
+      if (val instanceof Date) return val.getTime()
+      if (typeof val === 'number') return val
+      return 0
+    }
+    
+    return getTime(dateB) - getTime(dateA)
+  })
 
   if (loading) {
     return <div className="text-white">Loading...</div>
@@ -373,16 +419,28 @@ const Unpaid = () => {
         value={searchCustomer}
         onChange={(e) => setSearchCustomer(e.target.value)}
       />
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {filteredTransactions.map((transaction) => (
-          <UnpaidCard
-            key={transaction.id}
-            transaction={transaction}
-            onSuccess={handlePaymentSuccess}
-          />
+      <div className="space-y-6">
+        {sortedDates.map(([date, dateTransactions]) => (
+          <div key={date} className="space-y-3">
+            <h2 className="text-xl font-bold text-white border-b border-gray-600 pb-2">
+              {date}
+              <span className="ml-3 text-sm font-normal text-gray-400">
+                ({dateTransactions.length} transaksi)
+              </span>
+            </h2>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {dateTransactions.map((transaction) => (
+                <UnpaidCard
+                  key={transaction.id}
+                  transaction={transaction}
+                  onSuccess={handlePaymentSuccess}
+                />
+              ))}
+            </div>
+          </div>
         ))}
         {transactions.length === 0 && (
-          <div className="col-span-full text-center text-gray-400">
+          <div className="text-center text-gray-400">
             Tidak ada transaksi belum bayar.
           </div>
         )}

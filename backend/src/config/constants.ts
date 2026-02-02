@@ -26,3 +26,11 @@ export const MIN_TRANSACTION_AMOUNT =
   Number(process.env.MIN_TRANSACTION_AMOUNT) || 1000;
 export const MIN_BILLABLE_MINUTES =
   Number(process.env.MIN_BILLABLE_MINUTES) || 10;
+export const BROKEN_RELAY_1=false;
+export const BROKEN_RELAY_2=true;
+export const BROKEN_RELAY_3=true;
+export const BROKEN_RELAY_4=false;
+export const BROKEN_RELAY_5=false;
+export const BROKEN_RELAY_6=false;
+export const BROKEN_RELAY_7=false;
+export const BROKEN_RELAY_8=false;

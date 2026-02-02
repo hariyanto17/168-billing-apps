@@ -6,6 +6,14 @@ import {
   RELAY_COUNT,
   MIN_TRANSACTION_AMOUNT,
   MIN_BILLABLE_MINUTES,
+  BROKEN_RELAY_1,
+  BROKEN_RELAY_2,
+  BROKEN_RELAY_3,
+  BROKEN_RELAY_4,
+  BROKEN_RELAY_5,
+  BROKEN_RELAY_6,
+  BROKEN_RELAY_7,
+  BROKEN_RELAY_8,
 } from "../config/constants";
 import {
   getRelayState,
@@ -188,6 +196,7 @@ export const handleRelayTimeout = async (
 };
 
 export const sendRelay = (relayNumber: number, on: boolean): Promise<void> => {
+  console.log('relayNumber', relayNumber)
   return new Promise((resolve, reject) => {
     const port = getSerialPort();
 
@@ -199,7 +208,24 @@ export const sendRelay = (relayNumber: number, on: boolean): Promise<void> => {
       return reject(new Error(`Nomor relay harus 1..${RELAY_COUNT}`));
     }
 
-    const cmd = `R${relayNumber}_${on ? "ON" : "OFF"}\n`;
+    const brokenRelays = [
+      BROKEN_RELAY_1,
+      BROKEN_RELAY_2,
+      BROKEN_RELAY_3,
+      BROKEN_RELAY_4,
+      BROKEN_RELAY_5,
+      BROKEN_RELAY_6,
+      BROKEN_RELAY_7,
+      BROKEN_RELAY_8,
+    ];
+
+    let targetRelay = relayNumber;
+    if (brokenRelays[relayNumber - 1]) {
+      targetRelay = relayNumber + RELAY_COUNT;
+      console.log(`   [Hardware] Relay ${relayNumber} rusak, switch ke ${targetRelay}`);
+    }
+
+    const cmd = `R${targetRelay}_${on ? "ON" : "OFF"}\n`;
     console.log(`   Mengirim perintah: ${cmd.trim()}`);
 
     port.write(cmd, (err) => {

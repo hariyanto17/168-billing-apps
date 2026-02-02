@@ -7,6 +7,8 @@ const useReservations = () => {
   const [reservations, setReservations] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
 
+  console.log('useSocket', process.env.NEXT_PUBLIC_SOCKET_VIP1_URL, process.env.NEXT_PUBLIC_SOCKET_VIP2_URL, process.env.NEXT_PUBLIC_SOCKET_PS_URL)
+
   const { socket: socketVip1, isSocketConnected: isVip1Connected } = useSocket(
     process.env.NEXT_PUBLIC_SOCKET_VIP1_URL
   )
