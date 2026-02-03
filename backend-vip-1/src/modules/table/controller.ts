@@ -5,6 +5,7 @@ import {
   createTable,
   updateTable,
   deleteTable,
+  upsertTable,
 } from "./services";
 import { AppError } from "../../utils/errorHandler";
 
@@ -98,5 +99,28 @@ export const deleteTableController = async (
     });
   } catch (error) {
     next(new AppError("INTERNAL_SERVER_ERROR", "Failed to delete table"));
+  }
+};
+
+/**
+ * Upsert table - used for Firestore sync
+ * If table doesn't exist, creates with provided data
+ * If table exists, updates with provided data
+ */
+export const upsertTableController = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const { id } = req.params as { id: string };
+    const table = await upsertTable(id, req.body);
+    res.status(200).json({
+      success: true,
+      data: table,
+      message: "Table synced successfully",
+    });
+  } catch (error) {
+    next(new AppError("INTERNAL_SERVER_ERROR", "Failed to sync table"));
   }
 };

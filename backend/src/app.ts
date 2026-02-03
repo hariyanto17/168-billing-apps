@@ -21,6 +21,10 @@ import {
 } from "./services/cronService";
 import { loadStateFromFile, saveStateToFile } from "./services/relayService";
 import { getRelayState, initializeRelayState } from "./services/relayState";
+import {
+  initializeFirestoreSync,
+  cleanupFirestoreSync,
+} from "./services/firebaseSync";
 
 // Price calculator imports
 
@@ -62,6 +66,9 @@ initializeRelayState();
 startReservationCleanupCron();
 startTransactionSyncCron();
 
+// Initialize Firestore Sync
+initializeFirestoreSync();
+
 // ===== HELPER FUNCTIONS =====
 
 /**
@@ -101,12 +108,14 @@ httpServer.listen(Number(SERVER_PORT), SERVER_HOST, () => {
 // ===== GRACEFUL SHUTDOWN =====
 process.on("SIGINT", () => {
   console.log("\n=> Server shutting down...");
+  cleanupFirestoreSync();
   saveStateToFile();
   process.exit(0);
 });
 
 process.on("SIGTERM", () => {
   console.log("\n=> Server shutting down...");
+  cleanupFirestoreSync();
   saveStateToFile();
   process.exit(0);
 });

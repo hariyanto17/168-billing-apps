@@ -73,6 +73,35 @@ export const updateUser = async (uid: string, data: any) => {
   }
 };
 
+/**
+ * Upsert user - create if not exists, update if exists
+ * Used for syncing from Firestore
+ */
+export const upsertUser = async (uid: string, data: any) => {
+  try {
+    const user = await prisma.user.upsert({
+      where: { uid },
+      create: {
+        uid,
+        email: data.email,
+        name: data.name,
+        role: data.role || "employee",
+        isActive: data.isActive || false,
+      },
+      update: {
+        name: data.name,
+        email: data.email,
+        role: data.role,
+        isActive: data.isActive,
+      },
+    });
+    return user;
+  } catch (error) {
+    logger.error("Error upserting user:", error);
+    throw error;
+  }
+};
+
 export const deleteUser = async (uid: string) => {
   try {
     const user = await prisma.user.delete({

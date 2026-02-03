@@ -60,6 +60,35 @@ export const updateTable = async (id: string, data: any) => {
   }
 };
 
+/**
+ * Upsert table - create if not exists, update if exists
+ * Used for syncing from Firestore
+ */
+export const upsertTable = async (id: string, data: any) => {
+  try {
+    const table = await prisma.tables.upsert({
+      where: { id },
+      create: {
+        id,
+        name: data.name,
+        switch: data.switch,
+        type: data.type?.toLowerCase() || "ps",
+        pricingTiers: data.pricingTiers || [],
+      },
+      update: {
+        name: data.name,
+        switch: data.switch,
+        type: data.type?.toLowerCase(),
+        pricingTiers: data.pricingTiers,
+      },
+    });
+    return table;
+  } catch (error) {
+    logger.error("Error upserting table:", error);
+    throw error;
+  }
+};
+
 export const deleteTable = async (id: string) => {
   try {
     const table = await prisma.tables.delete({

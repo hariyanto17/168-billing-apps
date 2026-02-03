@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from "express";
-import { getUserByUid, getAllUsers, updateUser } from "./services";
+import { getUserByUid, getAllUsers, updateUser, upsertUser } from "./services";
 import { AppError } from "../../utils/errorHandler";
 
 export const verifyUserController = async (
@@ -65,5 +65,28 @@ export const updateUserController = async (
     });
   } catch (error) {
     next(new AppError("INTERNAL_SERVER_ERROR", "Failed to update user"));
+  }
+};
+
+/**
+ * Upsert user - used for Firestore sync
+ * If user doesn't exist, creates with provided data
+ * If user exists, updates with provided data
+ */
+export const upsertUserController = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const { uid } = req.params as { uid: string };
+    const user = await upsertUser(uid, req.body);
+    res.status(200).json({
+      success: true,
+      data: user,
+      message: "User synced successfully",
+    });
+  } catch (error) {
+    next(new AppError("INTERNAL_SERVER_ERROR", "Failed to sync user"));
   }
 };

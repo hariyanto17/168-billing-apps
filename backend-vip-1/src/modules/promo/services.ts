@@ -60,6 +60,35 @@ export const updatePromo = async (id: string, data: any) => {
   }
 };
 
+/**
+ * Upsert promo - create if not exists, update if exists
+ * Used for syncing from Firestore
+ */
+export const upsertPromo = async (id: string, data: any) => {
+  try {
+    const promo = await prisma.promo.upsert({
+      where: { id },
+      create: {
+        id,
+        name: data.name,
+        totalHour: parseInt(data.totalHour),
+        price: parseInt(data.price),
+        promoCode: data.promoCode || null,
+      },
+      update: {
+        name: data.name,
+        totalHour: parseInt(data.totalHour),
+        price: parseInt(data.price),
+        promoCode: data.promoCode || null,
+      },
+    });
+    return promo;
+  } catch (error) {
+    logger.error("Error upserting promo:", error);
+    throw error;
+  }
+};
+
 export const deletePromo = async (id: string) => {
   try {
     const promo = await prisma.promo.delete({

@@ -6,13 +6,14 @@ import {
   createTableController,
   updateTableController,
   deleteTableController,
+  upsertTableController,
 } from "./controller";
 
 const router = Router();
 
 router.get("/", catchAsync(getAllTablesController));
 router.get("/:id", catchAsync(getTableController));
-router.post("/", catchAsync(createTableController));
+router.post("/", catchAsync(upsertTableController)); // Uses upsert for Firestore sync
 router.patch("/:id", catchAsync(updateTableController));
 router.delete("/:id", catchAsync(deleteTableController));
 
