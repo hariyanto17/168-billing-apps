@@ -1,7 +1,9 @@
 import { AppError } from "../../utils/errorHandler";
 import { ERROR_CODE, RegisterRequest } from "../../utils/interface";
 import { prisma } from "../../utils/prisma";
-import bcrypt from "bcryptjs";
+
+// Authentication is handled via Firebase Auth
+// This service is for reference only
 
 export const loginService = async (email: string, password: string) => {
   const user = await prisma.user.findUnique({
@@ -18,13 +20,8 @@ export const loginService = async (email: string, password: string) => {
     return new AppError(ERROR_CODE.FORBIDDEN.code, "User tidak aktif");
   }
 
-  const passwordMatch = await bcrypt.compare(password, user.password);
-  if (!passwordMatch) {
-    return new AppError(ERROR_CODE.UNAUTHORIZED.code, "Password salah");
-  }
-
   return {
-    uid: user.id,
+    uid: user.uid,
     name: user.name,
     email: user.email,
     role: user.role,
@@ -32,9 +29,7 @@ export const loginService = async (email: string, password: string) => {
   };
 };
 
-export const registerService = async (data: RegisterRequest["body"]) => {
-  const hashedPassword = await bcrypt.hash(data.password, 10);
-
+export const registerService = async (data: any) => {
   const existingUser = await prisma.user.findUnique({
     where: {
       email: data.email,
@@ -47,12 +42,11 @@ export const registerService = async (data: RegisterRequest["body"]) => {
 
   const newUser = await prisma.user.create({
     data: {
-      id: data.id,
+      uid: data.uid,
       name: data.name,
       email: data.email,
-      password: hashedPassword,
       role: "employee",
-      isActive: true,
+      isActive: false,
     },
   });
   return newUser;

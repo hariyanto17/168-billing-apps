@@ -15,7 +15,10 @@ import { initializeFirebase } from "./config/firebase";
 import { initializeSerialPort } from "./config/serial";
 
 // Service imports
-import { startReservationCleanupCron, startTransactionSyncCron } from "./services/cronService";
+import {
+  startReservationCleanupCron,
+  startTransactionSyncCron,
+} from "./services/cronService";
 import { loadStateFromFile, saveStateToFile } from "./services/relayService";
 import { getRelayState, initializeRelayState } from "./services/relayState";
 
@@ -83,7 +86,7 @@ loadStateFromFile(broadcast, io);
 setInterval(() => {
   const relayState = getRelayState();
   const hasActiveTimer = Object.values(relayState).some(
-    (r: any) => r.on && r.endTime
+    (r: any) => r.on && r.endTime,
   );
   if (hasActiveTimer) {
     broadcast();

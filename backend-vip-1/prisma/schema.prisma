@@ -50,33 +50,33 @@ model Transaction {
 
 model User {
   id        String   @id @default(uuid())
+  uid       String   @unique // Firebase UID for sync
   email     String   @unique
-  password  String
   name      String
   role      Role
-  isActive  Boolean  @default(true)
+  isActive  Boolean  @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
 
 model Tables {
-  id           String        @id @default(uuid())
+  id           String    @id @default(uuid())
   name         String
   switch       Int
   type         TableType
-  pricingTiers PricingTier[]
+  pricingTiers Json // Array of pricing tiers {from, to, price}
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 }
 
-model PricingTier {
-  id           String   @id @default(uuid())
-  name         String
-  description  String?
-  pricePerHour Int
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-
-  tableId String
-  table   Tables @relation(fields: [tableId], references: [id])
+model Promo {
+  id        String   @id @default(uuid())
+  name      String
+  totalHour Int
+  price     Int
+  promoCode String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 enum ReservationStatus {

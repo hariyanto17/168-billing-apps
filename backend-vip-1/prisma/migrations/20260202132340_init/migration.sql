@@ -34,11 +34,11 @@ CREATE TABLE "Transaction" (
 -- CreateTable
 CREATE TABLE "User" (
     "id" TEXT NOT NULL,
+    "uid" TEXT NOT NULL,
     "email" TEXT NOT NULL,
-    "password" TEXT NOT NULL,
     "name" TEXT NOT NULL,
     "role" "Role" NOT NULL,
-    "isActive" BOOLEAN NOT NULL DEFAULT true,
+    "isActive" BOOLEAN NOT NULL DEFAULT false,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -51,21 +51,24 @@ CREATE TABLE "Tables" (
     "name" TEXT NOT NULL,
     "switch" INTEGER NOT NULL,
     "type" "TableType" NOT NULL,
+    "pricingTiers" JSONB NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "Tables_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
-CREATE TABLE "PricingTier" (
+CREATE TABLE "Promo" (
     "id" TEXT NOT NULL,
     "name" TEXT NOT NULL,
-    "description" TEXT,
-    "pricePerHour" INTEGER NOT NULL,
+    "totalHour" INTEGER NOT NULL,
+    "price" INTEGER NOT NULL,
+    "promoCode" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
-    "tableId" TEXT NOT NULL,
 
-    CONSTRAINT "PricingTier_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "Promo_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -87,6 +90,4 @@ CREATE TABLE "Reservations" (
 
 -- CreateIndex
 CREATE UNIQUE INDEX "User_email_key" ON "User"("email");
-
--- AddForeignKey
-ALTER TABLE "PricingTier" ADD CONSTRAINT "PricingTier_tableId_fkey" FOREIGN KEY ("tableId") REFERENCES "Tables"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+CREATE UNIQUE INDEX "User_uid_key" ON "User"("uid");
