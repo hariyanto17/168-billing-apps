@@ -18,13 +18,11 @@ import { initializeSerialPort } from "./config/serial";
 import {
   startReservationCleanupCron,
   startTransactionSyncCron,
+  startFirestoreSyncCron,
 } from "./services/cronService";
 import { loadStateFromFile, saveStateToFile } from "./services/relayService";
 import { getRelayState, initializeRelayState } from "./services/relayState";
-import {
-  initializeFirestoreSync,
-  cleanupFirestoreSync,
-} from "./services/firebaseSync";
+import { cleanupFirestoreSync } from "./services/firebaseSync";
 
 // Price calculator imports
 
@@ -65,9 +63,7 @@ initializeRelayState();
 // Initialize Cron Jobs
 startReservationCleanupCron();
 startTransactionSyncCron();
-
-// Initialize Firestore Sync
-initializeFirestoreSync();
+startFirestoreSyncCron();
 
 // ===== HELPER FUNCTIONS =====
 

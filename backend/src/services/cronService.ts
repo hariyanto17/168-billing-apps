@@ -3,6 +3,7 @@ import { logger } from "./logger";
 import { getAllReservation, deleteReservationById } from "./firebaseService";
 import vipBackendApi from "../utils/axios";
 import { getDb } from "../config/firebase";
+import { syncTablesOnce, syncPromosOnce, syncUsersOnce } from "./firebaseSync";
 
 // Fungsi untuk membersihkan reservasi lama
 const cleanupOldReservations = async () => {
@@ -26,7 +27,7 @@ const cleanupOldReservations = async () => {
         logger.info(
           `Deleting reservation ${
             reservation.id
-          } created at ${createdAtDate.toISOString()}`
+          } created at ${createdAtDate.toISOString()}`,
         );
         await deleteReservationById(reservation.id);
         deletedCount++;
@@ -45,7 +46,7 @@ export const startReservationCleanupCron = () => {
     timezone: "Asia/Jakarta",
   });
   logger.info(
-    "Reservation cleanup cron job scheduled to run daily at 17:00 (Asia/Jakarta)."
+    "Reservation cleanup cron job scheduled to run daily at 17:00 (Asia/Jakarta).",
   );
 };
 
@@ -77,7 +78,9 @@ const syncUnsyncedTransactions = async () => {
       try {
         // Save to Firebase
         const transactionData = {
-          startTime: transaction.startTime ? new Date(transaction.startTime) : null,
+          startTime: transaction.startTime
+            ? new Date(transaction.startTime)
+            : null,
           endTime: transaction.endTime ? new Date(transaction.endTime) : null,
           createdAt: new Date(),
           totalAmount: transaction.totalAmount,
@@ -103,7 +106,7 @@ const syncUnsyncedTransactions = async () => {
 
         // Mark as synced in VIP backend
         await vipBackendApi.patch(`/transaction/sync/${transaction.id}`);
-        
+
         successCount++;
         logger.info(`Successfully synced transaction ${transaction.id}`);
       } catch (error: any) {
@@ -115,7 +118,7 @@ const syncUnsyncedTransactions = async () => {
     }
 
     logger.info(
-      `Transaction sync completed. Success: ${successCount}, Failed: ${failCount}`
+      `Transaction sync completed. Success: ${successCount}, Failed: ${failCount}`,
     );
   } catch (error: any) {
     logger.error("Error during transaction sync cron job:", {
@@ -130,6 +133,24 @@ export const startTransactionSyncCron = () => {
     timezone: "Asia/Jakarta",
   });
   logger.info(
-    "Transaction sync cron job scheduled to run every hour at :30 (Asia/Jakarta)."
+    "Transaction sync cron job scheduled to run every hour at :30 (Asia/Jakarta).",
+  );
+};
+
+// Fungsi untuk sync master data Firestore -> PostgreSQL via cron
+const syncFirestoreMasterData = async () => {
+  logger.info("Running cron job: Syncing Firestore master data...");
+  await syncTablesOnce();
+  await syncPromosOnce();
+  await syncUsersOnce();
+};
+
+export const startFirestoreSyncCron = () => {
+  // '*/5 * * * *' = setiap 5 menit
+  cron.schedule("*/5 * * * *", syncFirestoreMasterData, {
+    timezone: "Asia/Jakarta",
+  });
+  logger.info(
+    "Firestore sync cron job scheduled to run every 5 minutes (Asia/Jakarta).",
   );
 };
