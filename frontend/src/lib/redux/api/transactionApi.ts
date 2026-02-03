@@ -1,0 +1,115 @@
+import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
+import { TransactionDoc } from '@/utils/interface'
+
+const VIP_BASE_URL =
+  process.env.NEXT_PUBLIC_VIP_BACKEND_URL || 'http://192.168.1.57:1168'
+
+export interface Transaction extends TransactionDoc {
+  id: string
+}
+
+export interface CreateTransactionRequest {
+  createBy: string
+  customerName: string
+  switch: number
+  startTime: Date
+  endTime: Date
+  durationSeconds: number
+  paymentType: 'tunai' | 'qris' | 'bb'
+  transactionType: string
+  paymentOption: string
+  totalAmount: number
+  pricingType: string
+  tableNumber: string
+  selectedPromoId?: string
+  promoName?: string
+  note?: string
+  previousTransactionId?: string
+  relatedTransactionId: string
+}
+
+export interface UpdateTransactionPaymentRequest {
+  paymentType?: 'tunai' | 'qris' | 'bb'
+  customerName?: string
+}
+
+export const transactionApi = createApi({
+  reducerPath: 'transactionApi',
+  baseQuery: fetchBaseQuery({
+    baseUrl: VIP_BASE_URL,
+  }),
+  tagTypes: ['Transaction'],
+  endpoints: (builder) => ({
+    // Create transaction
+    createTransaction: builder.mutation<Transaction, CreateTransactionRequest>({
+      query: (payload) => ({
+        url: '/transaction',
+        method: 'POST',
+        body: payload,
+      }),
+      invalidatesTags: ['Transaction'],
+    }),
+
+    // Get all transactions
+    getTransactions: builder.query<Transaction[], void>({
+      query: () => '/transaction',
+      providesTags: ['Transaction'],
+    }),
+
+    // Get transaction by ID
+    getTransactionById: builder.query<Transaction, string>({
+      query: (id) => `/transaction/${id}`,
+      providesTags: (result, error, id) => [{ type: 'Transaction', id }],
+    }),
+
+    // Get unpaid transactions (paymentType = 'bb')
+    getUnpaidTransactions: builder.query<Transaction[], void>({
+      query: () => '/transaction/unpaid',
+      providesTags: ['Transaction'],
+    }),
+
+    // Get unsynced transactions
+    getUnsyncedTransactions: builder.query<Transaction[], void>({
+      query: () => '/transaction/unsynced',
+      providesTags: ['Transaction'],
+    }),
+
+    // Update transaction payment
+    updateTransactionPayment: builder.mutation<
+      Transaction,
+      { id: string; data: UpdateTransactionPaymentRequest }
+    >({
+      query: ({ id, data }) => ({
+        url: `/transaction/${id}/payment`,
+        method: 'PATCH',
+        body: data,
+      }),
+      invalidatesTags: (result, error, { id }) => [
+        { type: 'Transaction', id },
+        'Transaction',
+      ],
+    }),
+
+    // Sync transaction
+    syncTransaction: builder.mutation<Transaction, string>({
+      query: (id) => ({
+        url: `/transaction/sync/${id}`,
+        method: 'PATCH',
+      }),
+      invalidatesTags: (result, error, id) => [
+        { type: 'Transaction', id },
+        'Transaction',
+      ],
+    }),
+  }),
+})
+
+export const {
+  useCreateTransactionMutation,
+  useGetTransactionsQuery,
+  useGetTransactionByIdQuery,
+  useGetUnpaidTransactionsQuery,
+  useGetUnsyncedTransactionsQuery,
+  useUpdateTransactionPaymentMutation,
+  useSyncTransactionMutation,
+} = transactionApi

@@ -19,7 +19,7 @@ interface RegisterResponse {
   message: string
 }
 
-export const Auth = createApi({
+export const authApi = createApi({
   reducerPath: 'auth',
   baseQuery: fetchBaseQuery({
     baseUrl: '/api',
@@ -41,3 +41,4 @@ export const Auth = createApi({
     }),
   }),
 })
+export const { useLoginMutation, useRegisterMutation } = authApi

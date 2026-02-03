@@ -11,7 +11,15 @@ import {
   User as FirebaseUser,
 } from 'firebase/auth'
 import { firebaseAuth } from '@/config/firebase'
-import employeeApiClient from './employeeApiClient'
+import axios from 'axios'
+
+const VIP_BASE_URL =
+  process.env.NEXT_PUBLIC_VIP_BACKEND_URL || 'http://192.168.1.57:1168'
+
+const vipClient = axios.create({
+  baseURL: VIP_BASE_URL,
+  timeout: 10000,
+})
 
 interface EmployeeUser {
   id: string
@@ -39,7 +47,10 @@ class EmployeeAuthService {
       const firebaseUser = result.user
 
       // 2. Verify user in PostgreSQL
-      const dbUser = await employeeApiClient.verifyUser(firebaseUser.uid)
+      const response = await vipClient.get(
+        `/api/users/${firebaseUser.uid}/verify`
+      )
+      const dbUser = response.data.data
 
       // 3. Check if user is activated
       if (!dbUser.isActive) {
@@ -84,9 +95,10 @@ class EmployeeAuthService {
           unsubscribe()
           if (firebaseUser) {
             try {
-              const dbUser = await employeeApiClient.verifyUser(
-                firebaseUser.uid
+              const response = await vipClient.get(
+                `/api/users/${firebaseUser.uid}/verify`
               )
+              const dbUser = response.data.data
               resolve({
                 id: dbUser.id,
                 uid: dbUser.uid,

@@ -16,7 +16,11 @@ import {
 import { firestoreDb } from '@/config/firebase'
 import Input from '@/components/input'
 import Modal from '@/components/modal'
-import employeeApiClient from '@/services/employeeApiClient'
+import {
+  useCreateReservationMutation,
+  useUpdateReservationMutation,
+  useDeleteReservationMutation,
+} from '@/lib/redux/api/tablesPromoApi'
 
 const ReservationComponents = () => {
   const [showModal, setShowModal] = useState(false)
@@ -25,6 +29,9 @@ const ReservationComponents = () => {
   const { showSuccessAlert, showErrorAlert } = useAppDispatch()
 
   const { reservations, fetchReservations } = useReservations()
+  const [createReservation] = useCreateReservationMutation()
+  const [updateReservation] = useUpdateReservationMutation()
+  const [deleteReservation] = useDeleteReservationMutation()
 
   const {
     formData,
@@ -78,14 +85,17 @@ const ReservationComponents = () => {
         return
       }
 
-      // Employee: use API
+      // Employee: use RTK Query mutation
       if (user.role === 'employee') {
         if (editingId) {
           const { createdAt, ...updateData } = reservationData
-          await employeeApiClient.updateReservation(editingId, updateData)
+          await updateReservation({
+            id: editingId,
+            data: updateData,
+          }).unwrap()
           showSuccessAlert('Reservasi berhasil diperbarui!')
         } else {
-          await employeeApiClient.createReservation(reservationData)
+          await createReservation(reservationData).unwrap()
           showSuccessAlert('Reservasi berhasil ditambahkan!')
         }
       }
@@ -128,9 +138,9 @@ const ReservationComponents = () => {
   const handleDelete = async (id: string) => {
     if (confirm('Apakah Anda yakin ingin menghapus reservasi ini?')) {
       try {
-        // Employee: use API
+        // Employee: use RTK Query mutation
         if (user?.role === 'employee') {
-          await employeeApiClient.deleteReservation(id)
+          await deleteReservation(id).unwrap()
         }
         // Admin: use Firestore
         else if (user?.role === 'admin') {

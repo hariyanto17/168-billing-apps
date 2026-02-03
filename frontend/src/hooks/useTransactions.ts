@@ -1,25 +1,25 @@
 // frontend/src/hooks/useTransactions.ts
 /**
  * Hook untuk mengambil transactions
- * Untuk employee: menggunakan API Backend-VIP-1 (PostgreSQL)
+ * Untuk employee: menggunakan RTK Query API Backend-VIP-1 (PostgreSQL)
  * Untuk admin: menggunakan Firestore
  */
 
 import { useSelector } from 'react-redux'
 import { RootState } from '@/lib/redux/store'
 import { useState, useEffect } from 'react'
-import employeeApiClient from '@/services/employeeApiClient'
 import { firestoreDb } from '@/config/firebase'
 import { collection, getDocs, query, where } from 'firebase/firestore'
 import { TransactionDoc } from '@/utils/interface'
 import { getSafeDate } from '@/utils/getSafeDate'
 import { toYYYYMMDD } from '@/utils/toYYYYMMDD'
+import { useGetTransactionsQuery } from '@/lib/redux/api/transactionApi'
 
 export interface PaymentData {
   id: string
   date: string
   amount: number
-  paymentType: 'tunai' | 'qris'
+  paymentType: 'tunai' | 'qris' | 'bb'
   timestamp: number
   slotId?: number
   transactionType: 'ps' | 'vip1' | 'vip2'
@@ -33,6 +33,9 @@ export const useTransactions = (daysBack: number = 30) => {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const { currentUser } = useSelector((state: RootState) => state.user)
+  const { data: apiTransactions = [] } = useGetTransactionsQuery(undefined, {
+    skip: currentUser?.role !== 'employee',
+  })
 
   useEffect(() => {
     const fetchTransactions = async () => {
@@ -42,17 +45,8 @@ export const useTransactions = (daysBack: number = 30) => {
       setError(null)
 
       try {
-        // Employee: use API
+        // Employee: use RTK Query data
         if (currentUser.role === 'employee') {
-          const oneMonthAgo = new Date()
-          oneMonthAgo.setDate(oneMonthAgo.getDate() - daysBack)
-          oneMonthAgo.setHours(0, 0, 0, 0)
-
-          const apiTransactions = await employeeApiClient.getTransactions({
-            startDate: oneMonthAgo.toISOString(),
-            createBy: currentUser.name,
-          })
-
           const mappedData: PaymentData[] = apiTransactions.map((tx: any) => {
             const transactionDate = new Date(tx.createdAt)
             // Business day adjustment
@@ -101,7 +95,7 @@ export const useTransactions = (daysBack: number = 30) => {
               id: doc.id,
               date: toYYYYMMDD(transactionDate),
               amount: data.totalAmount,
-              paymentType: data.paymentType,
+              paymentType: data.paymentType as 'tunai' | 'qris' | 'bb',
               timestamp: transactionDate.getTime(),
               transactionType: data.transactionType.toLowerCase() as
                 | 'ps'
@@ -126,7 +120,7 @@ export const useTransactions = (daysBack: number = 30) => {
     }
 
     fetchTransactions()
-  }, [currentUser, daysBack])
+  }, [currentUser, daysBack, apiTransactions])
 
   return { transactions, isLoading, error, refetch: () => {} }
 }

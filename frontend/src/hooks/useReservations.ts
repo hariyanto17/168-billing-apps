@@ -4,19 +4,16 @@ import { collection, getDocs, orderBy, query } from 'firebase/firestore'
 import { useCallback, useEffect, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { RootState } from '@/lib/redux/store'
-import employeeApiClient from '@/services/employeeApiClient'
+import { useGetReservationsQuery } from '@/lib/redux/api/tablesPromoApi'
 
 const useReservations = () => {
   const [reservations, setReservations] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
   const { currentUser } = useSelector((state: RootState) => state.user)
-
-  console.log(
-    'useSocket',
-    process.env.NEXT_PUBLIC_SOCKET_VIP1_URL,
-    process.env.NEXT_PUBLIC_SOCKET_VIP2_URL,
-    process.env.NEXT_PUBLIC_SOCKET_PS_URL
-  )
+  const { data: apiReservations = [], isLoading: isApiLoading } =
+    useGetReservationsQuery(undefined, {
+      skip: currentUser?.role !== 'employee',
+    })
 
   const { socket: socketVip1, isSocketConnected: isVip1Connected } = useSocket(
     process.env.NEXT_PUBLIC_SOCKET_VIP1_URL
@@ -37,7 +34,6 @@ const useReservations = () => {
 
       // Employee: use API
       if (currentUser.role === 'employee') {
-        const apiReservations = await employeeApiClient.getReservations()
         data = apiReservations.map((res: any) => ({
           id: res.id,
           customerName: res.customerName,
@@ -89,6 +85,7 @@ const useReservations = () => {
     isPsConnected,
     isVip1Connected,
     isVip2Connected,
+    apiReservations,
   ])
 
   useEffect(() => {
