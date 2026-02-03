@@ -2,10 +2,14 @@ import { firestoreDb } from '@/config/firebase'
 import useSocket from '@/hooks/useSocket'
 import { collection, getDocs, orderBy, query } from 'firebase/firestore'
 import { useCallback, useEffect, useState } from 'react'
+import { useSelector } from 'react-redux'
+import { RootState } from '@/lib/redux/store'
+import employeeApiClient from '@/services/employeeApiClient'
 
 const useReservations = () => {
   const [reservations, setReservations] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
+  const { currentUser } = useSelector((state: RootState) => state.user)
 
   console.log('useSocket', process.env.NEXT_PUBLIC_SOCKET_VIP1_URL, process.env.NEXT_PUBLIC_SOCKET_VIP2_URL, process.env.NEXT_PUBLIC_SOCKET_PS_URL)
 
@@ -20,17 +24,41 @@ const useReservations = () => {
   )
 
   const fetchReservations = useCallback(async () => {
+    if (!currentUser) return
+    
     setLoading(true)
     try {
-      const q = query(
-        collection(firestoreDb, 'reservations'),
-        orderBy('createdAt', 'desc')
-      )
-      const snapshot = await getDocs(q)
-      const data = snapshot.docs.map((doc) => ({
-        id: doc.id,
-        ...doc.data(),
-      }))
+      let data: any[] = []
+
+      // Employee: use API
+      if (currentUser.role === 'employee') {
+        const apiReservations = await employeeApiClient.getReservations()
+        data = apiReservations.map((res: any) => ({
+          id: res.id,
+          customerName: res.customerName,
+          phoneNumber: res.phoneNumber,
+          location: res.location,
+          tableNumber: res.tableNumber,
+          totalHours: res.totalHours,
+          startTime: res.startTime,
+          autoTurnOn: res.autoTurnOn,
+          createBy: res.createBy,
+          createdAt: res.createdAt,
+        }))
+      }
+      // Admin: use Firestore
+      else if (currentUser.role === 'admin') {
+        const q = query(
+          collection(firestoreDb, 'reservations'),
+          orderBy('createdAt', 'desc')
+        )
+        const snapshot = await getDocs(q)
+        data = snapshot.docs.map((doc) => ({
+          id: doc.id,
+          ...doc.data(),
+        }))
+      }
+
       setReservations(data)
 
       // Sync to backend via socket
@@ -49,6 +77,7 @@ const useReservations = () => {
       setLoading(false)
     }
   }, [
+    currentUser,
     socketPS,
     socketVip1,
     socketVip2,

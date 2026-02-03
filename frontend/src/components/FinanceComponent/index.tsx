@@ -1,31 +1,20 @@
 'use client'
-import { firestoreDb } from '@/config/firebase'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
 import { RootState } from '@/lib/redux/store'
-import { getSafeDate } from '@/utils/getSafeDate'
-import { ProductManagement, TransactionDoc } from '@/utils/interface'
-import { toYYYYMMDD } from '@/utils/toYYYYMMDD'
-import { collection, getDocs, query, where } from 'firebase/firestore'
+import { ProductManagement } from '@/utils/interface'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { useSelector } from 'react-redux'
-
-interface PaymentData {
-  id: string
-  date: string
-  amount: number
-  paymentType: 'tunai' | 'qris'
-  timestamp: number
-  slotId?: number
-  transactionType: ProductManagement['type']
-}
+import { useTransactions, PaymentData } from '@/hooks/useTransactions'
+import { toYYYYMMDD } from '@/utils/toYYYYMMDD'
 
 const FinanceComponent = () => {
-  const [payments, setPayments] = useState<PaymentData[]>([])
-  const [isLoading, setIsLoading] = useState(true)
   const { currentUser: user } = useSelector((state: RootState) => state.user)
   const { showErrorAlert } = useAppDispatch()
   const router = useRouter()
+
+  // Use transactions hook (handles employee vs admin automatically)
+  const { transactions: payments, isLoading, error } = useTransactions(30)
 
   // State for daily aggregated data
   const [dailyData, setDailyData] = useState<{
@@ -48,68 +37,12 @@ const FinanceComponent = () => {
     grandTotal: 0,
   })
 
+  // Show error alert if any
   useEffect(() => {
-    const fetchTransactions = async () => {
-      if (!user) return
-
-      setIsLoading(true)
-      try {
-        const transactionsCollection = collection(firestoreDb, 'transactions')
-
-        // Calculate the start date for the query (30 days ago)
-        const oneMonthAgo = new Date()
-        oneMonthAgo.setDate(oneMonthAgo.getDate() - 30)
-        oneMonthAgo.setHours(0, 0, 0, 0)
-
-        let transactionsQuery
-
-        // If user is admin, fetch all data. Otherwise, filter by user ID.
-        if (user.role === 'admin') {
-          transactionsQuery = query(
-            transactionsCollection,
-            where('createdAt', '>=', oneMonthAgo)
-          )
-        } else {
-          transactionsQuery = query(
-            transactionsCollection,
-            where('createBy', '==', user.name),
-            where('createdAt', '>=', oneMonthAgo)
-          )
-        }
-
-        const querySnapshot = await getDocs(transactionsQuery)
-        const fetchedPayments = querySnapshot.docs.map((doc) => {
-          const data = doc.data() as TransactionDoc
-          const transactionDate = getSafeDate(data.createdAt)
-
-          // Adjust date for business hours (00:00-02:00 belongs to the previous day)
-          // If the transaction happened between midnight (hour 0) and 2 AM (hour 1),
-          // subtract one day to count it as part of the previous business day.
-          if (transactionDate.getHours() < 4) {
-            transactionDate.setDate(transactionDate.getDate() - 1)
-          }
-
-          return {
-            id: doc.id,
-            date: toYYYYMMDD(transactionDate),
-            amount: data.totalAmount,
-            paymentType: data.paymentType,
-            timestamp: transactionDate.getTime(),
-            transactionType: data.transactionType,
-            startTime: getSafeDate(data.startTime),
-            endTime: getSafeDate(data.endTime),
-            relatedTransactionId: data.relatedTransactionId,
-          }
-        })
-        setPayments(fetchedPayments.sort((a, b) => a.timestamp - b.timestamp))
-      } catch (error: any) {
-        showErrorAlert('Gagal mengambil data transaksi: ' + error.message)
-      }
-      setIsLoading(false)
+    if (error) {
+      showErrorAlert('Gagal mengambil data transaksi: ' + error)
     }
-
-    fetchTransactions()
-  }, [user])
+  }, [error])
 
   useEffect(() => {
     // Adjust "today" to match the business day logic
@@ -177,7 +110,7 @@ const FinanceComponent = () => {
             daily.vip2.qris += payment.amount
             totals.vip2Qris += payment.amount
           }
-        } else if (payment.transactionType === 'PS') {
+        } else if (payment.transactionType === 'ps') {
           if (payment.paymentType === 'tunai') {
             daily.product.tunai += payment.amount
             totals.productTunai += payment.amount

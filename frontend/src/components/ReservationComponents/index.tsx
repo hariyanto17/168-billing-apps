@@ -16,6 +16,7 @@ import {
 import { firestoreDb } from '@/config/firebase'
 import Input from '@/components/input'
 import Modal from '@/components/modal'
+import employeeApiClient from '@/services/employeeApiClient'
 
 const ReservationComponents = () => {
   const [showModal, setShowModal] = useState(false)
@@ -77,15 +78,29 @@ const ReservationComponents = () => {
         return
       }
 
-      if (editingId) {
-        const docRef = doc(firestoreDb, 'reservations', editingId)
-        const { createdAt, ...updateData } = reservationData
-        await updateDoc(docRef, updateData)
-        showSuccessAlert('Reservasi berhasil diperbarui!')
-      } else {
-        const reservationsRef = collection(firestoreDb, 'reservations')
-        await addDoc(reservationsRef, reservationData)
-        showSuccessAlert('Reservasi berhasil ditambahkan!')
+      // Employee: use API
+      if (user.role === 'employee') {
+        if (editingId) {
+          const { createdAt, ...updateData } = reservationData
+          await employeeApiClient.updateReservation(editingId, updateData)
+          showSuccessAlert('Reservasi berhasil diperbarui!')
+        } else {
+          await employeeApiClient.createReservation(reservationData)
+          showSuccessAlert('Reservasi berhasil ditambahkan!')
+        }
+      }
+      // Admin: use Firestore
+      else if (user.role === 'admin') {
+        if (editingId) {
+          const docRef = doc(firestoreDb, 'reservations', editingId)
+          const { createdAt, ...updateData } = reservationData
+          await updateDoc(docRef, updateData)
+          showSuccessAlert('Reservasi berhasil diperbarui!')
+        } else {
+          const reservationsRef = collection(firestoreDb, 'reservations')
+          await addDoc(reservationsRef, reservationData)
+          showSuccessAlert('Reservasi berhasil ditambahkan!')
+        }
       }
 
       fetchReservations()
@@ -113,7 +128,15 @@ const ReservationComponents = () => {
   const handleDelete = async (id: string) => {
     if (confirm('Apakah Anda yakin ingin menghapus reservasi ini?')) {
       try {
-        await deleteDoc(doc(firestoreDb, 'reservations', id))
+        // Employee: use API
+        if (user?.role === 'employee') {
+          await employeeApiClient.deleteReservation(id)
+        }
+        // Admin: use Firestore
+        else if (user?.role === 'admin') {
+          await deleteDoc(doc(firestoreDb, 'reservations', id))
+        }
+        
         showSuccessAlert('Reservasi berhasil dihapus')
         fetchReservations()
       } catch (error) {
