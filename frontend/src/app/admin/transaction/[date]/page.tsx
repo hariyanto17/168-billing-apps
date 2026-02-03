@@ -37,9 +37,11 @@ const TransactionDetailsPage = () => {
   const [filterPaymentType, setFilterPaymentType] = useState<string>('')
   const [transactions, setTransactions] = useState<TransactionDetail[]>([])
   const [isLoading, setIsLoading] = useState(true)
-  const [filterType, setFilterType] = useState<
-    'all' | ProductManagement['type']
-  >('all')
+  const [filterType, setFilterType] = useState<ProductManagement['type'][]>([
+    'vip1',
+    'vip2',
+    'PS',
+  ])
   const [filterCreator, setFilterCreator] = useState<string>('all')
 
   const date = params.date as string
@@ -65,8 +67,10 @@ const TransactionDetailsPage = () => {
 
   const filteredTransactions = useMemo(() => {
     let result = transactions
-    if (filterType !== 'all') {
-      result = result.filter((trx) => trx.transactionType === filterType)
+    if (filterType.length > 0 && filterType.length < 3) {
+      result = result.filter((trx) =>
+        filterType.includes(trx.transactionType as ProductManagement['type'])
+      )
     }
     if (filterCreator !== 'all') {
       result = result.filter((trx) => trx.createBy === filterCreator)
@@ -336,26 +340,44 @@ const TransactionDetailsPage = () => {
 
         <div className="mb-4 flex space-x-4">
           <FilterButton
-            onClick={() => setFilterType('all')}
-            active={filterType === 'all'}
+            onClick={() => setFilterType(['vip1', 'vip2', 'PS'])}
+            active={filterType.length === 3}
           >
             Semua
           </FilterButton>
           <FilterButton
-            onClick={() => setFilterType('PS')}
-            active={filterType === 'PS'}
+            onClick={() => {
+              setFilterType((prev) =>
+                prev.includes('PS')
+                  ? prev.filter((t) => t !== 'PS')
+                  : [...prev, 'PS']
+              )
+            }}
+            active={filterType.includes('PS')}
           >
             PS
           </FilterButton>
           <FilterButton
-            onClick={() => setFilterType('vip1')}
-            active={filterType === 'vip1'}
+            onClick={() => {
+              setFilterType((prev) =>
+                prev.includes('vip1')
+                  ? prev.filter((t) => t !== 'vip1')
+                  : [...prev, 'vip1']
+              )
+            }}
+            active={filterType.includes('vip1')}
           >
             VIP 1
           </FilterButton>
           <FilterButton
-            onClick={() => setFilterType('vip2')}
-            active={filterType === 'vip2'}
+            onClick={() => {
+              setFilterType((prev) =>
+                prev.includes('vip2')
+                  ? prev.filter((t) => t !== 'vip2')
+                  : [...prev, 'vip2']
+              )
+            }}
+            active={filterType.includes('vip2')}
           >
             VIP 2
           </FilterButton>

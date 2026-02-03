@@ -108,7 +108,6 @@ const PopularTableBarChart = ({
     filteredTransactions.forEach((trx) => {
       if (trx.tableNumber) {
         const tableStr = trx.tableNumber.toString().split('-').pop()
-        console.log('tableStr', tableStr)
         tableCounts[tableStr] = (tableCounts[tableStr] || 0) + 1
       }
     })

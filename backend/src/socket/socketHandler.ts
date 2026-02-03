@@ -1,5 +1,3 @@
-import * as fs from "fs";
-import * as path from "path";
 import { Server, Socket } from "socket.io";
 import {
   MIN_BILLABLE_MINUTES,
@@ -23,6 +21,11 @@ import {
   resetRelay,
   updateRelayState,
 } from "../services/relayState";
+import {
+  createReservation,
+  getActiveReservations,
+  markReservationAsActive,
+} from "../services/reservationService";
 import { ControlRelay, Reservations } from "../utils/interface";
 import { getPublicStateWithPayment } from "../utils/stateHelpers";
 
@@ -173,21 +176,16 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
     }
   };
 
-  // Interval untuk mengecek reservasi setiap 10 detik
+  // Interval untuk mengecek reservasi setiap 10 detik - fetch dari backend-vip-1
   setInterval(async () => {
     try {
-      const dataDir = path.join(process.cwd(), "data");
-      const filePath = path.join(dataDir, "reservation.json");
-
-      if (!fs.existsSync(filePath)) return;
-
-      const fileContent = fs.readFileSync(filePath, "utf-8");
-      const reservations: Reservations[] = JSON.parse(fileContent);
+      const reservations = await getActiveReservations();
       const relayState = getRelayState();
       const currentHour = new Date().getHours();
       const currentMinutes = new Date().getMinutes();
 
       for (const res of reservations) {
+        // Check if auto-on is enabled and current time matches start time
         if (
           res.autoTurnOn &&
           Number(res.startTime) === currentHour &&
@@ -203,12 +201,15 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
 
             const response = await getTableBySwitchAndType(
               res.tableNumber,
-              res.location,
+              res.location as any,
             );
 
             if (!response) {
               continue;
             }
+
+            // Mark reservation as active in backend-vip-1
+            await markReservationAsActive(res.id);
 
             controlRelay({
               customerName: res.customerName,
@@ -216,7 +217,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
               on: true,
               duration: res.totalHours * 3600 * 1000,
               paymentType: "bb",
-              transactionType: res.location,
+              transactionType: res.location as any,
               createBy: res.createBy,
               paymentOption: "later",
               pricingTiers: response.pricingTiers,
@@ -316,23 +317,35 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       }
     });
 
-    // listen to sync_reservations and save to data/reservation.json
+    // listen to sync_reservations and save to backend-vip-1 via API
     socket.on("sync_reservations", async (reservations: Reservations[]) => {
       try {
-        const dataDir = path.join(process.cwd(), "data");
-        if (!fs.existsSync(dataDir)) {
-          fs.mkdirSync(dataDir, { recursive: true });
-        }
-        fs.writeFileSync(
-          path.join(dataDir, "reservation.json"),
-          JSON.stringify(reservations, null, 2),
-        );
-
         const relayState = getRelayState();
         const currentHour = new Date().getHours();
         const currentMinutes = new Date().getMinutes();
 
+        // For each reservation, create or update in backend-vip-1
         for (const res of reservations) {
+          // Calculate endTime from startTime + totalHours
+          const endTime = (Number(res.startTime) + res.totalHours) % 24;
+
+          // Prepare data for API call (exclude id untuk create, include untuk update)
+          const reservationData = {
+            autoTurnOn: res.autoTurnOn,
+            createBy: res.createBy,
+            customerName: res.customerName,
+            location: res.location,
+            phoneNumber: String(res.phoneNumber),
+            startTime: Number(res.startTime),
+            tableNumber: Number(res.tableNumber),
+            totalHours: res.totalHours,
+            endTime,
+          };
+
+          // Create reservation in backend-vip-1
+          await createReservation(reservationData);
+
+          // Check if should auto-on immediately
           if (
             res.autoTurnOn &&
             Number(res.startTime) === currentHour &&
@@ -348,7 +361,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
 
               const response = await getTableBySwitchAndType(
                 res.tableNumber,
-                res.location,
+                res.location as any,
               );
 
               if (!response) {
@@ -362,9 +375,9 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
                 customerName: res.customerName,
                 relay: res.tableNumber,
                 on: true,
-                duration: res.totalHours * 3600 * 1000, // Durasi dalam milidetik
+                duration: res.totalHours * 3600 * 1000,
                 paymentType: "bb",
-                transactionType: res.location,
+                transactionType: res.location as any,
                 createBy: res.createBy,
                 paymentOption: "later",
                 pricingTiers: response.pricingTiers,
@@ -376,6 +389,10 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
             }
           }
         }
+
+        logger.info(
+          `Synced ${reservations.length} reservations to backend-vip-1`,
+        );
       } catch (error) {
         logger.error("Error handling sync_reservations:", error);
       }
