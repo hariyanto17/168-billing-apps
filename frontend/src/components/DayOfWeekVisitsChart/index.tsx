@@ -17,6 +17,8 @@ interface DayData {
   dayName: string
   totalVisits: number
   averageVisits: number
+  totalIncome: number
+  averageIncome: number
 }
 
 const DayOfWeekVisitsChart = ({ transactions }: DayOfWeekVisitsChartProps) => {
@@ -59,7 +61,7 @@ const DayOfWeekVisitsChart = ({ transactions }: DayOfWeekVisitsChartProps) => {
     )
       return
 
-    // 1. Proses Data: Agregasi kunjungan per hari dalam seminggu
+    // 1. Proses Data: Agregasi kunjungan dan pendapatan per hari dalam seminggu
     const visitsByDay: Record<number, number[]> = {
       0: [],
       1: [],
@@ -69,29 +71,55 @@ const DayOfWeekVisitsChart = ({ transactions }: DayOfWeekVisitsChartProps) => {
       5: [],
       6: [],
     }
+    const incomeByDay: Record<number, number[]> = {
+      0: [],
+      1: [],
+      2: [],
+      3: [],
+      4: [],
+      5: [],
+      6: [],
+    }
+    const datesByDay: Record<number, Set<string>> = {
+      0: new Set(),
+      1: new Set(),
+      2: new Set(),
+      3: new Set(),
+      4: new Set(),
+      5: new Set(),
+      6: new Set(),
+    }
 
     // Kelompokkan transaksi per hari dalam seminggu
     transactions.forEach((trx) => {
       const date = trx.createdAt.toDate()
+      const dateStr = date.toLocaleDateString('id-ID')
       const dayOfWeek = date.getDay() // 0 = Minggu, 1 = Senin, ..., 6 = Sabtu
       // Konversi ke format Indonesia (0 = Senin, ..., 6 = Minggu)
       const indonesianDay = dayOfWeek === 0 ? 6 : dayOfWeek - 1
       visitsByDay[indonesianDay].push(1)
+      incomeByDay[indonesianDay].push(trx.totalAmount || 0)
+      datesByDay[indonesianDay].add(dateStr)
     })
 
-    // Hitung total dan rata-rata kunjungan per hari
+    // Hitung total dan rata-rata kunjungan dan pendapatan per hari
     const data: DayData[] = dayNames.map((dayName, index) => {
       const visits = visitsByDay[index]
+      const incomes = incomeByDay[index]
+      const uniqueDates = datesByDay[index].size
+      const totalIncome = incomes.reduce((sum, income) => sum + income, 0)
       return {
         day: index,
         dayName,
         totalVisits: visits.length,
         averageVisits: visits.length > 0 ? visits.length : 0,
+        totalIncome,
+        averageIncome: uniqueDates > 0 ? totalIncome / uniqueDates : 0,
       }
     })
 
-    // Sort data dari hari paling ramai ke paling sepi
-    data.sort((a, b) => b.averageVisits - a.averageVisits)
+    // Sort data dari hari paling ramai ke paling sepi berdasarkan rata-rata pendapatan
+    data.sort((a, b) => b.averageIncome - a.averageIncome)
 
     // 2. Setup D3 Chart
     const svg = d3.select(svgRef.current)
@@ -117,12 +145,12 @@ const DayOfWeekVisitsChart = ({ transactions }: DayOfWeekVisitsChartProps) => {
 
     const y = d3
       .scaleLinear()
-      .domain([0, d3.max(data, (d) => d.averageVisits) || 0])
+      .domain([0, d3.max(data, (d) => d.averageIncome) || 0])
       .range([height, 0])
 
     // 4. Gambar Sumbu
     const xAxis = d3.axisBottom(x)
-    const yAxis = d3.axisLeft(y).ticks(5)
+    const yAxis = d3.axisLeft(y).tickFormat(d3.format('~s')).ticks(5)
 
     chart
       .append('g')
@@ -145,12 +173,12 @@ const DayOfWeekVisitsChart = ({ transactions }: DayOfWeekVisitsChartProps) => {
       .style('text-anchor', 'middle')
       .style('fill', '#9ca3af')
       .style('font-size', '12px')
-      .text('Jumlah Kunjungan')
+      .text('Rata-rata Pendapatan (Rp)')
 
     // 5. Tentukan warna berdasarkan intensitas (gradient dari biru ke merah)
     const colorScale = d3
       .scaleLinear<string>()
-      .domain([0, d3.max(data, (d) => d.averageVisits) || 1])
+      .domain([0, d3.max(data, (d) => d.averageIncome) || 1])
       .range(['#2563eb', '#dc2626']) // Biru untuk sepi, Merah untuk ramai
 
     // 6. Gambar Batang
@@ -170,7 +198,7 @@ const DayOfWeekVisitsChart = ({ transactions }: DayOfWeekVisitsChartProps) => {
         tooltip
           .style('opacity', 1)
           .html(
-            `<strong>${d.dayName}</strong><br/><strong>${d.totalVisits}</strong> kunjungan`
+            `<strong>${d.dayName}</strong><br/><strong>${d.totalVisits}</strong> kunjungan<br/>Pendapatan: Rp ${d.totalIncome.toLocaleString('id-ID')} <br/>Rata-rata Pendapatan: Rp ${d.averageIncome.toLocaleString('id-ID')}`
           )
       })
       .on('mousemove', function (event) {
@@ -184,8 +212,8 @@ const DayOfWeekVisitsChart = ({ transactions }: DayOfWeekVisitsChartProps) => {
       .transition()
       .duration(800)
       .delay((d, i) => i * 50)
-      .attr('y', (d) => y(d.averageVisits))
-      .attr('height', (d) => height - y(d.averageVisits))
+      .attr('y', (d) => y(d.averageIncome))
+      .attr('height', (d) => height - y(d.averageIncome))
   }, [transactions, dimensions])
 
   return (
@@ -196,7 +224,6 @@ const DayOfWeekVisitsChart = ({ transactions }: DayOfWeekVisitsChartProps) => {
       <h2 className="text-accent-silver mb-4 text-xl font-semibold">
         Grafik Kunjungan Per Hari
       </h2>
-      <div className="mb-4 flex gap-4"></div>
       <div className="flex w-full justify-center">
         <svg ref={svgRef}></svg>
       </div>

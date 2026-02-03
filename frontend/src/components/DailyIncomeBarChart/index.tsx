@@ -29,6 +29,14 @@ const DailyIncomeBarChart = ({ transactions }: DailyIncomeBarChartProps) => {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const tooltipRef = useRef<HTMLDivElement | null>(null)
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 })
+  const [startHour, setStartHour] = useState(11)
+  const [endHour, setEndHour] = useState(3) // Default: 11 AM to 3 AM (overnight)
+  const [endDate, setEndDate] = useState(new Date())
+  const [startDate, setStartDate] = useState(() => {
+    const date = new Date()
+    date.setDate(date.getDate() - 30)
+    return date
+  })
 
   useEffect(() => {
     if (!containerRef.current) return
@@ -46,18 +54,44 @@ const DailyIncomeBarChart = ({ transactions }: DailyIncomeBarChartProps) => {
   useEffect(() => {
     if (
       !transactions ||
-      transactions.length === 0 ||
       !svgRef.current ||
       !tooltipRef.current ||
       dimensions.width === 0
     )
       return
 
+    // Filter transactions based on date and time
+    const filteredTransactions = transactions.filter((trx) => {
+      const trxDate = trx.createdAt.toDate()
+
+      // --- Date Filter ---
+      // Create a date for the day after the selected end date for an exclusive comparison
+      const dayAfterEndDate = new Date(endDate)
+      dayAfterEndDate.setDate(dayAfterEndDate.getDate() + 1)
+
+      const isWithinDateRange =
+        trxDate >= startDate && trxDate < dayAfterEndDate
+      if (!isWithinDateRange) {
+        return false
+      }
+
+      // --- Hour Filter ---
+      const trxHour = trxDate.getHours()
+      // Overnight range (e.g., 23:00 to 03:00)
+      if (startHour > endHour) {
+        return trxHour >= startHour || trxHour < endHour
+      }
+      // Same-day range (e.g., 11:00 to 18:00)
+      return trxHour >= startHour && trxHour < endHour
+    })
+
     // 1. Proses Data: Agregasi pendapatan dan durasi per hari berdasarkan tipe transaksi
     const incomeByDateAndType: Record<string, Record<string, number>> = {}
     const durationByDateAndType: Record<string, Record<string, number>> = {}
 
-    transactions.forEach((trx) => {
+    console.log('filteredTransactions', filteredTransactions)
+
+    filteredTransactions.forEach((trx) => {
       const dateStr = toYYYYMMDD(trx.createdAt.toDate())
       const type = trx.transactionType as 'PS' | 'vip1' | 'vip2'
 
@@ -83,10 +117,28 @@ const DailyIncomeBarChart = ({ transactions }: DailyIncomeBarChartProps) => {
       }))
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
 
-    // 2. Setup D3 Chart
     const svg = d3.select(svgRef.current)
     const tooltip = d3.select(tooltipRef.current)
     svg.selectAll('*').remove()
+
+    if (data.length === 0) {
+      svg
+        .attr('width', dimensions.width)
+        .attr('height', dimensions.height)
+        .append('g')
+        .attr(
+          'transform',
+          `translate(${dimensions.width / 2}, ${dimensions.height / 2 - 50})`
+        )
+        .append('text')
+        .attr('text-anchor', 'middle')
+        .style('fill', '#9ca3af')
+        .style('font-size', '14px')
+        .text('Tidak ada data untuk rentang waktu yang dipilih.')
+      return
+    }
+
+    // 2. Setup D3 Chart
 
     const margin = { top: 40, right: 30, bottom: 90, left: 70 }
     const width = dimensions.width - margin.left - margin.right
@@ -285,39 +337,111 @@ const DailyIncomeBarChart = ({ transactions }: DailyIncomeBarChartProps) => {
           .text(labelText)
       }
     })
-  }, [transactions, dimensions])
+  }, [transactions, dimensions, startHour, endHour, startDate, endDate])
+
+  const hourOptions = (maxHour: number) => {
+    return Array.from({ length: maxHour + 1 }, (_, i) => (
+      <option key={i} value={i}>
+        {`${i.toString().padStart(2, '0')}:00`}
+        {i === 24 ? ' (Tengah Malam)' : ''}
+      </option>
+    ))
+  }
 
   return (
     <div
       ref={containerRef}
       className="card relative col-span-1 p-6 md:col-span-2"
     >
-      <h2 className="text-accent-silver mb-4 text-xl font-semibold">
-        Grafik Pendapatan Harian
-      </h2>
-      <div className="mb-4 flex gap-4">
-        <div className="flex items-center gap-2">
-          <div
-            className="h-3 w-3 rounded-full"
-            style={{ backgroundColor: '#a7f3d0' }}
-          ></div>
-          <span className="text-sm text-gray-300">PS</span>
+      <div className="flex flex-col justify-between md:flex-row">
+        <div>
+          <h2 className="text-accent-silver mb-4 text-xl font-semibold">
+            Grafik Pendapatan Harian
+          </h2>
+
+          <div className="mb-4 flex gap-4">
+            <div className="flex items-center gap-2">
+              <div
+                className="h-3 w-3 rounded-full"
+                style={{ backgroundColor: '#a7f3d0' }}
+              ></div>
+              <span className="text-sm text-gray-300">PS</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <div
+                className="h-3 w-3 rounded-full"
+                style={{ backgroundColor: '#60a5fa' }}
+              ></div>
+              <span className="text-sm text-gray-300">VIP 1</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <div
+                className="h-3 w-3 rounded-full"
+                style={{ backgroundColor: '#f87171' }}
+              ></div>
+              <span className="text-sm text-gray-300">VIP 2</span>
+            </div>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          <div
-            className="h-3 w-3 rounded-full"
-            style={{ backgroundColor: '#60a5fa' }}
-          ></div>
-          <span className="text-sm text-gray-300">VIP 1</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <div
-            className="h-3 w-3 rounded-full"
-            style={{ backgroundColor: '#f87171' }}
-          ></div>
-          <span className="text-sm text-gray-300">VIP 2</span>
+
+        <div className="mb-4 flex flex-wrap items-center gap-4">
+          <div className="flex items-center gap-2">
+            <label htmlFor="startDate" className="text-sm text-gray-300">
+              Dari Tgl:
+            </label>
+            <input
+              type="date"
+              id="startDate"
+              value={startDate.toISOString().split('T')[0]}
+              onChange={(e) =>
+                setStartDate(new Date(e.target.value + 'T00:00:00'))
+              }
+              className="rounded border border-gray-600 bg-gray-700 p-1 text-sm text-white focus:ring-2 focus:ring-purple-500 focus:outline-none"
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <label htmlFor="endDate" className="text-sm text-gray-300">
+              Sampai Tgl:
+            </label>
+            <input
+              type="date"
+              id="endDate"
+              value={endDate.toISOString().split('T')[0]}
+              onChange={(e) =>
+                setEndDate(new Date(e.target.value + 'T00:00:00'))
+              }
+              className="rounded border border-gray-600 bg-gray-700 p-1 text-sm text-white focus:ring-2 focus:ring-purple-500 focus:outline-none"
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <label htmlFor="startHour" className="text-sm text-gray-300">
+              Dari Jam:
+            </label>
+            <select
+              id="startHour"
+              value={startHour}
+              onChange={(e) => setStartHour(Number(e.target.value))}
+              className="rounded border border-gray-600 bg-gray-700 p-1 text-sm text-white focus:ring-2 focus:ring-purple-500 focus:outline-none"
+            >
+              {hourOptions(23)}
+            </select>
+          </div>
+          <div className="flex items-center gap-2">
+            <label htmlFor="endHour" className="text-sm text-gray-300">
+              Sampai Jam:
+            </label>
+            <select
+              id="endHour"
+              value={endHour}
+              onChange={(e) => setEndHour(Number(e.target.value))}
+              className="rounded border border-gray-600 bg-gray-700 p-1 text-sm text-white focus:ring-2 focus:ring-purple-500 focus:outline-none"
+            >
+              {hourOptions(24)}
+            </select>
+          </div>
         </div>
       </div>
+
       <div className="flex w-full justify-center">
         <svg ref={svgRef}></svg>
       </div>

@@ -73,7 +73,7 @@ const FinanceComponent = () => {
           transactionsQuery = query(
             transactionsCollection,
             where('createBy', '==', user.name),
-            where('createdAt', '>=', oneWeekAgo)
+            where('createdAt', '>=', oneMonthAgo)
           )
         }
 
@@ -157,7 +157,7 @@ const FinanceComponent = () => {
       }
     }
 
-    // Aggregate actual payments within the last 7 days
+    // Aggregate actual payments within the last 30 days
     payments.forEach((payment) => {
       if (aggregatedData[payment.date]) {
         const daily = aggregatedData[payment.date]
