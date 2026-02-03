@@ -67,14 +67,35 @@ class EmployeeApiClient {
 
   // ===== TRANSACTIONS =====
   async createTransaction(data: any) {
-    const response = await this.client.post('/api/transactions', data)
+    const response = await this.client.post('/transaction', data)
     return response.data.data
   }
 
   async getTransactions(filters?: any) {
-    const response = await this.client.get('/api/transactions', {
+    const response = await this.client.get('/transaction', {
       params: filters,
     })
+    return response.data.data
+  }
+
+  async getTransactionById(id: string) {
+    const response = await this.client.get(`/transaction/${id}`)
+    return response.data.data
+  }
+
+  async getUnpaidTransactions() {
+    const response = await this.client.get('/transaction/unpaid')
+    return response.data.data
+  }
+
+  async updateTransactionPayment(
+    id: string,
+    data: {
+      paymentType?: 'tunai' | 'qris' | 'bb'
+      customerName?: string
+    }
+  ) {
+    const response = await this.client.patch(`/transaction/${id}/payment`, data)
     return response.data.data
   }
 

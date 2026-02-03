@@ -103,7 +103,10 @@ export const useTransactions = (daysBack: number = 30) => {
               amount: data.totalAmount,
               paymentType: data.paymentType,
               timestamp: transactionDate.getTime(),
-              transactionType: data.transactionType.toLowerCase() as 'ps' | 'vip1' | 'vip2',
+              transactionType: data.transactionType.toLowerCase() as
+                | 'ps'
+                | 'vip1'
+                | 'vip2',
               startTime: getSafeDate(data.startTime),
               endTime: getSafeDate(data.endTime),
               relatedTransactionId: data.relatedTransactionId,

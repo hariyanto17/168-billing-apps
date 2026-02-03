@@ -24,15 +24,21 @@ enum TableType {
   vip2
 }
 
+enum PaymentType {
+  tunai
+  qris
+  bb // belum bayar
+}
+
 model Transaction {
-  id                    String   @id @default(uuid())
+  id                    String      @id @default(uuid())
   createBy              String
   customerName          String
   switch                Int
   startTime             DateTime
   endTime               DateTime
   durationSeconds       Int
-  paymentType           String
+  paymentType           PaymentType @default(bb)
   transactionType       String
   paymentOption         String
   selectedPromoId       String?
@@ -43,9 +49,12 @@ model Transaction {
   previousTransactionId String?
   relatedTransactionId  String
   tableNumber           String
-  syncStatus            Boolean  @default(false)
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
+  syncStatus            Boolean     @default(false)
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+
+  @@index([paymentType])
+  @@index([createBy])
 }
 
 model User {

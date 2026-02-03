@@ -29,3 +29,45 @@ export const getUnsyncedTransactionsService = async () => {
     },
   });
 };
+
+/**
+ * Get unpaid transactions (paymentType = 'bb')
+ */
+export const getUnpaidTransactionsService = async () => {
+  return prisma.transaction.findMany({
+    where: {
+      paymentType: "bb",
+    },
+    orderBy: {
+      createdAt: "desc",
+    },
+  });
+};
+
+/**
+ * Update transaction payment type
+ */
+export const updateTransactionPaymentService = async (
+  id: string,
+  data: {
+    paymentType?: "tunai" | "qris" | "bb";
+    customerName?: string;
+  },
+) => {
+  return prisma.transaction.update({
+    where: { id },
+    data: {
+      ...data,
+      updatedAt: new Date(),
+    },
+  });
+};
+
+/**
+ * Get transaction by ID
+ */
+export const getTransactionByIdService = async (id: string) => {
+  return prisma.transaction.findUnique({
+    where: { id },
+  });
+};

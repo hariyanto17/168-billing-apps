@@ -136,7 +136,7 @@ const ReservationComponents = () => {
         else if (user?.role === 'admin') {
           await deleteDoc(doc(firestoreDb, 'reservations', id))
         }
-        
+
         showSuccessAlert('Reservasi berhasil dihapus')
         fetchReservations()
       } catch (error) {

@@ -84,6 +84,7 @@ const UnpaidCard = ({
       }
 
       try {
+        // Split payment logic - Firestore only for now (complex)
         const txRef = doc(firestoreDb, 'transactions', transaction.id)
         const txSnap = await getDoc(txRef)
 
@@ -405,14 +406,14 @@ const Unpaid = () => {
         weekday: 'long',
         year: 'numeric',
         month: 'long',
-        day: 'numeric'
+        day: 'numeric',
       })
     }
     return new Date(dateVal).toLocaleDateString('id-ID', {
       weekday: 'long',
       year: 'numeric',
       month: 'long',
-      day: 'numeric'
+      day: 'numeric',
     })
   }
 

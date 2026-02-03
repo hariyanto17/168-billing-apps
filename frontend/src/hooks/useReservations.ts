@@ -11,7 +11,12 @@ const useReservations = () => {
   const [loading, setLoading] = useState(false)
   const { currentUser } = useSelector((state: RootState) => state.user)
 
-  console.log('useSocket', process.env.NEXT_PUBLIC_SOCKET_VIP1_URL, process.env.NEXT_PUBLIC_SOCKET_VIP2_URL, process.env.NEXT_PUBLIC_SOCKET_PS_URL)
+  console.log(
+    'useSocket',
+    process.env.NEXT_PUBLIC_SOCKET_VIP1_URL,
+    process.env.NEXT_PUBLIC_SOCKET_VIP2_URL,
+    process.env.NEXT_PUBLIC_SOCKET_PS_URL
+  )
 
   const { socket: socketVip1, isSocketConnected: isVip1Connected } = useSocket(
     process.env.NEXT_PUBLIC_SOCKET_VIP1_URL
@@ -25,7 +30,7 @@ const useReservations = () => {
 
   const fetchReservations = useCallback(async () => {
     if (!currentUser) return
-    
+
     setLoading(true)
     try {
       let data: any[] = []
