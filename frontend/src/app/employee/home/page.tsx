@@ -8,8 +8,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
 import RelayCard from '@/components/relayCard'
-import employeeApiClient from '@/services/employeeApiClient'
 import offlineStorage from '@/services/offlineStorage'
+import {
+  useGetTablesQuery,
+  useGetPromosQuery,
+} from '@/lib/redux/api/tablesPromoApi'
 
 const Home = () => {
   const [filterType, setFilterType] = useState<'PS' | 'vip2' | 'vip1'>('vip1')
@@ -20,6 +23,10 @@ const Home = () => {
   const { currentUser } = useSelector((state: RootState) => state.user)
   const { showWarningAlert } = useAppDispatch()
 
+  // RTK Query hooks for fetching data
+  const { data: tablesData = [] } = useGetTablesQuery()
+  const { data: promosData = [] } = useGetPromosQuery()
+
   // Sync reservations on mount (login)
   useReservations()
 
@@ -29,10 +36,9 @@ const Home = () => {
   )
 
   useEffect(() => {
-    const fetchData = async () => {
+    const processData = () => {
       try {
-        // Try to fetch from API
-        const tablesData = await employeeApiClient.getTables()
+        // Process tables from RTK Query
         if (tablesData && Array.isArray(tablesData)) {
           const tablesArray = tablesData
             .map((table: any) => ({
@@ -48,8 +54,7 @@ const Home = () => {
           offlineStorage.saveTables(tablesArray)
         }
 
-        // Fetch promos
-        const promosData = await employeeApiClient.getPromos()
+        // Process promos from RTK Query
         if (promosData && Array.isArray(promosData)) {
           const promosArray = promosData.map((promo: any) => ({
             id: promo.id,
@@ -62,8 +67,12 @@ const Home = () => {
           // Cache in offline storage
           offlineStorage.savePromos(promosArray)
         }
+
+        if (tablesData.length > 0 && promosData.length > 0) {
+          setLoading(false)
+        }
       } catch (error) {
-        console.warn('[Employee Home] Fetch error, using cached data:', error)
+        console.warn('[Employee Home] Process error:', error)
         // Fallback to offline storage
         const cachedTables = offlineStorage.getTables()
         const cachedPromos = offlineStorage.getPromos()
@@ -78,13 +87,12 @@ const Home = () => {
         if (!cachedTables || !cachedPromos) {
           showWarningAlert('Tidak dapat memuat data. Periksa koneksi server.')
         }
-      } finally {
         setLoading(false)
       }
     }
 
-    fetchData()
-  }, [])
+    processData()
+  }, [tablesData, promosData, showWarningAlert])
 
   const handleRefreshData = () => {
     if (socket && isSocketConnected) {
