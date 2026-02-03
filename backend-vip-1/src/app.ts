@@ -5,6 +5,7 @@ import os from "os";
 import { SERVER_PORT } from "./config/constants";
 
 import relaysControleRouter from "./controllers/relay";
+import { reservationRouter } from "./modules/reservations";
 import { initializeSerialPort } from "./config/serial";
 
 const app = express();
@@ -17,6 +18,7 @@ app.use(express.urlencoded({ extended: true }));
 initializeSerialPort();
 
 app.use("/", relaysControleRouter);
+app.use("/api/reservations", reservationRouter);
 
 app.listen(SERVER_PORT, () => {
   const networkInterfaces = os.networkInterfaces();

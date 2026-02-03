@@ -79,16 +79,30 @@ model PricingTier {
   table   Tables @relation(fields: [tableId], references: [id])
 }
 
+enum ReservationStatus {
+  pending
+  active
+  completed
+  cancelled
+}
+
 model Reservations {
-  id           String   @id @default(uuid())
-  autoTurnOn   Boolean
+  id           String            @id @default(uuid())
+  autoTurnOn   Boolean           @default(false)
   createBy     String
-  createdAt    DateTime @default(now())
+  createdAt    DateTime          @default(now())
   customerName String
   location     String
   phoneNumber  String
-  startTime    Int
+  startTime    Int // Jam mulai (0-23)
+  endTime      Int // Jam berakhir (0-23)
   tableNumber  Int
   totalHours   Int
-  updatedAt    DateTime @updatedAt
+  status       ReservationStatus @default(pending)
+  notes        String?
+  updatedAt    DateTime          @updatedAt
+
+  @@index([startTime])
+  @@index([status])
+  @@index([createBy])
 }
