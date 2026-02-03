@@ -1,15 +1,15 @@
 'use client'
 
-import { firestoreDb } from '@/config/firebase'
 import useSocket from '@/hooks/useSocket'
 import useReservations from '@/hooks/useReservations'
 import { RootState } from '@/lib/redux/store'
 import { ProductManagement, Promo } from '@/utils/interface'
-import { collection, getDocs } from 'firebase/firestore'
 import { useEffect, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
 import RelayCard from '@/components/relayCard'
+import employeeApiClient from '@/services/employeeApiClient'
+import offlineStorage from '@/services/offlineStorage'
 
 const Home = () => {
   const [filterType, setFilterType] = useState<'PS' | 'vip2' | 'vip1'>('vip1')
@@ -31,31 +31,53 @@ const Home = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        // Fetch tables
-        const tablesRef = collection(firestoreDb, 'tables')
-        const tablesSnapshot = await getDocs(tablesRef)
-        if (!tablesSnapshot.empty) {
-          const tablesArray = tablesSnapshot.docs
-            .map((doc) => ({
-              id: doc.id,
-              ...(doc.data() as Omit<ProductManagement, 'id'>),
+        // Try to fetch from API
+        const tablesData = await employeeApiClient.getTables()
+        if (tablesData && Array.isArray(tablesData)) {
+          const tablesArray = tablesData
+            .map((table: any) => ({
+              id: table.id,
+              name: table.name,
+              switch: table.switch,
+              type: table.type?.toLowerCase() || 'ps',
+              pricingTiers: table.pricingTiers || [],
             }))
             .sort((a, b) => a.name.localeCompare(b.name))
           setTables(tablesArray as ProductManagement[])
+          // Cache in offline storage
+          offlineStorage.saveTables(tablesArray)
         }
 
         // Fetch promos
-        const promosRef = collection(firestoreDb, 'promos')
-        const promosSnapshot = await getDocs(promosRef)
-        if (!promosSnapshot.empty) {
-          const promosArray = promosSnapshot.docs.map((doc) => ({
-            id: doc.id,
-            ...(doc.data() as Omit<Promo, 'id'>),
+        const promosData = await employeeApiClient.getPromos()
+        if (promosData && Array.isArray(promosData)) {
+          const promosArray = promosData.map((promo: any) => ({
+            id: promo.id,
+            name: promo.name,
+            totalHour: promo.totalHour,
+            price: promo.price,
+            promoCode: promo.promoCode,
           }))
           setPromos(promosArray)
+          // Cache in offline storage
+          offlineStorage.savePromos(promosArray)
         }
       } catch (error) {
-        console.error('Error fetching data:', error)
+        console.warn('[Employee Home] Fetch error, using cached data:', error)
+        // Fallback to offline storage
+        const cachedTables = offlineStorage.getTables()
+        const cachedPromos = offlineStorage.getPromos()
+
+        if (cachedTables) {
+          setTables(cachedTables as ProductManagement[])
+        }
+        if (cachedPromos) {
+          setPromos(cachedPromos as Promo[])
+        }
+
+        if (!cachedTables || !cachedPromos) {
+          showWarningAlert('Tidak dapat memuat data. Periksa koneksi server.')
+        }
       } finally {
         setLoading(false)
       }

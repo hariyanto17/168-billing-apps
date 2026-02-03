@@ -15,6 +15,7 @@ import { setUser } from '@/lib/redux/slice/userSlice'
 import { doc, getDoc } from 'firebase/firestore'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
 import useReservations from '@/hooks/useReservations'
+import employeeAuthService from '@/services/employeeAuth'
 
 const SignIn = () => {
   const router = useRouter()
@@ -40,6 +41,38 @@ const SignIn = () => {
 
   const onSubmit = async (values: SignInFormValues) => {
     try {
+      // Try employee login first (PostgreSQL)
+      try {
+        const employeeUser = await employeeAuthService.loginEmployee(
+          values.email,
+          values.password
+        )
+        dispatch(
+          setUser({
+            uid: employeeUser.uid,
+            name: employeeUser.name,
+            email: employeeUser.email,
+            role: employeeUser.role as 'admin' | 'employee',
+          })
+        )
+        resetForm()
+        fetchReservations()
+        router.push('/employee/home')
+        return
+      } catch (employeeError: any) {
+        // If user not found in PostgreSQL, try admin login (Firestore)
+        if (
+          employeeError.message?.includes('not found') ||
+          employeeError.response?.status === 404
+        ) {
+          console.log('[SignIn] User not in PostgreSQL, trying Firestore...')
+        } else {
+          // Other errors (not activated, wrong password) should be re-thrown
+          throw employeeError
+        }
+      }
+
+      // Try admin login (Firestore)
       const userCredential = await signInWithEmailAndPassword(
         firebaseAuth,
         values.email,
@@ -71,6 +104,8 @@ const SignIn = () => {
         fetchReservations()
         if (userData.role === 'employee') router.push('/employee/home')
         if (userData.role === 'admin') router.push('/admin/finance')
+      } else {
+        throw new Error('User data not found')
       }
     } catch (error: unknown) {
       const message = errorMessage(error)
