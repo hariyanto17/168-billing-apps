@@ -2,10 +2,6 @@ import fs from "fs";
 import path from "path";
 import { Server } from "socket.io";
 import {
-  STATE_FILE,
-  RELAY_COUNT,
-  MIN_TRANSACTION_AMOUNT,
-  MIN_BILLABLE_MINUTES,
   BROKEN_RELAY_1,
   BROKEN_RELAY_2,
   BROKEN_RELAY_3,
@@ -14,20 +10,22 @@ import {
   BROKEN_RELAY_6,
   BROKEN_RELAY_7,
   BROKEN_RELAY_8,
+  MIN_BILLABLE_MINUTES,
+  MIN_TRANSACTION_AMOUNT,
+  RELAY_COUNT,
+  STATE_FILE,
 } from "../config/constants";
-import {
-  getRelayState,
-  updateRelayState,
-  setRelayTimer,
-  clearRelayTimer,
-  resetRelay,
-  type RelayData,
-} from "./relayState";
-import { calculateFinalPayment } from "./priceCalculator";
 import { getSerialPort } from "../config/serial";
 import { saveTransaction } from "./firebaseService";
 import { logger } from "./logger";
-import { printerService } from "./printer";
+import { calculateFinalPayment } from "./priceCalculator";
+import {
+  getRelayState,
+  resetRelay,
+  setRelayTimer,
+  updateRelayState,
+  type RelayData,
+} from "./relayState";
 
 export const saveStateToFile = (): void => {
   try {
@@ -53,8 +51,12 @@ export const saveStateToFile = (): void => {
       };
     }
 
-    fs.writeFileSync(STATE_FILE, JSON.stringify(stateToSave, null, 2));
-    console.log("[State] Tersimpan ke file:", STATE_FILE);
+    // Atomic write: use temp file + rename to prevent corruption on power loss
+    const tempFile = STATE_FILE + ".tmp";
+    fs.writeFileSync(tempFile, JSON.stringify(stateToSave, null, 2));
+    fs.renameSync(tempFile, STATE_FILE);
+
+    console.log("[State] Tersimpan ke file (atomic):", STATE_FILE);
   } catch (err) {
     logger.error("[State] Gagal simpan file state:", (err as Error).message);
   }
@@ -62,7 +64,7 @@ export const saveStateToFile = (): void => {
 
 export const loadStateFromFile = (
   broadcastFn: () => void,
-  io: Server
+  io: Server,
 ): void => {
   try {
     if (!fs.existsSync(STATE_FILE)) {
@@ -92,8 +94,8 @@ export const loadStateFromFile = (
           if (remaining > 0) {
             console.log(
               `   [State] Relay ${i} masih aktif. Sisa waktu: ${Math.round(
-                remaining / 1000
-              )}s`
+                remaining / 1000,
+              )}s`,
             );
 
             // Set timer kembali dengan sisa waktu
@@ -105,7 +107,7 @@ export const loadStateFromFile = (
           } else {
             // Waktu sudah habis, matikan relay
             console.log(
-              `   [State] Relay ${i} waktu habis setelah crash, matikan.`
+              `   [State] Relay ${i} waktu habis setelah crash, matikan.`,
             );
             resetRelay(i);
           }
@@ -121,13 +123,13 @@ export const loadStateFromFile = (
 export const handleRelayTimeout = async (
   relayNumber: number,
   broadcastFn: () => void,
-  io: Server
+  io: Server,
 ): Promise<void> => {
   try {
     await sendRelay(relayNumber, false).catch((err) => {
       logger.error(
         `   [Hardware] Gagal mematikan relay ${relayNumber}:`,
-        err.message
+        err.message,
       );
     });
 
@@ -136,7 +138,7 @@ export const handleRelayTimeout = async (
 
     if (relay && relay.startTime) {
       const runningTimeSeconds = Math.round(
-        (Date.now() - relay.startTime) / 1000
+        (Date.now() - relay.startTime) / 1000,
       );
       const paymentDetails = calculateFinalPayment(relay, runningTimeSeconds);
       const metadata = relay.metadata || {};
@@ -190,13 +192,13 @@ export const handleRelayTimeout = async (
   } catch (err) {
     logger.error(
       `!!! Error handling relay ${relayNumber} timeout:`,
-      (err as Error).message
+      (err as Error).message,
     );
   }
 };
 
 export const sendRelay = (relayNumber: number, on: boolean): Promise<void> => {
-  console.log('relayNumber', relayNumber)
+  console.log("relayNumber", relayNumber);
   return new Promise((resolve, reject) => {
     const port = getSerialPort();
 
@@ -222,7 +224,9 @@ export const sendRelay = (relayNumber: number, on: boolean): Promise<void> => {
     let targetRelay = relayNumber;
     if (brokenRelays[relayNumber - 1]) {
       targetRelay = relayNumber + RELAY_COUNT;
-      console.log(`   [Hardware] Relay ${relayNumber} rusak, switch ke ${targetRelay}`);
+      console.log(
+        `   [Hardware] Relay ${relayNumber} rusak, switch ke ${targetRelay}`,
+      );
     }
 
     const cmd = `R${targetRelay}_${on ? "ON" : "OFF"}\n`;

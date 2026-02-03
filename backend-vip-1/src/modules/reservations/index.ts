@@ -1,7 +1,6 @@
 // backend-vip-1/src/modules/reservations/index.ts
 
-export { default as reservationRouter } from "./reservation.controller";
-export { ReservationService } from "./reservation.service";
+export { default as reservationRouter } from "./router";
 export type {
   CreateReservationDto,
   UpdateReservationDto,

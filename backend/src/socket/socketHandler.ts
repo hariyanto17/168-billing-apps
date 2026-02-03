@@ -26,6 +26,7 @@ import {
   getActiveReservations,
   markReservationAsActive,
 } from "../services/reservationService";
+import { controlVip1Relay } from "../services/vip1RelayApi";
 import { ControlRelay, Reservations } from "../utils/interface";
 import { getPublicStateWithPayment } from "../utils/stateHelpers";
 
@@ -35,6 +36,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       relay,
       on,
       duration,
+      location,
       pricingTiers = [],
       promos = [],
       selectedPromoId,
@@ -44,6 +46,33 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       ...clientMetadata
     } = data;
 
+    // Route to VIP-1 if location is vip1, otherwise handle locally
+    if (location === "vip1") {
+      logger.info(
+        `[ROUTING] Routing control_relay for VIP-1 relay ${relay} to Backend-VIP-1`,
+      );
+      const result = await controlVip1Relay({
+        relay,
+        on,
+        duration,
+        paymentType,
+        ...clientMetadata,
+        pricingTiers,
+        promos,
+        selectedPromoId,
+        isExtension,
+        previousTransactionId,
+      });
+
+      if (!result.success) {
+        logger.error(
+          `[ROUTING] Failed to control VIP-1 relay: ${result.message}`,
+        );
+      }
+      return;
+    }
+
+    // Handle local VIP-2 relays
     const relayState = getRelayState();
     if (!relayState[relay]) return;
 
@@ -52,7 +81,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       clearRelayTimer(relay);
 
       // 2. Kirim perintah ke hardware
-      console.log('relay, on', relay, on)
+      console.log("relay, on", relay, on);
       await sendRelay(relay, on);
       updateRelayState(relay, { on });
 
@@ -246,7 +275,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
 
     // Listen event kontrol dari client
     socket.on("control_relay", async (data: ControlRelay) => {
-      console.log('data', data)
+      console.log("data", data);
       controlRelay(data);
     });
 

@@ -32,6 +32,7 @@ export interface ControlRelay {
   duration: number;
   paymentType: PaymentMethodEnum;
   transactionType: TransactionType;
+  location?: TransactionType; // Location for routing (vip1, vip2, PS)
   createBy: string;
   paymentOption: PaymentOptionType;
   pricingTiers: PriceTier[];
@@ -56,9 +57,9 @@ export interface Reservations {
 }
 
 export interface PrinterData {
-  peiceHour : number
-  runningTimeSeconds : number
-  cashierName : string
-  customerName : string
-  totalAmount: number
+  peiceHour: number;
+  runningTimeSeconds: number;
+  cashierName: string;
+  customerName: string;
+  totalAmount: number;
 }

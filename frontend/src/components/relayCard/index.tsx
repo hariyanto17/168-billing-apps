@@ -113,6 +113,7 @@ const RelayCard = ({
         tableId: id,
         isExtension,
         previousTransactionId: undefined,
+        location: type, // Add location field for routing (vip1, vip2, PS)
       }
 
       socket.emit('control_relay', data)
@@ -174,7 +175,7 @@ const RelayCard = ({
       return showErrorAlert('Pilih meja tujuan.')
     }
 
-    console.log('targetRelay', socket , isConnected)
+    console.log('targetRelay', socket, isConnected)
 
     if (socket && isConnected) {
       socket.emit('transfer_relay', {

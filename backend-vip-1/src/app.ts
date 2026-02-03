@@ -4,9 +4,9 @@ import express from "express";
 import os from "os";
 import { SERVER_PORT } from "./config/constants";
 
-import relaysControleRouter from "./controllers/relay";
 import transactionRouter from "./modules/transaction/router";
 import { reservationRouter } from "./modules/reservations";
+import relayRouter from "./modules/relay/router";
 import { initializeSerialPort } from "./config/serial";
 
 const app = express();
@@ -18,7 +18,7 @@ app.use(express.urlencoded({ extended: true }));
 
 initializeSerialPort();
 
-app.use("/", relaysControleRouter);
+app.use("/api/relay", relayRouter);
 app.use("/transaction", transactionRouter);
 app.use("/api/reservations", reservationRouter);
 
