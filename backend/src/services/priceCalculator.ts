@@ -26,17 +26,27 @@ export interface PaymentDetails {
 }
 
 /**
- * Menghitung hourly rate berdasarkan pricing tiers dan waktu saat ini
+ * Helper: Convert UTC timestamp ke waktu lokal Makassar (WITA/UTC+8)
  */
-export const calculateHourlyRate = (pricingTiers: PricingTier[]): number => {
+const getTimeStringInMakassar = (timeMs: number): string => {
+  const date = new Date(timeMs);
+  const makassarTime = new Date(date.toLocaleString('en-US', { timeZone: 'Asia/Makassar' }));
+  return `${String(makassarTime.getHours()).padStart(2, "0")}:${String(
+    makassarTime.getMinutes()
+  ).padStart(2, "0")}`;
+};
+
+/**
+ * Menghitung hourly rate berdasarkan pricing tiers dan waktu spesifik
+ */
+export const calculateHourlyRate = (pricingTiers: PricingTier[], timeMs?: number): number => {
   if (!pricingTiers || pricingTiers.length === 0) {
     return 0;
   }
 
-  const now = new Date();
-  const currentTime = `${String(now.getHours()).padStart(2, "0")}:${String(
-    now.getMinutes()
-  ).padStart(2, "0")}`;
+  // Gunakan waktu yang diberikan, atau waktu sekarang jika tidak ada
+  const targetTimeMs = timeMs || Date.now();
+  const currentTime = getTimeStringInMakassar(targetTimeMs);
 
   const activeTier = pricingTiers.find(({ from, to }) => {
     // Handle overnight tier (e.g., 18:00 - 02:00)
@@ -102,11 +112,11 @@ export const calculateFinalPayment = (
   relayData: any,
   runningTimeSeconds: number
 ): PaymentDetails => {
-  const { metadata = {}, pricingTiers = [], promos = [] } = relayData;
+  const { metadata = {}, pricingTiers = [], promos = [], startTime } = relayData;
   const { selectedPromoId } = metadata;
 
-  // Hitung hourly rate saat relay dimatikan
-  const hourlyRate = calculateHourlyRate(pricingTiers);
+  // Hitung hourly rate berdasarkan waktu saat relay dinyalakan (startTime)
+  const hourlyRate = calculateHourlyRate(pricingTiers, startTime);
 
   // Hitung payment
   return calculateCurrentPayment(

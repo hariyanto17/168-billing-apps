@@ -32,7 +32,12 @@ export const getPublicStateWithPayment = (relayCount: number) => {
       continue;
     }
 
-    const hourlyRate = calculateHourlyRate(r.pricingTiers || []);
+    // Hitung hourly rate berdasarkan waktu relay dinyalakan (jika ON)
+    // Jika OFF, gunakan waktu sekarang untuk menampilkan harga saat ini
+    const hourlyRate = calculateHourlyRate(
+      r.pricingTiers || [],
+      r.on && r.startTime ? r.startTime : undefined
+    );
 
     // Hitung running time dalam detik
     const runningTimeSeconds =
