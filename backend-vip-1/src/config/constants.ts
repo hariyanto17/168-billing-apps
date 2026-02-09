@@ -10,3 +10,4 @@ export const SERVER_HOST = (process.env.SERVER_HOST || "0.0.0.0").replace(
   /['";]/g,
   "",
 );
+export const mode = process.env.NODE_ENV || "production";

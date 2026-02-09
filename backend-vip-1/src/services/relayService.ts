@@ -1,8 +1,14 @@
-import { RELAY_COUNT } from "../config/constants";
+import { RELAY_COUNT, mode } from "../config/constants";
 import { getSerialPort } from "../config/serial";
 
 export const sendRelay = (relayNumber: number, on: boolean): Promise<void> => {
   return new Promise((resolve, reject) => {
+    // Skip hardware commands in development mode
+    if (mode === "development") {
+      console.log(`[Relay] 🔧 Development mode - mock relay ${relayNumber} ${on ? 'ON' : 'OFF'}`);
+      return resolve();
+    }
+
     const port = getSerialPort();
 
     if (!port || !port.isOpen) {
