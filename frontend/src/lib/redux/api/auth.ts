@@ -1,12 +1,15 @@
 import { UserDocs } from '@/utils/interface'
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
 
+const VIP1_BASE_URL =
+  process.env.NEXT_PUBLIC_VIP1_BACKEND_URL || 'http://192.168.1.57:3001'
+
 interface LoginRequest {
   email: string
   password: string
 }
 
-interface LoginResponse extends UserDocs {}
+interface LoginResponse extends UserDocs { }
 
 interface RegisterRequest {
   id: string
@@ -22,7 +25,7 @@ interface RegisterResponse {
 export const authApi = createApi({
   reducerPath: 'auth',
   baseQuery: fetchBaseQuery({
-    baseUrl: '/api',
+    baseUrl: `${VIP1_BASE_URL}/api`,
   }),
   endpoints: (builder) => ({
     login: builder.mutation<LoginResponse, LoginRequest>({

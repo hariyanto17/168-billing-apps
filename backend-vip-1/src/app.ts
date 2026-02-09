@@ -10,6 +10,7 @@ import relayRouter from "./modules/relay/router";
 import { tableRouter } from "./modules/table";
 import { promoRouter } from "./modules/promo";
 import { userRouter } from "./modules/user";
+import authRouter from "./modules/auth/router";
 import { initializeSerialPort } from "./config/serial";
 
 const app = express();
@@ -21,6 +22,7 @@ app.use(express.urlencoded({ extended: true }));
 
 initializeSerialPort();
 
+app.use("/api/auth", authRouter);
 app.use("/api/relay", relayRouter);
 app.use("/api/tables", tableRouter);
 app.use("/api/promos", promoRouter);
