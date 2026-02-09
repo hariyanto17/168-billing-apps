@@ -120,6 +120,60 @@ export const tablesPromoApi = createApi({
       }),
       invalidatesTags: ['Reservation'],
     }),
+
+    // Table Mutations
+    upsertTable: builder.mutation<Table, Partial<Table>>({
+      query: (payload) => ({
+        url: '/api/tables',
+        method: 'POST',
+        body: payload,
+      }),
+      invalidatesTags: ['Table'],
+    }),
+
+    updateTable: builder.mutation<Table, { id: string; data: Partial<Table> }>({
+      query: ({ id, data }) => ({
+        url: `/api/tables/${id}`,
+        method: 'PATCH',
+        body: data,
+      }),
+      invalidatesTags: (result, error, { id }) => [{ type: 'Table', id }, 'Table'],
+    }),
+
+    deleteTable: builder.mutation<void, string>({
+      query: (id) => ({
+        url: `/api/tables/${id}`,
+        method: 'DELETE',
+      }),
+      invalidatesTags: ['Table'],
+    }),
+
+    // Promo Mutations
+    upsertPromo: builder.mutation<Promo, Partial<Promo>>({
+      query: (payload) => ({
+        url: '/api/promos',
+        method: 'POST',
+        body: payload,
+      }),
+      invalidatesTags: ['Promo'],
+    }),
+
+    updatePromo: builder.mutation<Promo, { id: string; data: Partial<Promo> }>({
+      query: ({ id, data }) => ({
+        url: `/api/promos/${id}`,
+        method: 'PATCH',
+        body: data,
+      }),
+      invalidatesTags: (result, error, { id }) => [{ type: 'Promo', id }, 'Promo'],
+    }),
+
+    deletePromo: builder.mutation<void, string>({
+      query: (id) => ({
+        url: `/api/promos/${id}`,
+        method: 'DELETE',
+      }),
+      invalidatesTags: ['Promo'],
+    }),
   }),
 })
 
@@ -132,4 +186,10 @@ export const {
   useCreateReservationMutation,
   useUpdateReservationMutation,
   useDeleteReservationMutation,
+  useUpsertTableMutation,
+  useUpdateTableMutation,
+  useDeleteTableMutation,
+  useUpsertPromoMutation,
+  useUpdatePromoMutation,
+  useDeletePromoMutation,
 } = tablesPromoApi

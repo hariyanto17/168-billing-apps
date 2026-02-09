@@ -4,13 +4,12 @@ import DailyIncomeBarChart from '@/components/DailyIncomeBarChart'
 import HourlyVisitsChart from '@/components/HourlyVisitsChart'
 import PopularTableBarChart from '@/components/PopularTableBarChart'
 import DayOfWeekVisitsChart from '@/components/DayOfWeekVisitsChart'
-import { firestoreDb } from '@/config/firebase'
 import { RootState } from '@/lib/redux/store'
 import { getSafeDate } from '@/utils/getSafeDate'
 import { ProductItem, TransactionDoc } from '@/utils/interface'
-import { collection, getDocs, query, where } from 'firebase/firestore'
 import { useCallback, useEffect, useState } from 'react'
 import { useSelector } from 'react-redux'
+import { useGetTransactionsQuery } from '@/lib/redux/api/transactionApi'
 
 interface TransactionDetail extends TransactionDoc {
   id: string
@@ -19,10 +18,17 @@ interface TransactionDetail extends TransactionDoc {
 
 const Analysis = () => {
   const [transactions, setTransactions] = useState<TransactionDetail[]>([])
-  const [isLoading, setIsLoading] = useState(false)
   const [averageDailyIncome, setAverageDailyIncome] = useState(0)
   const { currentUser: user } = useSelector((state: RootState) => state.user)
   const [showLanscapeAllert, setShowLanscapeAllert] = useState(false)
+
+  // Calculate date range (1 month ago)
+  const oneMonthAgo = new Date()
+  oneMonthAgo.setMonth(oneMonthAgo.getMonth() - 1)
+  oneMonthAgo.setHours(0, 0, 0, 0)
+
+  // Fetch transactions from API
+  const { data: allTransactions = [], isLoading } = useGetTransactionsQuery()
 
   useEffect(() => {
     if (setShowLanscapeAllert) {
@@ -32,50 +38,39 @@ const Analysis = () => {
     }
   }, [showLanscapeAllert])
 
-  const fetchTransactions = useCallback(async () => {
-    if (!user) return
+  const processTransactions = useCallback(() => {
+    if (!user || !allTransactions.length) return
 
-    setIsLoading(true)
     try {
-      const transactionsCollection = collection(firestoreDb, 'transactions')
-
-      const oneMonthAgo = new Date()
-      oneMonthAgo.setMonth(oneMonthAgo.getMonth() - 1)
-      oneMonthAgo.setHours(0, 0, 0, 0)
-
-      let transactionsQuery
-
-      if (user.role === 'admin') {
-        transactionsQuery = query(
-          transactionsCollection,
-          where('createdAt', '>=', oneMonthAgo)
-        )
-      } else {
-        transactionsQuery = query(
-          transactionsCollection,
-          where('createBy', '==', user.name),
-          where('createdAt', '>=', oneMonthAgo)
-        )
-      }
-
-      const querySnapshot = await getDocs(transactionsQuery)
-      let fetchedTransactions = querySnapshot.docs
+      let fetchedTransactions = allTransactions
         .map((doc) => ({
           id: doc.id,
-          ...(doc.data() as TransactionDoc),
+          ...doc,
         }))
-        // membersihkan data yang totalAmount null, undefined atau 0
+        // Filter by date (1 month ago)
+        .filter((trx) => {
+          const createdAt =
+            trx.createdAt instanceof Date
+              ? trx.createdAt
+              : new Date(getSafeDate(trx.createdAt))
+          return createdAt >= oneMonthAgo
+        })
+        // Filter by user if employee
+        .filter((trx) => {
+          if (user.role === 'admin') return true
+          return trx.createBy === user.name
+        })
+        // Filter out invalid transactions
         .filter(
           (trx) =>
             trx.totalAmount !== null &&
             trx.totalAmount !== undefined &&
             trx.totalAmount !== 0
         )
-        // Membersihkan data yang tidak memiliki startTime atau endTime
+        // Filter transactions with startTime and endTime
         .filter((trx) => trx.startTime && trx.endTime) as TransactionDetail[]
 
-      // Filter berdasarkan jumlah transaksi harian
-      // Hitung rata-rata transaksi per hari
+      // Filter based on daily transaction count
       const transactionsByDate: Record<string, TransactionDetail[]> = {}
       fetchedTransactions.forEach((trx) => {
         const dateKey =
@@ -100,7 +95,7 @@ const Analysis = () => {
 
       const threshold = averageTransactionsPerDay * 0.5
 
-      // Filter transaksi berdasarkan threshold
+      // Filter transactions based on threshold
       const validDates = Object.entries(transactionsByDate)
         .filter(([, txs]) => txs.length >= threshold)
         .map(([date]) => date)
@@ -113,7 +108,7 @@ const Analysis = () => {
         return validDates.includes(dateKey)
       })
 
-      // Hitung rata-rata pendapatan harian
+      // Calculate average daily income
       const incomeByDate: Record<string, number> = {}
       fetchedTransactions.forEach((trx) => {
         const dateKey =
@@ -132,15 +127,13 @@ const Analysis = () => {
       setAverageDailyIncome(avgIncome)
       setTransactions(fetchedTransactions)
     } catch (error) {
-      console.error('Error fetching transactions: ', error)
-    } finally {
-      setIsLoading(false)
+      console.error('Error processing transactions: ', error)
     }
-  }, [user])
+  }, [user, allTransactions, oneMonthAgo])
 
   useEffect(() => {
-    fetchTransactions()
-  }, [fetchTransactions])
+    processTransactions()
+  }, [processTransactions])
 
   if (isLoading) {
     return <div className="text-center text-xl">Loading analysis...</div>

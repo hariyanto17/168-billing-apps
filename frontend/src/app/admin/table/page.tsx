@@ -1,12 +1,16 @@
 'use client'
 import Input from '@/components/input'
-import { firestoreDb } from '@/config/firebase'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
 import { RootState } from '@/lib/redux/store'
 import { ProductManagement } from '@/utils/interface'
-import { collection, doc, getDocs, setDoc, updateDoc } from 'firebase/firestore'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useSelector } from 'react-redux'
+import {
+  useGetTablesQuery,
+  useUpsertTableMutation,
+  useUpdateTableMutation,
+  type Table,
+} from '@/lib/redux/api/tablesPromoApi'
 
 interface PriceTier {
   from: string
@@ -15,85 +19,79 @@ interface PriceTier {
 }
 
 const TableManagement = () => {
-  const [tables, setTables] = useState<ProductManagement[]>([])
-  const [loading, setLoading] = useState(true)
+  const { data: tablesData = [], isLoading: loading } = useGetTablesQuery()
+  const [upsertTable] = useUpsertTableMutation()
+  const [updateTable] = useUpdateTableMutation()
   const { showSuccessAlert } = useAppDispatch()
   const { currentUser: user } = useSelector((state: RootState) => state.user)
   const [isLoading, setIsLoading] = useState(false)
 
-  const [filterType, setFilterType] = useState<'PS' | 'vip2' | 'vip1'>('PS')
+  const [filterType, setFilterType] = useState<'ps' | 'vip2' | 'vip1'>('ps')
+
+  // Convert API tables to local format
+  const tables: ProductManagement[] = tablesData.map((t) => ({
+    id: t.id,
+    name: t.name,
+    switch: t.switch,
+    type: t.type,
+    pricingTiers: t.pricingTiers,
+  }))
 
   const generateTable = async () => {
     if (user?.role !== 'admin') return
     setIsLoading(true)
-    for (let i = 0; i < 8; i++) {
-      const tableId = `vip-1-${i + 1}`
-      const tableData: Omit<ProductManagement, 'id'> = {
-        name: `VIP 1 - ${i + 1}`,
-        pricingTiers: [
-          { from: '10:00', to: '18:00', price: 35000 },
-          { from: '18:01', to: '02:00', price: 35000 },
-        ],
-        switch: i + 1,
-        type: `vip1`,
+    try {
+      for (let i = 0; i < 8; i++) {
+        const tableId = `vip-1-${i + 1}`
+        await upsertTable({
+          id: tableId,
+          name: `VIP 1 - ${i + 1}`,
+          pricingTiers: [
+            { from: '10:00', to: '18:00', price: 35000 },
+            { from: '18:01', to: '02:00', price: 35000 },
+          ],
+          switch: i + 1,
+          type: 'vip1',
+        }).unwrap()
       }
-      await setDoc(doc(firestoreDb, 'tables', tableId), tableData)
-    }
-    for (let i = 0; i < 8; i++) {
-      const tableId = `vip-2-${i + 1}`
-      const tableData: Omit<ProductManagement, 'id'> = {
-        name: `VIP 2 - ${i + 1}`,
-        pricingTiers: [
-          { from: '10:00', to: '18:00', price: 35000 },
-          { from: '18:01', to: '02:00', price: 35000 },
-        ],
-        switch: i + 1,
-        type: `vip2`,
+      for (let i = 0; i < 8; i++) {
+        const tableId = `vip-2-${i + 1}`
+        await upsertTable({
+          id: tableId,
+          name: `VIP 2 - ${i + 1}`,
+          pricingTiers: [
+            { from: '10:00', to: '18:00', price: 35000 },
+            { from: '18:01', to: '02:00', price: 35000 },
+          ],
+          switch: i + 1,
+          type: 'vip2',
+        }).unwrap()
       }
-      await setDoc(doc(firestoreDb, 'tables', tableId), tableData)
-    }
-    for (let i = 0; i < 8; i++) {
-      const tableId = `PS-${i + 1}`
-      const tableData: Omit<ProductManagement, 'id'> = {
-        name: `PS ${i + 1}`,
-        pricingTiers: [
-          { from: '10:00', to: '18:00', price: 15000 },
-          { from: '18:01', to: '04:00', price: 15000 },
-        ],
-        switch: (i % 3) + 1,
-        type: 'PS',
+      for (let i = 0; i < 8; i++) {
+        const tableId = `PS-${i + 1}`
+        await upsertTable({
+          id: tableId,
+          name: `PS ${i + 1}`,
+          pricingTiers: [
+            { from: '10:00', to: '18:00', price: 15000 },
+            { from: '18:01', to: '04:00', price: 15000 },
+          ],
+          switch: (i % 3) + 1,
+          type: 'ps',
+        }).unwrap()
       }
-      await setDoc(doc(firestoreDb, 'tables', tableId), tableData)
+      showSuccessAlert('Tabel berhasil ditambahkan!')
+    } finally {
+      setIsLoading(false)
     }
-    setIsLoading(false)
-    showSuccessAlert('Tabel berhasil ditambahkan!')
   }
 
-  useEffect(() => {
-    const tablesRef = collection(firestoreDb, 'tables')
+  const [localTables, setLocalTables] = useState<ProductManagement[]>([])
 
-    const initializeAndFetchTables = async () => {
-      setLoading(true)
-      const snapshot = await getDocs(tablesRef)
-
-      if (snapshot.empty && user?.role === 'admin') {
-        generateTable()
-      }
-
-      if (!snapshot.empty) {
-        const tablesArray = snapshot.docs
-          .map((doc) => ({
-            id: doc.id,
-            ...(doc.data() as Omit<ProductManagement, 'id'>),
-          }))
-          .sort((a, b) => a.name.localeCompare(b.name))
-        setTables(tablesArray as ProductManagement[])
-      }
-      setLoading(false)
-    }
-
-    initializeAndFetchTables()
-  }, [user])
+  // Update local state when data changes
+  useState(() => {
+    setLocalTables(tables)
+  })
 
   const handlePriceChange = (
     tableId: string,
@@ -101,7 +99,7 @@ const TableManagement = () => {
     field: keyof PriceTier,
     value: string | number
   ) => {
-    setTables((prevTables) =>
+    setLocalTables((prevTables) =>
       prevTables.map((table) =>
         table.id === tableId
           ? {
@@ -116,11 +114,19 @@ const TableManagement = () => {
   }
 
   const handleSavePrice = async (id: string) => {
-    const tableToUpdate = tables.find((table) => table.id === id)
+    const tableToUpdate = localTables.find((table) => table.id === id)
     if (tableToUpdate && tableToUpdate.pricingTiers) {
-      const tableRef = doc(firestoreDb, 'tables', id)
-      await updateDoc(tableRef, { pricingTiers: tableToUpdate.pricingTiers })
-      showSuccessAlert(`Harga untuk ${tableToUpdate.name} berhasil diperbarui!`)
+      try {
+        await updateTable({
+          id,
+          data: { pricingTiers: tableToUpdate.pricingTiers },
+        }).unwrap()
+        showSuccessAlert(
+          `Harga untuk ${tableToUpdate.name} berhasil diperbarui!`
+        )
+      } catch (error) {
+        console.error('Error updating table:', error)
+      }
     }
   }
 
@@ -134,7 +140,7 @@ const TableManagement = () => {
         Table Management
       </h1>
       <div className="mb-6 flex gap-4">
-        {(['PS', 'vip1', 'vip2'] as const).map((type) => (
+        {(['ps', 'vip1', 'vip2'] as const).map((type) => (
           <button
             key={type}
             onClick={() => setFilterType(type)}
@@ -144,7 +150,7 @@ const TableManagement = () => {
                 : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
             }`}
           >
-            {type === 'PS'
+            {type === 'ps'
               ? 'PlayStation'
               : type === 'vip1'
                 ? 'VIP 1'
@@ -155,7 +161,7 @@ const TableManagement = () => {
         ))}
       </div>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {tables
+        {(localTables.length > 0 ? localTables : tables)
           .filter((table) => table.type === filterType)
           .map((table) => (
             <div key={table.id} className="rounded-lg border p-4 shadow-sm">

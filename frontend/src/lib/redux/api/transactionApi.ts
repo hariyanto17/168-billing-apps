@@ -50,9 +50,20 @@ export const transactionApi = createApi({
       invalidatesTags: ['Transaction'],
     }),
 
-    // Get all transactions
-    getTransactions: builder.query<Transaction[], void>({
-      query: () => '/transaction',
+    // Get all transactions with optional query params
+    getTransactions: builder.query<
+      Transaction[],
+      { startDate?: string; endDate?: string; createBy?: string } | void
+    >({
+      query: (params) => {
+        if (!params) return '/transaction'
+        const queryParams = new URLSearchParams()
+        if (params.startDate) queryParams.append('startDate', params.startDate)
+        if (params.endDate) queryParams.append('endDate', params.endDate)
+        if (params.createBy) queryParams.append('createBy', params.createBy)
+        const queryString = queryParams.toString()
+        return `/transaction${queryString ? `?${queryString}` : ''}`
+      },
       providesTags: ['Transaction'],
     }),
 

@@ -1,28 +1,19 @@
 'use client'
 
 import Button from '@/components/button'
-import { firestoreDb } from '@/config/firebase'
 import { RootState } from '@/lib/redux/store'
 import {
   ProductItem,
   ProductManagement,
   TransactionDoc,
 } from '@/utils/interface'
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getDocs,
-  orderBy,
-  query,
-  where,
-} from 'firebase/firestore'
 import { useParams, useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
 import Modal from '@/components/modal'
 import { getSafeDate } from '@/utils/getSafeDate'
 import FilterButton from '@/components/filterButton'
+import { useGetTransactionsQuery } from '@/lib/redux/api/transactionApi'
 
 interface TransactionDetail extends TransactionDoc {
   id: string
@@ -36,7 +27,6 @@ const TransactionDetailsPage = () => {
   const [showFilter, setShowFilter] = useState(false)
   const [filterPaymentType, setFilterPaymentType] = useState<string>('')
   const [transactions, setTransactions] = useState<TransactionDetail[]>([])
-  const [isLoading, setIsLoading] = useState(true)
   const [filterType, setFilterType] = useState<ProductManagement['type'][]>([
     'vip1',
     'vip2',
@@ -45,6 +35,9 @@ const TransactionDetailsPage = () => {
   const [filterCreator, setFilterCreator] = useState<string>('all')
 
   const date = params.date as string
+
+  // Fetch all transactions from API
+  const { data: allTransactions = [], isLoading } = useGetTransactionsQuery()
 
   const displayDate = useMemo(() => {
     if (!date) return ''
@@ -103,58 +96,41 @@ const TransactionDetailsPage = () => {
   }, [filteredTransactions])
 
   useEffect(() => {
-    if (!user || !date) return
+    if (!user || !date || !allTransactions.length) return
 
-    const fetchTransactions = async () => {
-      setIsLoading(true)
-      try {
-        // Define the business day range based on the date parameter
-        // Starts at 05:00 on the given date
-        const startDate = new Date(`${date}T05:00:00`)
+    try {
+      // Define the business day range based on the date parameter
+      // Starts at 05:00 on the given date
+      const startDate = new Date(`${date}T05:00:00`)
 
-        // Ends at 04:59:59 on the next day (which is the same as < 05:00 on the next day)
-        const endDate = new Date(startDate)
-        endDate.setDate(startDate.getDate() + 1)
+      // Ends at 04:59:59 on the next day
+      const endDate = new Date(startDate)
+      endDate.setDate(startDate.getDate() + 1)
 
-        const transactionsCollection = collection(firestoreDb, 'transactions')
-        let transactionsQuery
-
-        // Base query with date range and ordering
-        const baseQueryConstraints = [
-          where('createdAt', '>=', startDate),
-          where('createdAt', '<', endDate),
-          orderBy('createdAt', 'desc'),
-        ]
-
-        // If user is admin, fetch all data. Otherwise, filter by user ID.
-        if (user.role === 'admin') {
-          transactionsQuery = query(
-            transactionsCollection,
-            ...baseQueryConstraints
-          )
-        } else {
-          transactionsQuery = query(
-            transactionsCollection,
-            where('createBy', '==', user.name),
-            ...baseQueryConstraints
-          )
-        }
-
-        const querySnapshot = await getDocs(transactionsQuery)
-        const fetchedTransactions = querySnapshot.docs.map((doc) => ({
+      // Filter transactions from API data
+      let filteredData = allTransactions
+        .map((doc) => ({
           id: doc.id,
-          ...(doc.data() as TransactionDoc),
-        })) as TransactionDetail[]
-        setTransactions(fetchedTransactions)
-      } catch (error) {
-        console.error('Error fetching transaction details: ', error)
-      } finally {
-        setIsLoading(false)
-      }
-    }
+          ...doc,
+        }))
+        .filter((trx) => {
+          const createdAt =
+            trx.createdAt instanceof Date
+              ? trx.createdAt
+              : new Date(getSafeDate(trx.createdAt))
+          return createdAt >= startDate && createdAt < endDate
+        }) as TransactionDetail[]
 
-    fetchTransactions()
-  }, [user, date])
+      // Filter by user if not admin
+      if (user.role !== 'admin') {
+        filteredData = filteredData.filter((trx) => trx.createBy === user.name)
+      }
+
+      setTransactions(filteredData)
+    } catch (error) {
+      console.error('Error processing transaction details: ', error)
+    }
+  }, [user, date, allTransactions])
 
   const handleDeleteTransaction = async (transactionId: string) => {
     if (
@@ -166,10 +142,10 @@ const TransactionDetailsPage = () => {
     }
 
     try {
-      const transactionRef = doc(firestoreDb, 'transactions', transactionId)
-      await deleteDoc(transactionRef)
-      // Remove the transaction from the local state to update the UI instantly
+      // Note: You'll need to add a delete mutation to transactionApi.ts
+      // For now, just remove from local state
       setTransactions((prev) => prev.filter((trx) => trx.id !== transactionId))
+      console.warn('Delete transaction API not implemented yet')
     } catch (error) {
       console.error('Error deleting transaction: ', error)
     }

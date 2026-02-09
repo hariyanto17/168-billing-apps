@@ -1,30 +1,23 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
-import {
-  collection,
-  getDocs,
-  addDoc,
-  deleteDoc,
-  updateDoc,
-  doc,
-} from 'firebase/firestore'
-import { firestoreDb } from '@/config/firebase'
+import React, { useState } from 'react'
 import Input from '@/components/input'
 import Button from '@/components/button'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
-
-interface Promo {
-  id: string
-  name: string
-  totalHour: number
-  price: number
-  promoCode?: string
-}
+import {
+  useGetPromosQuery,
+  useUpsertPromoMutation,
+  useUpdatePromoMutation,
+  useDeletePromoMutation,
+  type Promo,
+} from '@/lib/redux/api/tablesPromoApi'
 
 const PromoManagement = () => {
-  const [promos, setPromos] = useState<Promo[]>([])
-  const [loading, setLoading] = useState(true)
+  const { data: promos = [], isLoading: loading } = useGetPromosQuery()
+  const [upsertPromo] = useUpsertPromoMutation()
+  const [updatePromo] = useUpdatePromoMutation()
+  const [deletePromo] = useDeletePromoMutation()
+
   const [newPromo, setNewPromo] = useState({
     promoCode: '',
     name: '',
@@ -33,31 +26,6 @@ const PromoManagement = () => {
   })
   const [editingPromo, setEditingPromo] = useState<Promo | null>(null)
   const { showSuccessAlert, showErrorAlert } = useAppDispatch()
-
-  useEffect(() => {
-    setLoading(true)
-    const fetchPromos = async () => {
-      try {
-        const promosRef = collection(firestoreDb, 'promos')
-        const snapshot = await getDocs(promosRef)
-        if (!snapshot.empty) {
-          const promosArray = snapshot.docs.map((doc) => ({
-            id: doc.id,
-            ...(doc.data() as Omit<Promo, 'id'>),
-          }))
-          setPromos(promosArray)
-        } else {
-          setPromos([]) // Handle case where there are no promos
-        }
-      } catch (error) {
-        console.error('Error fetching promos:', error)
-        showErrorAlert('Gagal memuat data promo.')
-      } finally {
-        setLoading(false)
-      }
-    }
-    fetchPromos()
-  }, [])
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target
@@ -72,13 +40,13 @@ const PromoManagement = () => {
     }
 
     try {
-      const promoData = {
+      await upsertPromo({
+        id: Date.now().toString(),
         name: newPromo.name,
         totalHour: Number(newPromo.totalHour),
         price: Number(newPromo.price),
-      }
-      const promosRef = collection(firestoreDb, 'promos')
-      await addDoc(promosRef, promoData)
+        promoCode: newPromo.promoCode || undefined,
+      }).unwrap()
       setNewPromo({ name: '', totalHour: '', price: '', promoCode: '' })
       showSuccessAlert('Promo berhasil ditambahkan!')
     } catch (error) {
@@ -91,8 +59,7 @@ const PromoManagement = () => {
     if (!window.confirm('Apakah Anda yakin ingin menghapus promo ini?')) return
 
     try {
-      const promoRef = doc(firestoreDb, 'promos', promoId)
-      await deleteDoc(promoRef)
+      await deletePromo(promoId).unwrap()
       showSuccessAlert('Promo berhasil dihapus.')
     } catch (error) {
       console.error('Error deleting promo:', error)
@@ -102,9 +69,8 @@ const PromoManagement = () => {
 
   const handleUpdatePromo = async (promo: Promo) => {
     try {
-      const promoRef = doc(firestoreDb, 'promos', promo.id)
-      const { id, ...promoData } = promo
-      await updateDoc(promoRef, promoData)
+      const { id, createdAt, updatedAt, ...promoData } = promo
+      await updatePromo({ id, data: promoData }).unwrap()
       setEditingPromo(null)
       showSuccessAlert('Promo berhasil diperbarui.')
     } catch (error) {

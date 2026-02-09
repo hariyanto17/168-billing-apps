@@ -51,13 +51,13 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       logger.info(
         `[ROUTING] Routing control_relay for VIP-1 relay ${relay} to Backend-VIP-1`,
       );
-      
+
       // Update local state tracking for VIP-1 relay
       const relayState = getRelayState();
       if (relayState[relay]) {
         clearRelayTimer(relay);
-        
-        updateRelayState(relay, { 
+
+        updateRelayState(relay, {
           on,
           metadata: {
             ...clientMetadata,
@@ -139,7 +139,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
           `[ROUTING] Failed to control VIP-1 relay: ${result.message}`,
         );
       }
-      
+
       return;
     }
 

@@ -6,14 +6,6 @@ import useReservations from '@/hooks/useReservations'
 import { RootState } from '@/lib/redux/store'
 import { useState } from 'react'
 import { useSelector } from 'react-redux'
-import {
-  addDoc,
-  collection,
-  deleteDoc,
-  doc,
-  updateDoc,
-} from 'firebase/firestore'
-import { firestoreDb } from '@/config/firebase'
 import Input from '@/components/input'
 import Modal from '@/components/modal'
 import {
@@ -69,7 +61,7 @@ const ReservationComponents = () => {
         createdAt: new Date(),
       }
 
-      // add validasi di sini, jika suda ada data untuk meja dan jam yang sama, tampilkan alert dan batalkan penyimpanan
+      // Validasi: check for reservation conflicts
       const isConflict = reservations.some(
         (res) =>
           res.tableNumber === reservationData.tableNumber &&
@@ -85,32 +77,17 @@ const ReservationComponents = () => {
         return
       }
 
-      // Employee: use RTK Query mutation
-      if (user.role === 'employee') {
-        if (editingId) {
-          const { createdAt, ...updateData } = reservationData
-          await updateReservation({
-            id: editingId,
-            data: updateData,
-          }).unwrap()
-          showSuccessAlert('Reservasi berhasil diperbarui!')
-        } else {
-          await createReservation(reservationData).unwrap()
-          showSuccessAlert('Reservasi berhasil ditambahkan!')
-        }
-      }
-      // Admin: use Firestore
-      else if (user.role === 'admin') {
-        if (editingId) {
-          const docRef = doc(firestoreDb, 'reservations', editingId)
-          const { createdAt, ...updateData } = reservationData
-          await updateDoc(docRef, updateData)
-          showSuccessAlert('Reservasi berhasil diperbarui!')
-        } else {
-          const reservationsRef = collection(firestoreDb, 'reservations')
-          await addDoc(reservationsRef, reservationData)
-          showSuccessAlert('Reservasi berhasil ditambahkan!')
-        }
+      // Use API for both admin and employee
+      if (editingId) {
+        const { createdAt, ...updateData } = reservationData
+        await updateReservation({
+          id: editingId,
+          data: updateData,
+        }).unwrap()
+        showSuccessAlert('Reservasi berhasil diperbarui!')
+      } else {
+        await createReservation(reservationData).unwrap()
+        showSuccessAlert('Reservasi berhasil ditambahkan!')
       }
 
       fetchReservations()
@@ -138,15 +115,7 @@ const ReservationComponents = () => {
   const handleDelete = async (id: string) => {
     if (confirm('Apakah Anda yakin ingin menghapus reservasi ini?')) {
       try {
-        // Employee: use RTK Query mutation
-        if (user?.role === 'employee') {
-          await deleteReservation(id).unwrap()
-        }
-        // Admin: use Firestore
-        else if (user?.role === 'admin') {
-          await deleteDoc(doc(firestoreDb, 'reservations', id))
-        }
-
+        await deleteReservation(id).unwrap()
         showSuccessAlert('Reservasi berhasil dihapus')
         fetchReservations()
       } catch (error) {
