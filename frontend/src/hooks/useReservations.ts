@@ -18,12 +18,6 @@ const useReservations = () => {
   const { socket: socketVip1, isSocketConnected: isVip1Connected } = useSocket(
     process.env.NEXT_PUBLIC_SOCKET_VIP1_URL
   )
-  const { socket: socketVip2, isSocketConnected: isVip2Connected } = useSocket(
-    process.env.NEXT_PUBLIC_SOCKET_VIP2_URL
-  )
-  const { socket: socketPS, isSocketConnected: isPsConnected } = useSocket(
-    process.env.NEXT_PUBLIC_SOCKET_PS_URL
-  )
 
   const fetchReservations = useCallback(async () => {
     if (!currentUser) return
@@ -63,30 +57,16 @@ const useReservations = () => {
       setReservations(data)
 
       // Sync to backend via socket
-      const psData = data.filter((item: any) => item.location === 'PS')
       const vip1Data = data.filter((item: any) => item.location === 'vip1')
-      const vip2Data = data.filter((item: any) => item.location === 'vip2')
 
-      if (isPsConnected && socketPS) socketPS.emit('sync_reservations', psData)
       if (isVip1Connected && socketVip1)
         socketVip1.emit('sync_reservations', vip1Data)
-      if (isVip2Connected && socketVip2)
-        socketVip2.emit('sync_reservations', vip2Data)
     } catch (error) {
       console.error('Error fetching reservations:', error)
     } finally {
       setLoading(false)
     }
-  }, [
-    currentUser,
-    socketPS,
-    socketVip1,
-    socketVip2,
-    isPsConnected,
-    isVip1Connected,
-    isVip2Connected,
-    apiReservations,
-  ])
+  }, [currentUser, socketVip1, isVip1Connected, apiReservations])
 
   useEffect(() => {
     fetchReservations()
