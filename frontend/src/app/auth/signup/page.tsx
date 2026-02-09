@@ -2,18 +2,19 @@
 
 import Button from '@/components/button'
 import Input from '@/components/input'
-import { firebaseAuth, firestoreDb } from '@/config/firebase'
 import { useForm } from '@/hooks/useForm'
 import { errorMessage } from '@/utils/errorMessage'
-import { createUserWithEmailAndPassword } from 'firebase/auth'
-import { doc, setDoc, serverTimestamp } from 'firebase/firestore'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { SignUpFormValues } from './interface'
 import { validateSignup } from './validation'
+import { useRegisterMutation } from '@/lib/redux/api/auth'
+import { useAppDispatch } from '@/hooks/useAppDispatch'
 
 const Signup = () => {
   const router = useRouter()
+  const [register] = useRegisterMutation()
+  const { showSuccessAlert } = useAppDispatch()
 
   const {
     formData,
@@ -35,27 +36,20 @@ const Signup = () => {
 
   const onSubmit = async (values: SignUpFormValues) => {
     try {
-      // create auth user
-      const userCredential = await createUserWithEmailAndPassword(
-        firebaseAuth,
-        values.email,
-        values.password
-      )
-      const user = userCredential.user
-
-      // save user data to Firestore
-      await setDoc(doc(firestoreDb, 'users', user.uid), {
+      // Register via VIP-1 PostgreSQL API
+      await register({
+        id: Date.now().toString(), // Generate unique ID
         name: values.name,
         email: values.email,
-        role: 'employee',
-        isActive: false,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      })
+        password: values.password,
+      }).unwrap()
 
+      showSuccessAlert(
+        'Registrasi berhasil! Silakan login setelah akun Anda diaktifkan oleh admin.'
+      )
       resetForm()
       router.push('/auth/signin')
-    } catch (error: unknown) {
+    } catch (error: any) {
       const message = errorMessage(error)
       setErrors((prev) => ({
         ...prev,
