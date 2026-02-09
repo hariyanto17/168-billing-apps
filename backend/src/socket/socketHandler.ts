@@ -51,6 +51,76 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       logger.info(
         `[ROUTING] Routing control_relay for VIP-1 relay ${relay} to Backend-VIP-1`,
       );
+      
+      // Update local state tracking for VIP-1 relay
+      const relayState = getRelayState();
+      if (relayState[relay]) {
+        clearRelayTimer(relay);
+        
+        updateRelayState(relay, { 
+          on,
+          metadata: {
+            ...clientMetadata,
+            selectedPromoId,
+            previousTransactionId,
+          },
+          pricingTiers,
+          promos,
+        });
+
+        // Set start/endTime for state tracking
+        if (on) {
+          const nowMs = Date.now();
+          const currentState = relayState[relay];
+          const newStartTime =
+            isExtension && currentState?.on && currentState?.startTime
+              ? currentState.startTime
+              : nowMs;
+
+          updateRelayState(relay, {
+            startTime: newStartTime,
+          });
+
+          // Set timer if duration is provided
+          if (
+            typeof duration === "number" &&
+            duration > 0 &&
+            Number.isFinite(duration)
+          ) {
+            let targetEndTime = Date.now() + duration;
+
+            if (
+              isExtension &&
+              currentState &&
+              currentState.endTime &&
+              currentState.endTime > Date.now()
+            ) {
+              targetEndTime = currentState.endTime + duration;
+            }
+
+            const delay = Math.max(0, targetEndTime - Date.now());
+            const timer = setTimeout(() => {
+              // On timeout, just reset state (no transaction save for VIP-1, handled by VIP-1 backend)
+              resetRelay(relay);
+              saveStateToFile();
+              broadcastFn();
+            }, delay);
+
+            updateRelayState(relay, {
+              endTime: targetEndTime,
+              timer,
+            });
+          }
+        } else {
+          // Relay turned off
+          resetRelay(relay);
+        }
+
+        saveStateToFile();
+        broadcastFn();
+      }
+
+      // Forward to VIP-1 API
       const result = await controlVip1Relay({
         relay,
         on,
@@ -69,6 +139,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
           `[ROUTING] Failed to control VIP-1 relay: ${result.message}`,
         );
       }
+      
       return;
     }
 

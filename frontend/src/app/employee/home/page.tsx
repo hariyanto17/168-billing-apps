@@ -31,58 +31,29 @@ const Home = () => {
   // Sync reservations on mount (login)
   useReservations()
 
-  // Inisialisasi 3 koneksi socket untuk masing-masing tipe
-  const {
-    socket: socketVip1,
-    isSocketConnected: isConnectedVip1,
-    reconnectAttempt: reconnectVip1,
-  } = useSocket(process.env.NEXT_PUBLIC_SOCKET_VIP1_URL)
-  const {
-    socket: socketVip2,
-    isSocketConnected: isConnectedVip2,
-    reconnectAttempt: reconnectVip2,
-  } = useSocket(process.env.NEXT_PUBLIC_SOCKET_VIP2_URL)
-  const {
-    socket: socketPS,
-    isSocketConnected: isConnectedPS,
-    reconnectAttempt: reconnectPS,
-  } = useSocket(process.env.NEXT_PUBLIC_SOCKET_PS_URL)
+  // Single socket connection to Backend-VIP2
+  // VIP-2 socket will handle routing to VIP-1 API based on location
+  const { socket, isSocketConnected, reconnectAttempt } = useSocket(
+    process.env.NEXT_PUBLIC_SOCKET_VIP2_URL
+  )
 
-  // Tentukan socket mana yang akan digunakan berdasarkan filterType yang aktif
+  // Connection status display based on filter type
   const currentSocketData = useMemo(() => {
-    if (filterType === 'PS')
-      return {
-        socket: socketPS,
-        isConnected: isConnectedPS,
-        reconnectAttempt: reconnectPS,
-        name: 'PlayStation',
-      }
-    if (filterType === 'vip2')
-      return {
-        socket: socketVip2,
-        isConnected: isConnectedVip2,
-        reconnectAttempt: reconnectVip2,
-        name: 'VIP 2',
-      }
-    // Default ke vip1
-    return {
-      socket: socketVip1,
-      isConnected: isConnectedVip1,
-      reconnectAttempt: reconnectVip1,
-      name: 'VIP 1',
+    const baseData = {
+      socket,
+      isConnected: isSocketConnected,
+      reconnectAttempt,
     }
-  }, [
-    filterType,
-    socketPS,
-    isConnectedPS,
-    reconnectPS,
-    socketVip2,
-    isConnectedVip2,
-    reconnectVip2,
-    socketVip1,
-    isConnectedVip1,
-    reconnectVip1,
-  ])
+
+    if (filterType === 'PS') {
+      return { ...baseData, name: 'PlayStation' }
+    }
+    if (filterType === 'vip2') {
+      return { ...baseData, name: 'VIP 2' }
+    }
+    // VIP-1 also uses VIP-2 socket (routing handled by backend)
+    return { ...baseData, name: 'VIP 1' }
+  }, [filterType, socket, isSocketConnected, reconnectAttempt])
 
   useEffect(() => {
     const processData = () => {
