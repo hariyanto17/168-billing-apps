@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
 import RelayCard from '@/components/relayCard'
+import ConnectionStatus from '@/components/ConnectionStatus'
 
 const Home = () => {
   const [filterType, setFilterType] = useState<'PS' | 'vip2' | 'vip1'>('vip1')
@@ -25,32 +26,35 @@ const Home = () => {
 
   // Inisialisasi 3 koneksi socket untuk masing-masing tipe
   // Pastikan Anda mengupdate hook useSocket agar menerima parameter URL
-  const { socket: socketVip1, isSocketConnected: isConnectedVip1 } = useSocket(
+  const { socket: socketVip1, isSocketConnected: isConnectedVip1, reconnectAttempt: reconnectVip1 } = useSocket(
     process.env.NEXT_PUBLIC_SOCKET_VIP1_URL
   )
-  const { socket: socketVip2, isSocketConnected: isConnectedVip2 } = useSocket(
+  const { socket: socketVip2, isSocketConnected: isConnectedVip2, reconnectAttempt: reconnectVip2 } = useSocket(
     process.env.NEXT_PUBLIC_SOCKET_VIP2_URL
   )
-  const { socket: socketPS, isSocketConnected: isConnectedPS } = useSocket(
+  const { socket: socketPS, isSocketConnected: isConnectedPS, reconnectAttempt: reconnectPS } = useSocket(
     process.env.NEXT_PUBLIC_SOCKET_PS_URL
   )
 
   // Tentukan socket mana yang akan digunakan berdasarkan filterType yang aktif
   const currentSocketData = useMemo(() => {
     if (filterType === 'PS')
-      return { socket: socketPS, isConnected: isConnectedPS }
+      return { socket: socketPS, isConnected: isConnectedPS, reconnectAttempt: reconnectPS, name: 'PlayStation' }
     if (filterType === 'vip2')
-      return { socket: socketVip2, isConnected: isConnectedVip2 }
+      return { socket: socketVip2, isConnected: isConnectedVip2, reconnectAttempt: reconnectVip2, name: 'VIP 2' }
     // Default ke vip1
-    return { socket: socketVip1, isConnected: isConnectedVip1 }
+    return { socket: socketVip1, isConnected: isConnectedVip1, reconnectAttempt: reconnectVip1, name: 'VIP 1' }
   }, [
     filterType,
     socketPS,
     isConnectedPS,
+    reconnectPS,
     socketVip2,
     isConnectedVip2,
+    reconnectVip2,
     socketVip1,
     isConnectedVip1,
+    reconnectVip1,
   ])
 
   useEffect(() => {
@@ -111,6 +115,13 @@ const Home = () => {
 
   return (
     <div className="container mx-auto py-2">
+      {/* Connection Status Indicator */}
+      <ConnectionStatus
+        isConnected={currentSocketData.isConnected}
+        serverName={currentSocketData.name}
+        reconnectAttempt={currentSocketData.reconnectAttempt}
+      />
+      
       <div className="flex justify-between">
         <h1 className="text-accent-silver mb-8 text-center text-xl font-bold">
           Daftar Meja Biliar

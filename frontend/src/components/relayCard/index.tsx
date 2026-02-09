@@ -97,28 +97,34 @@ const RelayCard = ({
     duration: number,
     isExtension = false
   ) => {
-    if (socket && isConnected) {
-      const data = {
-        customerName,
-        relay: relaySwitch,
-        on: targetStatus,
-        duration: duration,
-        paymentType: paymentMethod,
-        transactionType: type,
-        createBy: user.name,
-        paymentOption,
-        pricingTiers,
-        promos,
-        selectedPromoId,
-        tableId: id,
-        isExtension,
-        previousTransactionId: undefined,
-      }
-
-      socket.emit('control_relay', data)
-    } else {
-      showWarningAlert('Koneksi ke server terputus.')
+    if (!socket) {
+      showWarningAlert('Socket belum diinisialisasi. Silakan refresh halaman.')
+      return
     }
+    
+    if (!isConnected) {
+      showWarningAlert('Koneksi ke server terputus. Menunggu reconnect...')
+      return
+    }
+    
+    const data = {
+      customerName,
+      relay: relaySwitch,
+      on: targetStatus,
+      duration: duration,
+      paymentType: paymentMethod,
+      transactionType: type,
+      createBy: user.name,
+      paymentOption,
+      pricingTiers,
+      promos,
+      selectedPromoId,
+      tableId: id,
+      isExtension,
+      previousTransactionId: undefined,
+    }
+
+    socket.emit('control_relay', data)
   }
 
   const handleStartPayNow = () => {
@@ -176,16 +182,22 @@ const RelayCard = ({
 
     console.log('targetRelay', socket , isConnected)
 
-    if (socket && isConnected) {
-      socket.emit('transfer_relay', {
-        fromRelay: relaySwitch,
-        toRelay: Number(targetRelay),
-      })
-      setIsTransferring(false)
-      setTargetRelay('')
-    } else {
-      showWarningAlert('Koneksi ke server terputus.')
+    if (!socket) {
+      showWarningAlert('Socket belum diinisialisasi. Silakan refresh halaman.')
+      return
     }
+    
+    if (!isConnected) {
+      showWarningAlert('Koneksi ke server terputus. Menunggu reconnect...')
+      return
+    }
+    
+    socket.emit('transfer_relay', {
+      fromRelay: relaySwitch,
+      toRelay: Number(targetRelay),
+    })
+    setIsTransferring(false)
+    setTargetRelay('')
   }
 
   return (

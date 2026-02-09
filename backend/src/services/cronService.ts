@@ -24,8 +24,7 @@ const cleanupOldReservations = async () => {
 
       if (createdAtDate < twentyFourHoursAgo) {
         logger.info(
-          `Deleting reservation ${
-            reservation.id
+          `Deleting reservation ${reservation.id
           } created at ${createdAtDate.toISOString()}`
         );
         await deleteReservationById(reservation.id);
@@ -103,7 +102,7 @@ const syncUnsyncedTransactions = async () => {
 
         // Mark as synced in VIP backend
         await vipBackendApi.patch(`/transaction/sync/${transaction.id}`);
-        
+
         successCount++;
         logger.info(`Successfully synced transaction ${transaction.id}`);
       } catch (error: any) {
@@ -124,12 +123,12 @@ const syncUnsyncedTransactions = async () => {
   }
 };
 
-export const startTransactionSyncCron = () => {
-  // '30 * * * *' = jalankan setiap jam pada menit ke-30 (1:30, 2:30, 3:30, dst.)
-  cron.schedule("30 * * * *", syncUnsyncedTransactions, {
-    timezone: "Asia/Jakarta",
-  });
-  logger.info(
-    "Transaction sync cron job scheduled to run every hour at :30 (Asia/Jakarta)."
-  );
-};
+// export const startTransactionSyncCron = () => {
+//   // '30 * * * *' = jalankan setiap jam pada menit ke-30 (1:30, 2:30, 3:30, dst.)
+//   cron.schedule("30 * * * *", syncUnsyncedTransactions, {
+//     timezone: "Asia/Jakarta",
+//   });
+//   logger.info(
+//     "Transaction sync cron job scheduled to run every hour at :30 (Asia/Jakarta)."
+//   );
+// };

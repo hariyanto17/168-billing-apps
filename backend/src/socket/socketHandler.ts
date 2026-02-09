@@ -48,9 +48,27 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       // 1. Bersihkan timer lama jika ada
       clearRelayTimer(relay);
 
-      // 2. Kirim perintah ke hardware
+      // 2. Kirim perintah ke hardware dengan retry
       console.log('relay, on', relay, on)
-      await sendRelay(relay, on);
+      let retryCount = 0;
+      let hardwareSuccess = false;
+
+      while (retryCount < 3 && !hardwareSuccess) {
+        try {
+          await sendRelay(relay, on);
+          hardwareSuccess = true;
+          logger.info(`[Hardware] Relay ${relay} berhasil diubah ke ${on ? 'ON' : 'OFF'}`);
+        } catch (hwError: any) {
+          retryCount++;
+          logger.error(`[Hardware] Retry ${retryCount}/3 - Gagal mengubah relay ${relay}: ${hwError.message || hwError}`);
+          if (retryCount >= 3) {
+            throw new Error(`Hardware command failed after 3 retries: ${hwError.message}`);
+          }
+          // Wait 500ms before retry
+          await new Promise(resolve => setTimeout(resolve, 500));
+        }
+      }
+
       updateRelayState(relay, { on });
 
       if (on) {
@@ -115,13 +133,6 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
             promoName: paymentDetails.promoName || undefined,
             paymentType,
           });
-          // printerService({
-          //   cashierName: safeMetadata.createBy,
-          //   customerName: safeMetadata.customerName,
-          //   peiceHour: paymentDetails.hourlyRate || 0,
-          //   runningTimeSeconds: runningTimeSeconds,
-          //   totalAmount: finalAmount
-          // })
         } else {
           logger.warn(
             `   [Warning] Relay ${relay} off event but no startTime in state. Skipping transaction.`,
@@ -168,8 +179,31 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       // 5. Broadcast perubahan status ke semua client
       console.log("   Broadcasting changes now...");
       broadcastFn();
-    } catch (err) {
-      logger.error("!!! Error in 'control_relay' handler:", err);
+    } catch (err: any) {
+      logger.error("!!! Error in 'control_relay' handler:", err.message || err);
+
+      // Cleanup: Clear timer yang mungkin sudah di-set
+      clearRelayTimer(relay);
+
+      // Reset state ke kondisi aman jika hardware command gagal
+      if (!err.message?.includes('Hardware command failed')) {
+        // Jika bukan hardware error, reset state
+        resetRelay(relay);
+        saveStateToFile();
+        broadcastFn();
+      } else {
+        // Jika hardware error, coba sync state dengan hardware actual
+        logger.warn(`[Recovery] Hardware command failed for relay ${relay}, attempting state recovery...`);
+        try {
+          // Force hardware to safe state (OFF)
+          await sendRelay(relay, false).catch(() => { });
+          resetRelay(relay);
+          saveStateToFile();
+          broadcastFn();
+        } catch (recoveryErr) {
+          logger.error(`[Recovery] Failed to recover relay ${relay}:`, recoveryErr);
+        }
+      }
     }
   };
 
