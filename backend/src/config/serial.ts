@@ -1,5 +1,5 @@
 import { SerialPort } from "serialport";
-import { DEFAULT_PORT, SERIAL_BAUD_RATE } from "./constants";
+import { DEFAULT_PORT, SERIAL_BAUD_RATE, mode } from "./constants";
 import { logger } from "../services/logger";
 
 let port: SerialPort | null = null;
@@ -25,6 +25,12 @@ const attemptReconnect = () => {
 };
 
 export const initializeSerialPort = (): SerialPort | null => {
+  // Skip serial port initialization in development mode
+  if (mode === "development") {
+    console.log("[Serial] 🔧 Development mode - skipping serial port initialization");
+    return null;
+  }
+
   const portPath = DEFAULT_PORT;
 
   try {

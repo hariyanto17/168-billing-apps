@@ -14,6 +14,7 @@ import {
   MIN_TRANSACTION_AMOUNT,
   RELAY_COUNT,
   STATE_FILE,
+  mode,
 } from "../config/constants";
 import { getSerialPort } from "../config/serial";
 import { saveTransaction } from "./firebaseService";
@@ -243,6 +244,12 @@ export const handleRelayTimeout = async (
 export const sendRelay = (relayNumber: number, on: boolean): Promise<void> => {
   console.log("relayNumber", relayNumber);
   return new Promise((resolve, reject) => {
+    // Skip hardware commands in development mode
+    if (mode === "development") {
+      console.log(`[Relay] 🔧 Development mode - mock relay ${relayNumber} ${on ? 'ON' : 'OFF'}`);
+      return resolve();
+    }
+
     const port = getSerialPort();
 
     if (!port || !port.isOpen) {

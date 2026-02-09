@@ -4,6 +4,7 @@ import escpos from "escpos";
 import USB from "escpos-usb";
 import path from "path";
 import { PrinterData } from "../utils/interface";
+import { mode } from "../config/constants";
 
 escpos.USB = USB;
 
@@ -15,6 +16,13 @@ let isPrinterAvailable = false;
  * Initialize printer on startup
  */
 export const initializePrinter = () => {
+  // Skip printer initialization in development mode
+  if (mode === "development") {
+    console.log("[Printer] 🔧 Development mode - skipping printer initialization");
+    isPrinterAvailable = false;
+    return;
+  }
+
   try {
     device = new escpos.USB();
     printer = new escpos.Printer(device);
@@ -53,7 +61,14 @@ function setPaperWidth(printer: escpos.Printer) {
   printer.raw(Buffer.from([0x1d, 0x57, nL, nH]));
 }
 
-export const printerService = ({cashierName, customerName, peiceHour, runningTimeSeconds, totalAmount, roomName, table} : PrinterData) => {
+export const printerService = ({ cashierName, customerName, peiceHour, runningTimeSeconds, totalAmount, roomName, table }: PrinterData) => {
+  // Skip printing in development mode
+  if (mode === "development") {
+    console.log("[Printer] 🔧 Development mode - skipping print operation");
+    console.log("[Printer] Mock print data:", { cashierName, customerName, table, totalAmount });
+    return;
+  }
+
   // Always try to initialize if not available
   if (!isPrinterAvailable || !device || !printer) {
     try {
@@ -87,53 +102,53 @@ export const printerService = ({cashierName, customerName, peiceHour, runningTim
 
       setPaperWidth(printer!);
 
-      escpos.Image.load(imagePath, (image : any) => {
-      // ================= LOGO =================
-      printer!.align("CT");
-      printer!.image(image, "D24");
+      escpos.Image.load(imagePath, (image: any) => {
+        // ================= LOGO =================
+        printer!.align("CT");
+        printer!.image(image, "D24");
 
-      // ================= HEADER =================
-      printer!
-        .feed(1)
-        .text("168 BILLIARD & CAFE")
-        .text("Jl. Jend. Sudirman")
-        .text("Kabupaten Bone")
-        .text("WA Admin: 085175174604")
-        .text("--------------------------------");
+        // ================= HEADER =================
+        printer!
+          .feed(1)
+          .text("168 BILLIARD & CAFE")
+          .text("Jl. Jend. Sudirman")
+          .text("Kabupaten Bone")
+          .text("WA Admin: 085175174604")
+          .text("--------------------------------");
 
-      // ================= INFO =================
-      printer!.align("LT");
-      printer!.text(`Kasir   : ${cashierName}`);
-      printer!.text(`Customer: ${customerName}`);
-      printer!.text(`Tanggal : ${new Date().toLocaleString("id-ID")}`);
-      printer!.text(`Ruangan : ${roomName}`);
-      printer!.text(`Meja.   : ${table}`);
-      printer!.text("--------------------------------");
+        // ================= INFO =================
+        printer!.align("LT");
+        printer!.text(`Kasir   : ${cashierName}`);
+        printer!.text(`Customer: ${customerName}`);
+        printer!.text(`Tanggal : ${new Date().toLocaleString("id-ID")}`);
+        printer!.text(`Ruangan : ${roomName}`);
+        printer!.text(`Meja.   : ${table}`);
+        printer!.text("--------------------------------");
 
-      // ================= BILLING =================
+        // ================= BILLING =================
 
-      printer!.text("Meja Billiard");
-      printer!.text(`${hours} Jam, ${minutes} Menit x ${peiceHour.toLocaleString("id-ID")}`);
-      printer!.text("--------------------------------");
+        printer!.text("Meja Billiard");
+        printer!.text(`${hours} Jam, ${minutes} Menit x ${peiceHour.toLocaleString("id-ID")}`);
+        printer!.text("--------------------------------");
 
-      // ================= TOTAL =================
-      printer!.align("RT");
-      printer!.text(`TOTAL : Rp ${totalAmount.toLocaleString("id-ID")}`);
-      printer!.text("--------------------------------");
+        // ================= TOTAL =================
+        printer!.align("RT");
+        printer!.text(`TOTAL : Rp ${totalAmount.toLocaleString("id-ID")}`);
+        printer!.text("--------------------------------");
 
-      // ================= FOOTER =================
-      printer!.align("CT");
-      printer!
-        .feed(1)
-        .text("Penasaran dengan skor kemarin?")
-        .text("Balaskan dendammu di meja besok!")
-                .feed(1)
-        .text("Terima kasih telah bermain")
-        .text("Selamat datang kembali")
-        .feed(2)
-        .cut()
-        .close();
-    });
+        // ================= FOOTER =================
+        printer!.align("CT");
+        printer!
+          .feed(1)
+          .text("Penasaran dengan skor kemarin?")
+          .text("Balaskan dendammu di meja besok!")
+          .feed(1)
+          .text("Terima kasih telah bermain")
+          .text("Selamat datang kembali")
+          .feed(2)
+          .cut()
+          .close();
+      });
     });
   } catch (error) {
     console.error("❌ Gagal mengakses printer:", error);
