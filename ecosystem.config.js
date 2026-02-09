@@ -4,7 +4,7 @@ module.exports = {
         script: "yarn",
         args: "start",
         env: {
-            PORT: 1997,
+            PORT: 1168,
             HOST: "0.0.0.0"
         },
         exp_backoff_restart_delay: 100,

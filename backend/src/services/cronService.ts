@@ -25,9 +25,8 @@ const cleanupOldReservations = async () => {
 
       if (createdAtDate < twentyFourHoursAgo) {
         logger.info(
-          `Deleting reservation ${
-            reservation.id
-          } created at ${createdAtDate.toISOString()}`,
+          `Deleting reservation ${reservation.id
+          } created at ${createdAtDate.toISOString()}`
         );
         await deleteReservationById(reservation.id);
         deletedCount++;
@@ -127,30 +126,12 @@ const syncUnsyncedTransactions = async () => {
   }
 };
 
-export const startTransactionSyncCron = () => {
-  // '30 * * * *' = jalankan setiap jam pada menit ke-30 (1:30, 2:30, 3:30, dst.)
-  cron.schedule("30 * * * *", syncUnsyncedTransactions, {
-    timezone: "Asia/Jakarta",
-  });
-  logger.info(
-    "Transaction sync cron job scheduled to run every hour at :30 (Asia/Jakarta).",
-  );
-};
-
-// Fungsi untuk sync master data Firestore -> PostgreSQL via cron
-const syncFirestoreMasterData = async () => {
-  logger.info("Running cron job: Syncing Firestore master data...");
-  await syncTablesOnce();
-  await syncPromosOnce();
-  await syncUsersOnce();
-};
-
-export const startFirestoreSyncCron = () => {
-  // '*/5 * * * *' = setiap 5 menit
-  cron.schedule("*/5 * * * *", syncFirestoreMasterData, {
-    timezone: "Asia/Jakarta",
-  });
-  logger.info(
-    "Firestore sync cron job scheduled to run every 5 minutes (Asia/Jakarta).",
-  );
-};
+// export const startTransactionSyncCron = () => {
+//   // '30 * * * *' = jalankan setiap jam pada menit ke-30 (1:30, 2:30, 3:30, dst.)
+//   cron.schedule("30 * * * *", syncUnsyncedTransactions, {
+//     timezone: "Asia/Jakarta",
+//   });
+//   logger.info(
+//     "Transaction sync cron job scheduled to run every hour at :30 (Asia/Jakarta)."
+//   );
+// };

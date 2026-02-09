@@ -15,14 +15,10 @@ import { initializeFirebase } from "./config/firebase";
 import { initializeSerialPort } from "./config/serial";
 
 // Service imports
-import {
-  startReservationCleanupCron,
-  startTransactionSyncCron,
-  startFirestoreSyncCron,
-} from "./services/cronService";
+import { startReservationCleanupCron } from "./services/cronService";
 import { loadStateFromFile, saveStateToFile } from "./services/relayService";
 import { getRelayState, initializeRelayState } from "./services/relayState";
-import { cleanupFirestoreSync } from "./services/firebaseSync";
+import { initializePrinter, checkPrinterAvailable } from "./services/printer";
 
 // Price calculator imports
 
@@ -33,10 +29,13 @@ import { setupSocketHandlers } from "./socket/socketHandler";
 import { getPublicStateWithPayment } from "./utils/stateHelpers";
 
 // Route imports
+import printerRoutes from "./routes/printerRoutes";
+import healthRoutes from "./routes/healthRoutes";
 
 // ===== INITIALIZE APP =====
 const app = express();
 app.use(cors());
+app.use(express.json());
 dotenv.config();
 
 const httpServer = createServer(app);
@@ -57,13 +56,20 @@ initializeFirebase();
 // Initialize Serial Port
 initializeSerialPort();
 
+// Initialize Printer
+initializePrinter();
+if (checkPrinterAvailable()) {
+  console.log("✅ Printer siap digunakan untuk transaksi.");
+} else {
+  console.log("⚠️  Printer tidak tersedia - transaksi akan tetap diproses tanpa print.");
+}
+
 // Initialize Relay State
 initializeRelayState();
 
 // Initialize Cron Jobs
 startReservationCleanupCron();
-startTransactionSyncCron();
-startFirestoreSyncCron();
+// startTransactionSyncCron(); // Commented out - VIP backend endpoint not ready
 
 // ===== HELPER FUNCTIONS =====
 
@@ -76,6 +82,10 @@ const broadcast = () => {
     io.emit(`relay${i}Update`, state[i]);
   }
 };
+
+// ===== API ROUTES =====
+app.use("/api", printerRoutes);
+app.use("/api", healthRoutes);
 
 // ===== SETUP SOCKET HANDLERS =====
 setupSocketHandlers(io, broadcast);
@@ -93,6 +103,8 @@ setInterval(() => {
   );
   if (hasActiveTimer) {
     broadcast();
+    // Simpan state ke file secara berkala untuk backup jika mati lampu
+    saveStateToFile();
   }
 }, BROADCAST_INTERVAL);
 
@@ -104,14 +116,12 @@ httpServer.listen(Number(SERVER_PORT), SERVER_HOST, () => {
 // ===== GRACEFUL SHUTDOWN =====
 process.on("SIGINT", () => {
   console.log("\n=> Server shutting down...");
-  cleanupFirestoreSync();
   saveStateToFile();
   process.exit(0);
 });
 
 process.on("SIGTERM", () => {
   console.log("\n=> Server shutting down...");
-  cleanupFirestoreSync();
   saveStateToFile();
   process.exit(0);
 });

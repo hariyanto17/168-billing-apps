@@ -9,13 +9,40 @@ escpos.USB = USB;
 
 let device: any = null;
 let printer: escpos.Printer | null = null;
+let isPrinterAvailable = false;
 
-try {
-  device = new escpos.USB();
-  printer = new escpos.Printer(device);
-} catch (error) {
-  console.warn("⚠️ Printer USB tidak terdeteksi saat startup.");
-}
+/**
+ * Initialize printer on startup
+ */
+export const initializePrinter = () => {
+  try {
+    device = new escpos.USB();
+    printer = new escpos.Printer(device);
+    isPrinterAvailable = true;
+    console.log("✅ Printer USB terdeteksi dan siap digunakan.");
+  } catch (error) {
+    isPrinterAvailable = false;
+    console.warn("⚠️ Printer USB tidak terdeteksi saat startup.");
+  }
+};
+
+/**
+ * Check if printer is available
+ */
+export const checkPrinterAvailable = (): boolean => {
+  return isPrinterAvailable;
+};
+
+/**
+ * Get printer device info
+ */
+export const getPrinterInfo = () => {
+  return {
+    available: isPrinterAvailable,
+    hasDevice: device !== null,
+    hasPrinter: printer !== null
+  };
+};
 
 // ⚠️ Untuk 58mm Epson TM-T20III
 function setPaperWidth(printer: escpos.Printer) {
@@ -26,13 +53,19 @@ function setPaperWidth(printer: escpos.Printer) {
   printer.raw(Buffer.from([0x1d, 0x57, nL, nH]));
 }
 
-export const printerService = ({cashierName, customerName, peiceHour, runningTimeSeconds, totalAmount} : PrinterData) => {
-  if (!device || !printer) {
+export const printerService = ({cashierName, customerName, peiceHour, runningTimeSeconds, totalAmount, roomName, table} : PrinterData) => {
+  // Always try to initialize if not available
+  if (!isPrinterAvailable || !device || !printer) {
     try {
       device = new escpos.USB();
       printer = new escpos.Printer(device);
+      isPrinterAvailable = true;
+      console.log("✅ Printer berhasil di-initialize.");
     } catch (error) {
       console.error("❌ Gagal mencetak: Printer tidak ditemukan.");
+      isPrinterAvailable = false;
+      device = null;
+      printer = null;
       return;
     }
   }
@@ -46,6 +79,7 @@ export const printerService = ({cashierName, customerName, peiceHour, runningTim
         console.error("❌ Gagal membuka koneksi printer:", error);
         device = null;
         printer = null;
+        isPrinterAvailable = false;
         return;
       }
 
@@ -72,6 +106,8 @@ export const printerService = ({cashierName, customerName, peiceHour, runningTim
       printer!.text(`Kasir   : ${cashierName}`);
       printer!.text(`Customer: ${customerName}`);
       printer!.text(`Tanggal : ${new Date().toLocaleString("id-ID")}`);
+      printer!.text(`Ruangan : ${roomName}`);
+      printer!.text(`Meja.   : ${table}`);
       printer!.text("--------------------------------");
 
       // ================= BILLING =================
@@ -103,5 +139,6 @@ export const printerService = ({cashierName, customerName, peiceHour, runningTim
     console.error("❌ Gagal mengakses printer:", error);
     device = null;
     printer = null;
+    isPrinterAvailable = false;
   }
 };

@@ -18,7 +18,6 @@ import {
 import { getSerialPort } from "../config/serial";
 import { saveTransaction } from "./firebaseService";
 import { logger } from "./logger";
-import { calculateFinalPayment } from "./priceCalculator";
 import {
   getRelayState,
   resetRelay,
@@ -26,6 +25,7 @@ import {
   updateRelayState,
   type RelayData,
 } from "./relayState";
+import { calculateFinalPayment } from "./priceCalculator";
 
 export const saveStateToFile = (): void => {
   try {
@@ -98,6 +98,19 @@ export const loadStateFromFile = (
               )}s`,
             );
 
+            // Nyalakan relay hardware secara fisik
+            sendRelay(i, true)
+              .then(() => {
+                console.log(
+                  `   [State] ✅ Relay ${i} berhasil dinyalakan kembali setelah mati lampu`
+                );
+              })
+              .catch((err) => {
+                logger.error(
+                  `   [State] ❌ Gagal menyalakan relay ${i} setelah recovery: ${err.message}`
+                );
+              });
+
             // Set timer kembali dengan sisa waktu
             const timer = setTimeout(() => {
               handleRelayTimeout(i, broadcastFn, io);
@@ -109,12 +122,29 @@ export const loadStateFromFile = (
             console.log(
               `   [State] Relay ${i} waktu habis setelah crash, matikan.`,
             );
+
+            // Pastikan relay hardware mati
+            sendRelay(i, false)
+              .then(() => {
+                console.log(
+                  `   [State] ✅ Relay ${i} berhasil dimatikan (waktu habis)`
+                );
+              })
+              .catch((err) => {
+                logger.error(
+                  `   [State] ❌ Gagal mematikan relay ${i}: ${err.message}`
+                );
+              });
+
             resetRelay(i);
           }
         }
       }
     }
     console.log("   [State] Recovery selesai.");
+
+    // Broadcast state setelah recovery untuk update frontend
+    broadcastFn();
   } catch (err) {
     logger.error("   [State] Gagal load file state:", (err as Error).message);
   }
@@ -126,12 +156,31 @@ export const handleRelayTimeout = async (
   io: Server,
 ): Promise<void> => {
   try {
-    await sendRelay(relayNumber, false).catch((err) => {
-      logger.error(
-        `   [Hardware] Gagal mematikan relay ${relayNumber}:`,
-        err.message,
-      );
-    });
+    logger.info(`[Timeout] Relay ${relayNumber} timeout triggered, attempting to turn OFF...`);
+
+    // Try to send OFF command with retry
+    let hardwareSuccess = false;
+    let retryCount = 0;
+
+    while (retryCount < 3 && !hardwareSuccess) {
+      try {
+        await sendRelay(relayNumber, false);
+        hardwareSuccess = true;
+        logger.info(`[Timeout] Relay ${relayNumber} berhasil dimatikan`);
+      } catch (err: any) {
+        retryCount++;
+        logger.error(
+          `[Timeout] Retry ${retryCount}/3 - Gagal mematikan relay ${relayNumber}: ${err.message || err}`
+        );
+        if (retryCount < 3) {
+          await new Promise(resolve => setTimeout(resolve, 500));
+        }
+      }
+    }
+
+    if (!hardwareSuccess) {
+      logger.error(`[Timeout] CRITICAL - Relay ${relayNumber} gagal dimatikan setelah 3x retry. State akan di-reset tapi hardware mungkin masih ON!`);
+    }
 
     const relayState = getRelayState();
     const relay = relayState[relayNumber];
@@ -177,13 +226,7 @@ export const handleRelayTimeout = async (
       };
 
       await saveTransaction(dataToSave);
-      // printerService({
-      //   cashierName: safeMetadata.createBy,
-      //   customerName: safeMetadata.customerName,
-      //   peiceHour: paymentDetails.hourlyRate || 0,
-      //   runningTimeSeconds: runningTimeSeconds,
-      //   totalAmount: finalAmount
-      // })
+
       resetRelay(relayNumber);
     }
 
@@ -203,6 +246,7 @@ export const sendRelay = (relayNumber: number, on: boolean): Promise<void> => {
     const port = getSerialPort();
 
     if (!port || !port.isOpen) {
+      logger.error(`[Hardware] Serial port tidak terbuka untuk relay ${relayNumber}`);
       return reject(new Error("Perintah gagal: Serial port tidak terbuka."));
     }
 

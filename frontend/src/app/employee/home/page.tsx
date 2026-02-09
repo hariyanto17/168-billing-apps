@@ -13,6 +13,7 @@ import {
   useGetTablesQuery,
   useGetPromosQuery,
 } from '@/lib/redux/api/tablesPromoApi'
+import ConnectionStatus from '@/components/ConnectionStatus'
 
 const Home = () => {
   const [filterType, setFilterType] = useState<'PS' | 'vip2' | 'vip1'>('vip1')
@@ -30,10 +31,58 @@ const Home = () => {
   // Sync reservations on mount (login)
   useReservations()
 
-  // Single socket connection to Backend-VIP2
-  const { socket, isSocketConnected } = useSocket(
-    process.env.NEXT_PUBLIC_SOCKET_VIP2_URL
-  )
+  // Inisialisasi 3 koneksi socket untuk masing-masing tipe
+  const {
+    socket: socketVip1,
+    isSocketConnected: isConnectedVip1,
+    reconnectAttempt: reconnectVip1,
+  } = useSocket(process.env.NEXT_PUBLIC_SOCKET_VIP1_URL)
+  const {
+    socket: socketVip2,
+    isSocketConnected: isConnectedVip2,
+    reconnectAttempt: reconnectVip2,
+  } = useSocket(process.env.NEXT_PUBLIC_SOCKET_VIP2_URL)
+  const {
+    socket: socketPS,
+    isSocketConnected: isConnectedPS,
+    reconnectAttempt: reconnectPS,
+  } = useSocket(process.env.NEXT_PUBLIC_SOCKET_PS_URL)
+
+  // Tentukan socket mana yang akan digunakan berdasarkan filterType yang aktif
+  const currentSocketData = useMemo(() => {
+    if (filterType === 'PS')
+      return {
+        socket: socketPS,
+        isConnected: isConnectedPS,
+        reconnectAttempt: reconnectPS,
+        name: 'PlayStation',
+      }
+    if (filterType === 'vip2')
+      return {
+        socket: socketVip2,
+        isConnected: isConnectedVip2,
+        reconnectAttempt: reconnectVip2,
+        name: 'VIP 2',
+      }
+    // Default ke vip1
+    return {
+      socket: socketVip1,
+      isConnected: isConnectedVip1,
+      reconnectAttempt: reconnectVip1,
+      name: 'VIP 1',
+    }
+  }, [
+    filterType,
+    socketPS,
+    isConnectedPS,
+    reconnectPS,
+    socketVip2,
+    isConnectedVip2,
+    reconnectVip2,
+    socketVip1,
+    isConnectedVip1,
+    reconnectVip1,
+  ])
 
   useEffect(() => {
     const processData = () => {
@@ -95,8 +144,8 @@ const Home = () => {
   }, [tablesData, promosData, showWarningAlert])
 
   const handleRefreshData = () => {
-    if (socket && isSocketConnected) {
-      socket.emit('request_initial_state')
+    if (currentSocketData.socket && currentSocketData.isConnected) {
+      currentSocketData.socket.emit('request_initial_state')
     } else {
       showWarningAlert('Koneksi ke server terputus.')
     }
@@ -116,6 +165,13 @@ const Home = () => {
 
   return (
     <div className="container mx-auto py-2">
+      {/* Connection Status Indicator */}
+      <ConnectionStatus
+        isConnected={currentSocketData.isConnected}
+        serverName={currentSocketData.name}
+        reconnectAttempt={currentSocketData.reconnectAttempt}
+      />
+
       <div className="flex justify-between">
         <h1 className="text-accent-silver mb-8 text-center text-xl font-bold">
           Daftar Meja Biliar
@@ -160,8 +216,8 @@ const Home = () => {
           <RelayCard
             key={table.id}
             tableData={table as ProductManagement}
-            socket={socket}
-            isConnected={isSocketConnected}
+            socket={currentSocketData.socket}
+            isConnected={currentSocketData.isConnected}
             promos={promos}
           />
         ))}

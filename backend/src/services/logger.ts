@@ -1,14 +1,36 @@
 import winston from "winston";
 import dailyRotateFile from "winston-daily-rotate-file";
 
+// Custom format untuk memastikan error di-serialize dengan benar
+const errorFormatter = winston.format((info) => {
+  // Jika ada error object di properti
+  if (info.error instanceof Error) {
+    info.error = {
+      message: info.error.message,
+      stack: info.error.stack,
+      name: info.error.name,
+    };
+  }
+
+  // Handle jika parameter kedua adalah Error
+  if (info[0] instanceof Error) {
+    const err = info[0] as Error;
+    info.errorMessage = err.message;
+    info.errorStack = err.stack;
+    delete info[0];
+  }
+
+  return info;
+});
+
 export const logger = winston.createLogger({
-  level: "error",
+  level: "info",
   format: winston.format.combine(
     winston.format.timestamp({
       format: "YYYY-MM-DD HH:mm:ss",
     }),
     winston.format.errors({ stack: true }),
-    winston.format.splat(),
+    errorFormatter(),
     winston.format.json()
   ),
   defaultMeta: { service: "user-service" },

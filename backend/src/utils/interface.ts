@@ -62,4 +62,6 @@ export interface PrinterData {
   cashierName: string;
   customerName: string;
   totalAmount: number;
+  roomName: string;
+  table: string;
 }
