@@ -11,7 +11,6 @@ import {
   SERVER_HOST,
   SERVER_PORT,
 } from "./config/constants";
-import { initializeFirebase } from "./config/firebase";
 import { initializeSerialPort } from "./config/serial";
 
 // Service imports
@@ -49,9 +48,6 @@ const io = new Server(httpServer, {
 
 // ===== INITIALIZATION =====
 console.log("\n=== Starting Server Initialization ===\n");
-
-// Initialize Firebase
-initializeFirebase();
 
 // Initialize Serial Port
 initializeSerialPort();

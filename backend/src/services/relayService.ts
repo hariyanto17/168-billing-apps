@@ -17,7 +17,7 @@ import {
   mode,
 } from "../config/constants";
 import { getSerialPort } from "../config/serial";
-import { saveTransaction } from "./firebaseService";
+import { saveTransaction } from "./vip1ApiService";
 import { logger } from "./logger";
 import {
   getRelayState,

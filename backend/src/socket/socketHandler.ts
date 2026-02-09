@@ -7,7 +7,7 @@ import {
 import {
   getTableBySwitchAndType,
   saveTransaction,
-} from "../services/firebaseService";
+} from "../services/vip1ApiService";
 import { logger } from "../services/logger";
 import { calculateFinalPayment } from "../services/priceCalculator";
 import {

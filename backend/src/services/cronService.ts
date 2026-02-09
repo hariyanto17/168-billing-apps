@@ -1,9 +1,7 @@
 import cron from "node-cron";
-import { logger } from "./logger";
-import { getAllReservation, deleteReservationById } from "./firebaseService";
 import vipBackendApi from "../utils/axios";
-import { getDb } from "../config/firebase";
-import { syncTablesOnce, syncPromosOnce, syncUsersOnce } from "./firebaseSync";
+import { logger } from "./logger";
+import { deleteReservationById, getAllReservation } from "./vip1ApiService";
 
 // Fungsi untuk membersihkan reservasi lama
 const cleanupOldReservations = async () => {
