@@ -3,7 +3,7 @@ import { logger } from "../services/logger";
 
 // Axios instance for the backend-vip-1 API
 const vipBackendApi = axios.create({
-  baseURL: process.env.VIP_BACKEND_URL || "http://192.168.1.13:1168",
+  baseURL: process.env.VIP_BACKEND_URL || "http://localhost:3001",
   timeout: 10000,
   headers: {
     "Content-Type": "application/json",
