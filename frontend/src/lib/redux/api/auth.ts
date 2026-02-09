@@ -2,7 +2,7 @@ import { UserDocs } from '@/utils/interface'
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
 
 const VIP1_BASE_URL =
-  process.env.NEXT_PUBLIC_VIP1_BACKEND_URL || 'http://192.168.1.57:3001'
+  process.env.NEXT_PUBLIC_VIP1_BACKEND_URL || 'http://localhost:3001'
 
 interface LoginRequest {
   email: string

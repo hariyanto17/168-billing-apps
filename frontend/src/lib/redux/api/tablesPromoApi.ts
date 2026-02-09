@@ -1,7 +1,7 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
 
 const VIP_BASE_URL =
-  process.env.NEXT_PUBLIC_VIP_BACKEND_URL || 'http://192.168.1.57:1168'
+  process.env.NEXT_PUBLIC_VIP_BACKEND_URL || 'http://localhost:3001'
 
 export interface Table {
   id: string
