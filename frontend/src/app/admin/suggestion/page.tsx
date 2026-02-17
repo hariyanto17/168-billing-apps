@@ -1,36 +1,14 @@
 'use client'
 
 import Modal from '@/components/modal'
-import { firestoreDb } from '@/config/firebase'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
 import { RootState } from '@/lib/redux/store'
 import {
-  collection,
-  doc,
-  getDocs,
-  orderBy,
-  query,
-  serverTimestamp,
-  Timestamp,
-  updateDoc,
-} from 'firebase/firestore'
+  suggestionService,
+  Suggestion as SuggestionData,
+} from '@/services/suggestionService'
 import { useCallback, useEffect, useState } from 'react'
 import { useSelector } from 'react-redux'
-
-interface SuggestionData {
-  id: string
-  name: string
-  suggestion: string
-  createdAt: Timestamp
-  createIn: string
-  reviewBy: string | null
-  reviewAt: Timestamp | null
-  status: 'I' | 'G' | 'B' | 'D'
-  // I = Belum ditinjau
-  // G = Saran positif & perlu ditindaklanjuti
-  // B = Kritik tidak konstruktif & tidak perlu ditindaklanjuti
-  // D = Saran positif & suda ditindaklanjuti
-}
 
 const Suggestion = () => {
   const [suggestions, setSuggestions] = useState<SuggestionData[]>([])
@@ -45,37 +23,27 @@ const Suggestion = () => {
 
   const fetchSuggestions = useCallback(async () => {
     try {
-      const q = query(
-        collection(firestoreDb, 'suggestions'),
-        orderBy('createdAt', 'desc')
-      )
-      const snapshot = await getDocs(q)
-      const data = snapshot.docs.map((doc) => ({
-        id: doc.id,
-        ...doc.data(),
-      })) as SuggestionData[]
-
+      const data = await suggestionService.getAllSuggestions()
       setSuggestions(data)
     } catch (error) {
       console.error(error)
+      showErrorAlert('Gagal memuat data saran')
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [showErrorAlert])
 
   useEffect(() => {
     fetchSuggestions()
-  }, [])
+  }, [fetchSuggestions])
 
   const handleReview = useCallback(
     async (value: SuggestionData['status']) => {
       if (!suggestionDetail || !currentUser) return
 
       try {
-        await updateDoc(doc(firestoreDb, 'suggestions', suggestionDetail.id), {
+        await suggestionService.updateSuggestion(suggestionDetail.id, {
           status: value,
-          reviewBy: currentUser.name,
-          reviewAt: serverTimestamp(),
         })
 
         fetchSuggestions()
@@ -87,7 +55,13 @@ const Suggestion = () => {
         showErrorAlert('Gagal memperbarui status saran. Silakan coba lagi.')
       }
     },
-    [suggestionDetail, currentUser]
+    [
+      suggestionDetail,
+      currentUser,
+      fetchSuggestions,
+      showSuccessAlert,
+      showErrorAlert,
+    ]
   )
 
   const filteredSuggestions = suggestions.filter((item) => {
@@ -184,7 +158,7 @@ const Suggestion = () => {
               </h3>
 
               <p className="mb-3 text-xs text-gray-400">
-                {item.createdAt.toDate().toLocaleDateString('id-ID', {
+                {new Date(item.createdAt).toLocaleDateString('id-ID', {
                   day: 'numeric',
                   month: 'long',
                   year: 'numeric',
@@ -219,7 +193,7 @@ const Suggestion = () => {
                 <div className="mt-3 text-xs text-gray-400">
                   <p>Ditinjau oleh {item.reviewBy}</p>
                   <p className="mb-4 text-xs text-gray-400">
-                    {item.reviewAt.toDate().toLocaleDateString('id-ID', {
+                    {new Date(item.reviewAt).toLocaleDateString('id-ID', {
                       day: 'numeric',
                       month: 'long',
                       year: 'numeric',
@@ -247,15 +221,16 @@ const Suggestion = () => {
               </h3>
 
               <p className="mb-4 text-xs text-gray-400">
-                {suggestionDetail.createdAt
-                  .toDate()
-                  .toLocaleDateString('id-ID', {
+                {new Date(suggestionDetail.createdAt).toLocaleDateString(
+                  'id-ID',
+                  {
                     day: 'numeric',
                     month: 'long',
                     year: 'numeric',
                     hour: '2-digit',
                     minute: '2-digit',
-                  })}
+                  }
+                )}
               </p>
 
               <p className="mb-6 text-sm text-gray-300">

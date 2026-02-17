@@ -1,12 +1,18 @@
 import { prisma } from "../../utils/prisma";
 import { logger } from "../../utils/logger";
+import { getAllTablesDTO } from "./tableDTO";
 
 export const getAllTables = async () => {
   try {
     const tables = await prisma.tables.findMany({
       orderBy: { switch: "asc" },
+      include: {
+        tablePricingTiers: {
+          include: { pricingTier: true }
+        }
+      },
     });
-    return tables;
+    return getAllTablesDTO(tables)
   } catch (error) {
     logger.error("Error fetching tables:", error);
     throw error;
@@ -32,8 +38,11 @@ export const createTable = async (data: any) => {
         name: data.name,
         switch: data.switch,
         type: data.type.toLowerCase(),
-        pricingTiers: data.pricingTiers || [],
+        tablePricingTiers: data.tableIds
+          ? { create: data.tableIds.map((pricingTierId: string) => ({ pricingTierId })) }
+          : undefined,
       },
+      include: { tablePricingTiers: true },
     });
     return table;
   } catch (error) {
@@ -50,8 +59,14 @@ export const updateTable = async (id: string, data: any) => {
         name: data.name,
         switch: data.switch,
         type: data.type?.toLowerCase(),
-        pricingTiers: data.pricingTiers,
+        tablePricingTiers: data.tableIds
+          ? {
+            deleteMany: {},
+            create: data.tableIds.map((pricingTierId: string) => ({ pricingTierId })),
+          }
+          : undefined,
       },
+      include: { tablePricingTiers: true },
     });
     return table;
   } catch (error) {
@@ -73,14 +88,22 @@ export const upsertTable = async (id: string, data: any) => {
         name: data.name,
         switch: data.switch,
         type: data.type?.toLowerCase() || "ps",
-        pricingTiers: data.pricingTiers || [],
+        tablePricingTiers: data.tableIds
+          ? { create: data.tableIds.map((pricingTierId: string) => ({ pricingTierId })) }
+          : undefined,
       },
       update: {
         name: data.name,
         switch: data.switch,
         type: data.type?.toLowerCase(),
-        pricingTiers: data.pricingTiers,
+        tablePricingTiers: data.tableIds
+          ? {
+            deleteMany: {},
+            create: data.tableIds.map((pricingTierId: string) => ({ pricingTierId })),
+          }
+          : undefined,
       },
+      include: { tablePricingTiers: true },
     });
     return table;
   } catch (error) {

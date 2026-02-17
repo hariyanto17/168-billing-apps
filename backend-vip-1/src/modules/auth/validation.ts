@@ -8,10 +8,11 @@ const loginSchema = Joi.object({
 });
 
 const registerSchema = Joi.object({
-  id: Joi.string().required().messages(generalJoiMessage),
   name: Joi.string().min(3).required().messages(generalJoiMessage),
   email: Joi.string().email().required().messages(generalJoiMessage),
   password: Joi.string().min(6).required().messages(generalJoiMessage),
+  role: Joi.string().valid('admin', 'employee').optional().messages(generalJoiMessage),
+  isActive: Joi.boolean().optional().messages(generalJoiMessage),
 });
 
 export const validateRegister = validateRequest(registerSchema);

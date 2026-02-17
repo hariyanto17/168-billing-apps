@@ -32,7 +32,6 @@ export const createPromo = async (data: any) => {
         name: data.name,
         totalHour: parseInt(data.totalHour),
         price: parseInt(data.price),
-        promoCode: data.promoCode || null,
       },
     });
     return promo;
@@ -50,7 +49,6 @@ export const updatePromo = async (id: string, data: any) => {
         name: data.name,
         totalHour: parseInt(data.totalHour),
         price: parseInt(data.price),
-        promoCode: data.promoCode || null,
       },
     });
     return promo;
@@ -73,13 +71,11 @@ export const upsertPromo = async (id: string, data: any) => {
         name: data.name,
         totalHour: parseInt(data.totalHour),
         price: parseInt(data.price),
-        promoCode: data.promoCode || null,
       },
       update: {
         name: data.name,
         totalHour: parseInt(data.totalHour),
         price: parseInt(data.price),
-        promoCode: data.promoCode || null,
       },
     });
     return promo;

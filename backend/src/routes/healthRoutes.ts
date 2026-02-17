@@ -77,7 +77,6 @@ router.get("/health/relays", (req, res) => {
                 endTime: relay.endTime,
                 remainingSeconds: Math.round(remainingTime / 1000),
                 hasTimer: relay.timer !== null,
-                metadata: relay.metadata,
             };
         }
     }

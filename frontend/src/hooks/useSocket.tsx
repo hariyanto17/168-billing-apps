@@ -13,8 +13,6 @@ const useSocket = (socketUrl: string) => {
       return
     }
 
-    console.log('[Socket] Connecting to:', socketUrl)
-    
     const socketInstance = io(socketUrl, {
       transports: ['websocket', 'polling'],
       reconnection: true,
@@ -29,7 +27,7 @@ const useSocket = (socketUrl: string) => {
       console.log('[Socket] ✅ Connected to:', socketUrl)
       setIsSocketConnected(true)
       setReconnectAttempt(0)
-      
+
       // Clear any pending manual reconnect timer
       if (reconnectTimerRef.current) {
         clearTimeout(reconnectTimerRef.current)
@@ -40,7 +38,7 @@ const useSocket = (socketUrl: string) => {
     socketInstance.on('disconnect', (reason) => {
       console.warn('[Socket] ⚠️ Disconnected:', reason, socketUrl)
       setIsSocketConnected(false)
-      
+
       // If server disconnected us, try to reconnect
       if (reason === 'io server disconnect') {
         console.log('[Socket] Server disconnected, attempting reconnect...')
@@ -51,7 +49,7 @@ const useSocket = (socketUrl: string) => {
     socketInstance.on('connect_error', (error) => {
       console.error('[Socket] ❌ Connection error:', error.message, socketUrl)
       setIsSocketConnected(false)
-      setReconnectAttempt(prev => prev + 1)
+      setReconnectAttempt((prev) => prev + 1)
     })
 
     socketInstance.on('reconnect', (attemptNumber) => {

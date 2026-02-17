@@ -24,7 +24,7 @@ const attemptReconnect = () => {
   }, delay);
 };
 
-export const initializeSerialPort = (): SerialPort | null => {
+export const initializeSerialPort = async (): Promise<SerialPort | null> => {
   // Skip serial port initialization in development mode
   if (mode === "development") {
     console.log("[Serial] 🔧 Development mode - skipping serial port initialization");

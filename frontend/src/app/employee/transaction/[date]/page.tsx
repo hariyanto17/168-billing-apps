@@ -1,28 +1,16 @@
 'use client'
 
 import Button from '@/components/button'
-import { firestoreDb } from '@/config/firebase'
+import { transactionService } from '@/services/transactionService'
 import { RootState } from '@/lib/redux/store'
-import {
-  ProductItem,
-  ProductManagement,
-  TransactionDoc,
-} from '@/utils/interface'
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getDocs,
-  orderBy,
-  query,
-  where,
-} from 'firebase/firestore'
+import { ProductItem, TransactionDoc } from '@/utils/interface'
 import { useParams, useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
 import FilterButton from './filterButton'
 import Modal from '@/components/modal'
 import { getSafeDate } from '@/utils/getSafeDate'
+import { Table } from '@/lib/redux/api/tablesApi'
 
 interface TransactionDetail extends TransactionDoc {
   id: string
@@ -37,9 +25,7 @@ const TransactionDetailsPage = () => {
   const [filterPaymentType, setFilterPaymentType] = useState<string>('')
   const [transactions, setTransactions] = useState<TransactionDetail[]>([])
   const [isLoading, setIsLoading] = useState(true)
-  const [filterType, setFilterType] = useState<
-    'all' | ProductManagement['type']
-  >('all')
+  const [filterType, setFilterType] = useState<'all' | Table['type']>('all')
   const [filterCreator, setFilterCreator] = useState<string>('all')
 
   const date = params.date as string
@@ -112,37 +98,37 @@ const TransactionDetailsPage = () => {
         const endDate = new Date(startDate)
         endDate.setDate(startDate.getDate() + 1)
 
-        const transactionsCollection = collection(firestoreDb, 'transactions')
-        let transactionsQuery
+        // Fetch all transactions from VIP-1 API
+        const allTransactions = await transactionService.getAllTransactions()
 
-        // Base query with date range and ordering
-        const baseQueryConstraints = [
-          where('createdAt', '>=', startDate),
-          where('createdAt', '<', endDate),
-          orderBy('createdAt', 'desc'),
-        ]
+        // Filter transactions by date range and user
+        let filteredTransactions = allTransactions.filter((tx) => {
+          const txDate = new Date(tx.createdAt)
+          return txDate >= startDate && txDate < endDate
+        })
 
-        // If user is admin, fetch all data. Otherwise, filter by user ID.
-        if (user.role === 'admin') {
-          transactionsQuery = query(
-            transactionsCollection,
-            ...baseQueryConstraints
-          )
-        } else {
-          transactionsQuery = query(
-            transactionsCollection,
-            where('createBy', '==', user.name),
-            ...baseQueryConstraints
+        // If user is not admin, filter by user name
+        if (user.role !== 'admin') {
+          filteredTransactions = filteredTransactions.filter(
+            (tx) => tx.createBy === user.name
           )
         }
 
-        const querySnapshot = await getDocs(transactionsQuery)
-        const fetchedTransactions = querySnapshot.docs.map((doc) => ({
-          id: doc.id,
-          ...(doc.data() as TransactionDoc),
-        })) as TransactionDetail[]
+        // Sort by createdAt descending
+        filteredTransactions.sort(
+          (a, b) =>
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        )
 
-        console.log('fetchedTransactions', fetchedTransactions)
+        const fetchedTransactions = filteredTransactions.map(
+          (tx) =>
+            ({
+              id: tx.id,
+              ...tx,
+              items: [], // Products not supported in current backend
+            }) as unknown
+        ) as TransactionDetail[]
+
         setTransactions(fetchedTransactions)
       } catch (error) {
         console.error('Error fetching transaction details: ', error)
@@ -155,17 +141,9 @@ const TransactionDetailsPage = () => {
   }, [user, date])
 
   const handleDeleteTransaction = async (transactionId: string) => {
-    if (
-      !window.confirm(
-        'Apakah Anda yakin ingin menghapus transaksi ini? Tindakan ini tidak dapat dibatalkan.'
-      )
-    ) {
-      return
-    }
-
     try {
-      const transactionRef = doc(firestoreDb, 'transactions', transactionId)
-      await deleteDoc(transactionRef)
+      // TODO: Add delete transaction endpoint to backend
+      // await transactionService.deleteTransaction(transactionId)
       // Remove the transaction from the local state to update the UI instantly
       setTransactions((prev) => prev.filter((trx) => trx.id !== transactionId))
     } catch (error) {
@@ -239,7 +217,7 @@ const TransactionDetailsPage = () => {
                   <div className="flex justify-between">
                     <span className="text-gray-400">Nomor Meja:</span>
                     <span className="font-medium text-gray-200">
-                      {trx.transactionType === 'PS'
+                      {trx.transactionType === 'ps'
                         ? `${trx.transactionType} ${trx.tableNumber}`
                         : `${trx.transactionType} Meja ${trx.switch}`}
                     </span>
@@ -344,8 +322,8 @@ const TransactionDetailsPage = () => {
             Semua
           </FilterButton>
           <FilterButton
-            onClick={() => setFilterType('PS')}
-            active={filterType === 'PS'}
+            onClick={() => setFilterType('ps')}
+            active={filterType === 'ps'}
           >
             PS
           </FilterButton>

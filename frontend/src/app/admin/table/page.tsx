@@ -1,134 +1,73 @@
 'use client'
-import Input from '@/components/input'
+import Button from '@/components/button'
+import InputSelect from '@/components/inputSelect'
+import Modal from '@/components/modal'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
-import { RootState } from '@/lib/redux/store'
-import { ProductManagement } from '@/utils/interface'
-import { useState } from 'react'
-import { useSelector } from 'react-redux'
-import {
-  useGetTablesQuery,
-  useUpsertTableMutation,
-  useUpdateTableMutation,
-  type Table,
-} from '@/lib/redux/api/tablesPromoApi'
-
-interface PriceTier {
-  from: string
-  to: string
-  price: number
-}
+import { useErrorHandler } from '@/hooks/useErrorHandler'
+import { useGetPricingTiersQuery } from '@/lib/redux/api/pricingTierApi'
+import { useCreateTablePriceMutation } from '@/lib/redux/api/tablePrice'
+import { Table, useGetTablesQuery } from '@/lib/redux/api/tablesApi'
+import { useCallback, useMemo, useState } from 'react'
 
 const TableManagement = () => {
-  const { data: tablesData = [], isLoading: loading } = useGetTablesQuery()
-  const [upsertTable] = useUpsertTableMutation()
-  const [updateTable] = useUpdateTableMutation()
-  const { showSuccessAlert } = useAppDispatch()
-  const { currentUser: user } = useSelector((state: RootState) => state.user)
-  const [isLoading, setIsLoading] = useState(false)
+  const {
+    data: tablesResponse,
+    isLoading: loading,
+    isError: isGetTablesError,
+    error: getTablesError,
+    refetch,
+  } = useGetTablesQuery()
+  const {
+    data: pricingTierData,
+    isError: isGetPricingTierError,
+    error: getPricingTierError,
+  } = useGetPricingTiersQuery()
+  const [createTablePrice] = useCreateTablePriceMutation()
+  const { showSuccessAlert, showErrorAlert } = useAppDispatch()
 
   const [filterType, setFilterType] = useState<'ps' | 'vip2' | 'vip1'>('ps')
+  const [modalOpen, setModalOpen] = useState(false)
+  const [selectedTable, setSelectedTable] = useState<Table | null>(null)
+  const [selectedPrice, setSelectedPrice] = useState<string | null>(null)
 
-  // Convert API tables to local format
-  const tables: ProductManagement[] = tablesData.map((t) => ({
-    id: t.id,
-    name: t.name,
-    switch: t.switch,
-    type: t.type,
-    pricingTiers: t.pricingTiers,
-  }))
+  useErrorHandler(
+    isGetTablesError || isGetPricingTierError,
+    getTablesError || getPricingTierError
+  )
 
-  const generateTable = async () => {
-    if (user?.role !== 'admin') return
-    setIsLoading(true)
-    try {
-      for (let i = 0; i < 8; i++) {
-        const tableId = `vip-1-${i + 1}`
-        await upsertTable({
-          id: tableId,
-          name: `VIP 1 - ${i + 1}`,
-          pricingTiers: [
-            { from: '10:00', to: '18:00', price: 35000 },
-            { from: '18:01', to: '02:00', price: 35000 },
-          ],
-          switch: i + 1,
-          type: 'vip1',
-        }).unwrap()
-      }
-      for (let i = 0; i < 8; i++) {
-        const tableId = `vip-2-${i + 1}`
-        await upsertTable({
-          id: tableId,
-          name: `VIP 2 - ${i + 1}`,
-          pricingTiers: [
-            { from: '10:00', to: '18:00', price: 35000 },
-            { from: '18:01', to: '02:00', price: 35000 },
-          ],
-          switch: i + 1,
-          type: 'vip2',
-        }).unwrap()
-      }
-      for (let i = 0; i < 8; i++) {
-        const tableId = `PS-${i + 1}`
-        await upsertTable({
-          id: tableId,
-          name: `PS ${i + 1}`,
-          pricingTiers: [
-            { from: '10:00', to: '18:00', price: 15000 },
-            { from: '18:01', to: '04:00', price: 15000 },
-          ],
-          switch: (i % 3) + 1,
-          type: 'ps',
-        }).unwrap()
-      }
-      showSuccessAlert('Tabel berhasil ditambahkan!')
-    } finally {
-      setIsLoading(false)
+  const PriceList = useMemo(
+    () => pricingTierData?.data || [],
+    [pricingTierData]
+  )
+
+  const handleSavePrice = useCallback(() => {
+    console.log('first', selectedTable, selectedPrice)
+    if (selectedTable && selectedPrice) {
+      createTablePrice({
+        tableId: selectedTable.id,
+        pricingTierId: selectedPrice,
+      })
+        .unwrap()
+        .then(() => {
+          showSuccessAlert('Harga berhasil ditambahkan ke meja.')
+          setModalOpen(false)
+          setSelectedTable(null)
+          setSelectedPrice(null)
+          refetch()
+        })
+        .catch((error) => {
+          // Handle error if needed
+          showErrorAlert('Failed to add price to table.')
+          console.error('Failed to add price to table:', error)
+        })
     }
-  }
-
-  const [localTables, setLocalTables] = useState<ProductManagement[]>([])
-
-  // Update local state when data changes
-  useState(() => {
-    setLocalTables(tables)
-  })
-
-  const handlePriceChange = (
-    tableId: string,
-    tierIndex: number,
-    field: keyof PriceTier,
-    value: string | number
-  ) => {
-    setLocalTables((prevTables) =>
-      prevTables.map((table) =>
-        table.id === tableId
-          ? {
-              ...table,
-              pricingTiers: table.pricingTiers.map((tier, index) =>
-                index === tierIndex ? { ...tier, [field]: value } : tier
-              ),
-            }
-          : table
-      )
-    )
-  }
-
-  const handleSavePrice = async (id: string) => {
-    const tableToUpdate = localTables.find((table) => table.id === id)
-    if (tableToUpdate && tableToUpdate.pricingTiers) {
-      try {
-        await updateTable({
-          id,
-          data: { pricingTiers: tableToUpdate.pricingTiers },
-        }).unwrap()
-        showSuccessAlert(
-          `Harga untuk ${tableToUpdate.name} berhasil diperbarui!`
-        )
-      } catch (error) {
-        console.error('Error updating table:', error)
-      }
-    }
-  }
+  }, [
+    createTablePrice,
+    selectedTable,
+    selectedPrice,
+    showSuccessAlert,
+    showErrorAlert,
+  ])
 
   if (loading) {
     return <div>Loading tables...</div>
@@ -161,73 +100,80 @@ const TableManagement = () => {
         ))}
       </div>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {(localTables.length > 0 ? localTables : tables)
+        {tablesResponse?.data
           .filter((table) => table.type === filterType)
           .map((table) => (
             <div key={table.id} className="rounded-lg border p-4 shadow-sm">
               <h2 className="text-accent-silver text-xl font-semibold">
                 {table.name}
               </h2>
-              <div className="mt-2 space-y-3">
-                {table.pricingTiers.map((tier, index) => (
-                  <div key={index} className="space-y-2 rounded border p-2">
-                    <div className="flex items-center gap-2">
-                      <Input
-                        type="time"
-                        value={tier.from}
-                        onChange={(e) =>
-                          handlePriceChange(
-                            table.id,
-                            index,
-                            'from',
-                            e.target.value
-                          )
-                        }
-                      />
-                      <span>-</span>
-                      <Input
-                        type="time"
-                        value={tier.to}
-                        onChange={(e) =>
-                          handlePriceChange(
-                            table.id,
-                            index,
-                            'to',
-                            e.target.value
-                          )
-                        }
-                      />
-                    </div>
-                    <div>
-                      <label className="text-accent-silver text-sm">
-                        Price (Rp)
-                      </label>
-                      <Input
-                        type="number"
-                        value={tier.price}
-                        onChange={(e) =>
-                          handlePriceChange(
-                            table.id,
-                            index,
-                            'price',
-                            Number(e.target.value)
-                          )
-                        }
-                      />
-                    </div>
+              <div className="mt-2 text-sm text-gray-400">
+                Switch: {table.switch}
+              </div>
+              <div className="mt-2 text-sm text-gray-400">
+                Type: {table.type}
+              </div>
+              {table.pricingTiers.length > 0 &&
+                table.pricingTiers.map((price) => (
+                  <div key={price.id} className="mt-2 text-sm text-gray-400">
+                    {`${price.name} ${price.price}`}
                   </div>
                 ))}
-              </div>
 
-              <button
-                onClick={() => handleSavePrice(table.id)}
-                className="bg-primary-cta hover:bg-primary-cta/85 mt-4 w-full rounded px-4 py-2 text-white"
+              <Button
+                extraClasses="px-1 py-0.5 text-xs mt-2" // small button
+                onClick={() => {
+                  setSelectedTable(table)
+                  setModalOpen(true)
+                }}
               >
-                Save
-              </button>
+                Tambah Harga
+              </Button>
             </div>
           ))}
       </div>
+      <Modal show={modalOpen} onClose={() => setModalOpen(false)}>
+        <div className="p-4">
+          <h2 className="mb-4 text-2xl font-bold">
+            Manage Table: {selectedTable?.name}
+          </h2>
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault()
+              // TODO: handle submit logic
+            }}
+          >
+            <div>
+              <InputSelect
+                label="Table"
+                name="tableId"
+                value={selectedPrice || ''}
+                onChange={(e) => setSelectedPrice(e.target.value)}
+                required
+              >
+                <option value="" disabled>
+                  Pilih Harga
+                </option>
+                {PriceList?.map((price) => (
+                  <option key={price.id} value={price.id}>
+                    {`${price.name} ${price.price}`}
+                  </option>
+                ))}
+              </InputSelect>
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <Button
+                extraClasses="px-3 py-1 text-sm"
+                onClick={handleSavePrice}
+              >
+                Simpan
+              </Button>
+            </div>
+          </form>
+        </div>
+      </Modal>
     </div>
   )
 }

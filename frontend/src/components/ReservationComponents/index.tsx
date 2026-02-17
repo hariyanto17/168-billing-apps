@@ -2,7 +2,7 @@
 
 import { useAppDispatch } from '@/hooks/useAppDispatch'
 import { useForm } from '@/hooks/useForm'
-import useReservations from '@/hooks/useReservations'
+// Removed useReservations import as the hook is deleted
 import { RootState } from '@/lib/redux/store'
 import { useState } from 'react'
 import { useSelector } from 'react-redux'
@@ -12,7 +12,7 @@ import {
   useCreateReservationMutation,
   useUpdateReservationMutation,
   useDeleteReservationMutation,
-} from '@/lib/redux/api/tablesPromoApi'
+} from '@/lib/redux/api/reservationApi'
 
 const ReservationComponents = () => {
   const [showModal, setShowModal] = useState(false)
@@ -20,7 +20,14 @@ const ReservationComponents = () => {
   const { currentUser: user } = useSelector((state: RootState) => state.user)
   const { showSuccessAlert, showErrorAlert } = useAppDispatch()
 
-  const { reservations, fetchReservations } = useReservations()
+  // Replace useReservations with API-based reservation fetching
+  const [reservations, setReservations] = useState<any[]>([])
+  const fetchReservations = async () => {
+    // TODO: Replace with actual API call to fetch reservations
+    // Example:
+    // const data = await fetchReservationApi()
+    // setReservations(data)
+  }
   const [createReservation] = useCreateReservationMutation()
   const [updateReservation] = useUpdateReservationMutation()
   const [deleteReservation] = useDeleteReservationMutation()

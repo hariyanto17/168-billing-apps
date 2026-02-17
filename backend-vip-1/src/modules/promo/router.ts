@@ -1,12 +1,11 @@
 import { Router } from "express";
 import { catchAsync } from "../../utils/catchAsyc";
 import {
+  deletePromoController,
   getAllPromosController,
   getPromoController,
-  createPromoController,
   updatePromoController,
-  deletePromoController,
-  upsertPromoController,
+  upsertPromoController
 } from "./controller";
 
 const router = Router();

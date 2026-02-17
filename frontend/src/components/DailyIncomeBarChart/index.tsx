@@ -89,8 +89,6 @@ const DailyIncomeBarChart = ({ transactions }: DailyIncomeBarChartProps) => {
     const incomeByDateAndType: Record<string, Record<string, number>> = {}
     const durationByDateAndType: Record<string, Record<string, number>> = {}
 
-    console.log('filteredTransactions', filteredTransactions)
-
     filteredTransactions.forEach((trx) => {
       const dateStr = toYYYYMMDD(trx.createdAt.toDate())
       const type = trx.transactionType as 'PS' | 'vip1' | 'vip2'

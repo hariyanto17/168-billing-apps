@@ -1,13 +1,8 @@
 import { Server, Socket } from "socket.io";
 import {
   MIN_BILLABLE_MINUTES,
-  MIN_TRANSACTION_AMOUNT,
-  RELAY_COUNT,
+  MIN_TRANSACTION_AMOUNT
 } from "../config/constants";
-import {
-  getTableBySwitchAndType,
-  saveTransaction,
-} from "../services/vip1ApiService";
 import { logger } from "../services/logger";
 import { calculateFinalPayment } from "../services/priceCalculator";
 import {
@@ -22,10 +17,13 @@ import {
   updateRelayState,
 } from "../services/relayState";
 import {
-  createReservation,
   getActiveReservations,
-  markReservationAsActive,
+  markReservationAsActive
 } from "../services/reservationService";
+import {
+  getTableBySwitchAndType,
+  saveTransaction,
+} from "../services/vip1ApiService";
 import { controlVip1Relay } from "../services/vip1RelayApi";
 import { ControlRelay, Reservations } from "../utils/interface";
 import { getPublicStateWithPayment } from "../utils/stateHelpers";
@@ -33,18 +31,19 @@ import { getPublicStateWithPayment } from "../utils/stateHelpers";
 export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
   const controlRelay = async (data: ControlRelay) => {
     const {
+      // `relay` is the number, `location` is the type (ps, vip1, vip2)
+      tableId,
       relay,
       on,
       duration,
       location,
-      pricingTiers = [],
-      promos = [],
-      selectedPromoId,
       isExtension,
-      previousTransactionId,
-      paymentType,
-      ...clientMetadata
     } = data;
+
+    if (!tableId) {
+      logger.error("[Socket] 'control_relay' event missing 'tableId'. Aborting.");
+      return;
+    }
 
     // Route to VIP-1 if location is vip1, otherwise handle locally
     if (location === "vip1") {
@@ -53,31 +52,24 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       );
 
       // Update local state tracking for VIP-1 relay
-      const relayState = getRelayState();
-      if (relayState[relay]) {
-        clearRelayTimer(relay);
-
-        updateRelayState(relay, {
-          on,
-          metadata: {
-            ...clientMetadata,
-            selectedPromoId,
-            previousTransactionId,
-          },
-          pricingTiers,
-          promos,
+      const allRelayState = getRelayState();
+      // We still want to track VIP1 relays locally for the UI
+      if (allRelayState) { // Check if state exists
+        clearRelayTimer(tableId);
+        updateRelayState(tableId, {
+          ...data, tableId: undefined // avoid circular reference
         });
 
         // Set start/endTime for state tracking
         if (on) {
           const nowMs = Date.now();
-          const currentState = relayState[relay];
+          const currentState = allRelayState[tableId];
           const newStartTime =
             isExtension && currentState?.on && currentState?.startTime
               ? currentState.startTime
               : nowMs;
 
-          updateRelayState(relay, {
+          updateRelayState(tableId, {
             startTime: newStartTime,
           });
 
@@ -101,19 +93,19 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
             const delay = Math.max(0, targetEndTime - Date.now());
             const timer = setTimeout(() => {
               // On timeout, just reset state (no transaction save for VIP-1, handled by VIP-1 backend)
-              resetRelay(relay);
+              resetRelay(tableId);
               saveStateToFile();
               broadcastFn();
             }, delay);
 
-            updateRelayState(relay, {
+            updateRelayState(tableId, {
               endTime: targetEndTime,
               timer,
             });
           }
         } else {
           // Relay turned off
-          resetRelay(relay);
+          resetRelay(tableId);
         }
 
         saveStateToFile();
@@ -121,18 +113,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       }
 
       // Forward to VIP-1 API
-      const result = await controlVip1Relay({
-        relay,
-        on,
-        duration,
-        paymentType,
-        ...clientMetadata,
-        pricingTiers,
-        promos,
-        selectedPromoId,
-        isExtension,
-        previousTransactionId,
-      });
+      const result = await controlVip1Relay(data);
 
       if (!result.success) {
         logger.error(
@@ -144,15 +125,14 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
     }
 
     // Handle local VIP-2 relays
-    const relayState = getRelayState();
-    if (!relayState[relay]) return;
+    const allRelayState = getRelayState();
+    // The updateRelayState will create if not exists, so no need for a guard here.
 
     try {
       // 1. Bersihkan timer lama jika ada
-      clearRelayTimer(relay);
-
+      clearRelayTimer(tableId);
+      const key = tableId;
       // 2. Kirim perintah ke hardware dengan retry
-      console.log('relay, on', relay, on)
       let retryCount = 0;
       let hardwareSuccess = false;
 
@@ -172,12 +152,12 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
         }
       }
 
-      updateRelayState(relay, { on });
+      updateRelayState(key, { on });
 
       if (on) {
         // Relay dihidupkan - backend mencatat startTime sekarang
         const nowMs = Date.now();
-        const currentState = relayState[relay];
+        const currentState = allRelayState[key];
 
         // Jika extend waktu dan relay sedang menyala, pertahankan startTime lama
         const newStartTime =
@@ -185,20 +165,13 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
             ? currentState.startTime
             : nowMs;
 
-        updateRelayState(relay, {
+        updateRelayState(key, {
+          ...data,
           startTime: newStartTime,
-          metadata: {
-            ...clientMetadata,
-            selectedPromoId,
-            previousTransactionId,
-          },
-          pricingTiers,
-          promos,
-          pendingPayment: null,
         });
       } else {
         // Relay dimatikan manual - hitung dan simpan transaction
-        const relayData = relayState[relay];
+        const relayData = allRelayState[key];
 
         if (relayData && relayData.startTime) {
           // Backend membuat endTime saat OFF diterima
@@ -210,12 +183,6 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
             relayData,
             runningTimeSeconds,
           );
-          const metadata = relayData.metadata || {};
-
-          // Prevent client-provided metadata dari menyertakan startTime/endTime
-          const safeMetadata = { ...metadata };
-          delete safeMetadata.startTime;
-          delete safeMetadata.endTime;
 
           // Ensure computed amount is valid and not zero
           const computedAmount = Number.isFinite(Number(paymentDetails.amount))
@@ -226,22 +193,28 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
               ? Math.max(computedAmount, MIN_TRANSACTION_AMOUNT)
               : computedAmount;
 
-          await saveTransaction({
-            ...safeMetadata,
-            relay,
+          const dataToSave = {
+            createBy: relayData.createBy,
+            customerName: relayData.customerName,
+            switch: relayData.relay,
             startTime: relayData.startTime,
-            endTime: endTimeMs,
+            endTime: Date.now(),
+            paymentType: relayData.paymentType,
+            transactionType: relayData.paymentType,
+            paymentOption: relayData.paymentOption,
+            tableId: relayData.tableId,
             totalAmount: finalAmount,
-            pricingType: paymentDetails.pricingType,
-            promoName: paymentDetails.promoName || undefined,
-            paymentType,
-          });
+            promoId: relayData.promoId,
+            pricingType: relayData.paymentType,
+          }
+
+          await saveTransaction(dataToSave);
         } else {
           logger.warn(
             `   [Warning] Relay ${relay} off event but no startTime in state. Skipping transaction.`,
           );
         }
-        resetRelay(relay);
+        resetRelay(key);
       }
 
       // 3. Jika ON dan ada durasi, set timer baru
@@ -254,7 +227,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
         let targetEndTime = Date.now() + duration;
 
         // Jika extend, tambahkan durasi ke endTime yang sudah ada (jika masih valid)
-        const currentRelay = relayState[relay];
+        const currentRelay = allRelayState[key];
         if (
           isExtension &&
           currentRelay &&
@@ -267,10 +240,10 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
         const delay = Math.max(0, targetEndTime - Date.now());
 
         const timer = setTimeout(() => {
-          handleRelayTimeout(relay, broadcastFn, io);
+          handleRelayTimeout(key, broadcastFn, io);
         }, delay);
 
-        updateRelayState(relay, {
+        updateRelayState(key, {
           endTime: targetEndTime,
           timer,
         });
@@ -286,21 +259,21 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       logger.error("!!! Error in 'control_relay' handler:", err.message || err);
 
       // Cleanup: Clear timer yang mungkin sudah di-set
-      clearRelayTimer(relay);
+      clearRelayTimer(tableId);
 
       // Reset state ke kondisi aman jika hardware command gagal
       if (!err.message?.includes('Hardware command failed')) {
         // Jika bukan hardware error, reset state
-        resetRelay(relay);
+        resetRelay(tableId);
         saveStateToFile();
         broadcastFn();
       } else {
         // Jika hardware error, coba sync state dengan hardware actual
-        logger.warn(`[Recovery] Hardware command failed for relay ${relay}, attempting state recovery...`);
+        logger.warn(`[Recovery] Hardware command failed for relay ${tableId}, attempting state recovery...`);
         try {
           // Force hardware to safe state (OFF)
           await sendRelay(relay, false).catch(() => { });
-          resetRelay(relay);
+          resetRelay(tableId);
           saveStateToFile();
           broadcastFn();
         } catch (recoveryErr) {
@@ -325,39 +298,34 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
           Number(res.startTime) === currentHour &&
           currentMinutes < 10
         ) {
-          const relay = Number(res.tableNumber);
+          const tableFromVip1 = await getTableBySwitchAndType(
+            res.tableNumber,
+            res.location as any,
+          );
+          if (!tableFromVip1) continue;
 
           // Cek apakah relay valid dan sedang mati
-          if (relayState[relay] && !relayState[relay].on) {
+          if (!relayState[tableFromVip1.tableId] || !relayState[tableFromVip1.tableId].on) {
             logger.info(
-              `[Timer] Auto turning on Relay ${relay} for reservation: ${res.customerName}`,
+              `[Timer] Auto turning on table ${tableFromVip1.tableId} for reservation: ${res.customerName}`,
             );
-
-            const response = await getTableBySwitchAndType(
-              res.tableNumber,
-              res.location as any,
-            );
-
-            if (!response) {
-              continue;
-            }
 
             // Mark reservation as active in backend-vip-1
             await markReservationAsActive(res.id);
 
             controlRelay({
               customerName: res.customerName,
+              location: res.location as any,
               relay: res.tableNumber,
               on: true,
               duration: res.totalHours * 3600 * 1000,
               paymentType: "bb",
-              transactionType: res.location as any,
               createBy: res.createBy,
               paymentOption: "later",
-              pricingTiers: response.pricingTiers,
+              pricingTiers: tableFromVip1.pricingTiers,
               promos: [],
               selectedPromoId: null,
-              tableId: response.tableId,
+              tableId: tableFromVip1.tableId,
               isExtension: false,
             });
           }
@@ -371,11 +339,8 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
   io.on("connection", (socket: Socket) => {
     // Listen untuk request initial state dari client
     socket.on("request_initial_state", () => {
-      const state = getPublicStateWithPayment(RELAY_COUNT);
-      for (let i = 1; i <= RELAY_COUNT; i++) {
-        const key = `relay${i}Update`;
-        socket.emit(key, state[i]);
-      }
+      const state = getPublicStateWithPayment();
+      socket.emit('initial_state', state);
     });
 
     // Listen event kontrol dari client
@@ -386,35 +351,39 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
 
     socket.on(
       "transfer_relay",
-      (data: { fromRelay: number; toRelay: number }) => {
-        const { fromRelay, toRelay } = data;
+      (data: { fromKey: string; toKey: string }) => {
+        const { fromKey, toKey } = data;
         const relayState = getRelayState();
 
+        const fromData = relayState[fromKey];
+        const toData = relayState[toKey];
+        const toRelayNumber = toData?.relay;
+
         if (
-          relayState[fromRelay] &&
-          relayState[fromRelay].on &&
-          !relayState[toRelay].on
+          fromData &&
+          fromData.on &&
+          (!toData || !toData.on) &&
+          toRelayNumber
         ) {
           // Simpan data dari relay asal sebelum di-reset
-          const sourceData = { ...relayState[fromRelay] };
+          const sourceData = { ...fromData };
 
           // Nyalakan relay tujuan dengan state yang sama
           const nowMs = Date.now();
-          sendRelay(toRelay, true);
-          updateRelayState(toRelay, {
+          sendRelay(toRelayNumber, true);
+          updateRelayState(toKey, {
+            ...sourceData, // copy all other properties like customerName etc.
             on: true,
             startTime: sourceData.startTime || nowMs,
             endTime: sourceData.endTime,
-            metadata: sourceData.metadata || {},
             pricingTiers: sourceData.pricingTiers,
             promos: sourceData.promos,
-            pendingPayment: null,
           });
 
           // Matikan relay asal tanpa menyimpan transaksi
-          clearRelayTimer(fromRelay);
-          sendRelay(fromRelay, false);
-          resetRelay(fromRelay);
+          clearRelayTimer(sourceData.tableId);
+          sendRelay(sourceData.relay, false);
+          resetRelay(sourceData.tableId);
 
           // Set timer baru untuk relay tujuan
           const remainingDuration = sourceData.endTime
@@ -423,10 +392,10 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
 
           if (remainingDuration > 0) {
             const timer = setTimeout(() => {
-              handleRelayTimeout(toRelay, broadcastFn, io);
+              handleRelayTimeout(toKey, broadcastFn, io);
             }, remainingDuration);
 
-            updateRelayState(toRelay, {
+            updateRelayState(toKey, {
               endTime: sourceData.endTime,
               timer,
             });
@@ -441,11 +410,10 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
 
     // Listen event penyelesaian pembayaran dari client
     socket.on("resolve_payment", (data: any) => {
-      const { relay } = data;
+      const { key } = data; // Expecting key like 'vip2-1'
       const relayState = getRelayState();
-      const r = relayState[relay];
-      if (r && r.pendingPayment) {
-        updateRelayState(relay, { pendingPayment: null });
+      const r = relayState[key];
+      if (key && r) {
         saveStateToFile();
         broadcastFn();
       }
@@ -460,8 +428,12 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
 
         // For each reservation, create or update in backend-vip-1
         for (const res of reservations) {
-          // Calculate endTime from startTime + totalHours
-          const endTime = (Number(res.startTime) + res.totalHours) % 24;
+          const tableFromVip1 = await getTableBySwitchAndType(
+            res.tableNumber,
+            res.location as any,
+          );
+
+          if (!tableFromVip1) continue;
 
           // Prepare data for API call (exclude id untuk create, include untuk update)
           const reservationData = {
@@ -473,11 +445,10 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
             startTime: Number(res.startTime),
             tableNumber: Number(res.tableNumber),
             totalHours: res.totalHours,
-            endTime,
           };
 
           // Create reservation in backend-vip-1
-          await createReservation(reservationData);
+          // await createReservation(reservationData);
 
           // Check if should auto-on immediately
           if (
@@ -485,39 +456,25 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
             Number(res.startTime) === currentHour &&
             currentMinutes < 10
           ) {
-            const relay = Number(res.tableNumber);
-
             // Cek apakah relay valid dan sedang mati
-            if (relayState[relay] && !relayState[relay].on) {
+            if (!relayState[tableFromVip1.tableId] || !relayState[tableFromVip1.tableId].on) {
               logger.info(
-                `Auto turning on Relay ${relay} for reservation: ${res.customerName}`,
+                `Auto turning on table ${tableFromVip1.tableId} for reservation: ${res.customerName}`,
               );
-
-              const response = await getTableBySwitchAndType(
-                res.tableNumber,
-                res.location as any,
-              );
-
-              if (!response) {
-                logger.warn(
-                  `Table data not found for reservation, skipping auto-on for ${res.customerName} (switch: ${res.tableNumber}, type: ${res.location})`,
-                );
-                continue;
-              }
 
               controlRelay({
                 customerName: res.customerName,
+                location: res.location as any,
                 relay: res.tableNumber,
                 on: true,
                 duration: res.totalHours * 3600 * 1000,
                 paymentType: "bb",
-                transactionType: res.location as any,
                 createBy: res.createBy,
                 paymentOption: "later",
-                pricingTiers: response.pricingTiers,
+                pricingTiers: tableFromVip1.pricingTiers,
                 promos: [],
                 selectedPromoId: null,
-                tableId: response.tableId,
+                tableId: tableFromVip1.tableId,
                 isExtension: false,
               });
             }

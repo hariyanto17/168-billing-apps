@@ -2,16 +2,23 @@ import cors from "cors";
 import dotenv from "dotenv";
 import express from "express";
 import os from "os";
+
+
 import { SERVER_PORT } from "./config/constants";
+import { errorHander } from "./utils/errorHandler";
+import { initializeSerialPort } from "./config/serial";
 
 import transactionRouter from "./modules/transaction/router";
-import { reservationRouter } from "./modules/reservations";
+import reservationRouter from "./modules/reservations/router";
 import relayRouter from "./modules/relay/router";
-import { tableRouter } from "./modules/table";
-import { promoRouter } from "./modules/promo";
-import { userRouter } from "./modules/user";
+import tableRouter from "./modules/table/router";
+import promoRouter from "./modules/promo/router";
+import userRouter from "./modules/user/router";
 import authRouter from "./modules/auth/router";
-import { initializeSerialPort } from "./config/serial";
+import suggestionRouter from "./modules/suggestion/router";
+import tablePriceRouter from "./modules/tablePrice/router";
+import pricingTierRouter from "./modules/pricingTier/routes";
+
 
 const app = express();
 app.use(cors());
@@ -27,8 +34,13 @@ app.use("/api/relay", relayRouter);
 app.use("/api/tables", tableRouter);
 app.use("/api/promos", promoRouter);
 app.use("/api/users", userRouter);
-app.use("/transaction", transactionRouter);
+app.use("/api/suggestions", suggestionRouter);
+app.use("/api/pricing-tiers", pricingTierRouter);
+app.use("/api/transaction", transactionRouter);
 app.use("/api/reservations", reservationRouter);
+app.use("/api/table-prices", tablePriceRouter);
+
+app.use(errorHander);
 
 app.listen(SERVER_PORT, () => {
   const networkInterfaces = os.networkInterfaces();

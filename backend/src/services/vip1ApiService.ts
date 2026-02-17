@@ -9,23 +9,19 @@ import { logger } from "./logger";
 import { Reservations, TransactionType } from "../utils/interface";
 
 export interface TransactionData {
-    relay: number;
-    startTime: number | Date | string;
-    endTime: number | Date | string;
-    totalAmount: number;
-    pricingType?: string;
-    promoName?: string | null;
     createBy: string;
     customerName: string;
+    switch: number;
+    startTime: number | Date | string;
+    endTime: number | Date | string;
     paymentType: "tunai" | "qris" | "bb";
     transactionType: string;
     paymentOption: string;
-    selectedPromoId?: string | null;
-    note?: string | null;
-    previousTransactionId?: string | null;
-    tableNumber: string;
-    durationSeconds?: number;
-    [key: string]: any;
+    tableId: string;
+    totalAmount: number;
+    promoId?: string
+    pricingType?: string;
+    note?: string;
 }
 
 /**
@@ -35,50 +31,39 @@ export const saveTransaction = async (
     data: TransactionData
 ): Promise<{ success: boolean; id?: string; error?: string }> => {
     try {
-        const {
-            relay,
-            startTime,
-            endTime,
-            totalAmount,
-            pricingType,
-            promoName,
-            ...otherData
-        } = data;
+
 
         // Parse timestamps
-        const parseTime = (t: number | Date | string): string => {
-            if (t instanceof Date && !isNaN(t.getTime())) return t.toISOString();
-            if (typeof t === "number" && Number.isFinite(t)) return new Date(t).toISOString();
-            if (typeof t === "string" && !isNaN(Date.parse(t))) return new Date(t).toISOString();
-            return new Date().toISOString();
+        const parseTime = (t: number | Date | string): Date => {
+            if (t instanceof Date && !isNaN(t.getTime())) return t;
+            if (typeof t === "number" && Number.isFinite(t)) return new Date(t);
+            if (typeof t === "string" && !isNaN(Date.parse(t))) return new Date(t);
+            return new Date();
         };
 
-        const startTimeISO = parseTime(startTime);
-        const endTimeISO = parseTime(endTime);
+        const startTimeDate = parseTime(data.startTime);
+        const endTimeDate = parseTime(data.endTime);
 
         // Calculate duration in seconds
         const durationSeconds = Math.round(
-            (new Date(endTimeISO).getTime() - new Date(startTimeISO).getTime()) / 1000
+            (endTimeDate.getTime() - startTimeDate.getTime()) / 1000
         );
 
         const transactionData = {
-            createBy: otherData.createBy || "system",
-            customerName: otherData.customerName || "Guest",
-            switch: relay,
-            startTime: startTimeISO,
-            endTime: endTimeISO,
+            createBy: data.createBy || "system",
+            customerName: data.customerName || "Guest",
+            switch: data.switch,
+            startTime: startTimeDate,
+            endTime: endTimeDate,
             durationSeconds,
-            paymentType: otherData.paymentType || "tunai",
-            transactionType: otherData.transactionType || "vip2",
-            paymentOption: otherData.paymentOption || "now",
-            selectedPromoId: otherData.selectedPromoId || null,
-            totalAmount,
-            pricingType: pricingType || "hourly",
-            promoName: promoName || null,
-            note: otherData.note || null,
-            previousTransactionId: otherData.previousTransactionId || null,
-            relatedTransactionId: `VIP2-${Date.now()}-${relay}`,
-            tableNumber: otherData.tableNumber || relay.toString(),
+            paymentType: data.paymentType || "tunai",
+            transactionType: data.transactionType || "vip2",
+            paymentOption: data.paymentOption || "now",
+            promoId: data.promoId,
+            totalAmount: data.totalAmount,
+            pricingType: data.pricingType || "hourly",
+            note: data.note,
+            tableId: data.tableId
         };
 
         const response = await vipBackendApi.post("/transaction", transactionData);

@@ -1,3 +1,57 @@
+export interface ApiResponseSuccess<T, M = null> {
+  status: "success";
+  message: string;
+  data: T;
+  meta?: M;
+}
+
+export interface ApiResponseError {
+  status: "error";
+  code: string;
+  message: string;
+}
+
+export type ApiResponse<T, M = null> = ApiResponseSuccess<T, M> | ApiResponseError;
+
+export type PaymentMethodEnum = "tunai" | "qris" | "bb";
+export type TransactionType = 'ps' | 'vip1' | 'vip2'
+export type PaymentOptionType = "now" | "later";
+
+export interface PricingTier {
+  id: string
+  name: string
+  fromHour: number
+  toHour: number
+  price: number
+}
+
+
+export interface Table {
+  id: string
+  name: string
+  switch: number
+  type: TransactionType
+  createdAt: string
+  updatedAt: string
+  pricingTiers: PricingTier[]
+}
+
+export interface ControlRelay {
+  customerName: string;
+  relay: number;
+  on: boolean;
+  duration: number;
+  paymentType: PaymentMethodEnum;
+  location: TransactionType; // Location for routing (vip1, vip2, PS)
+  createBy: string;
+  paymentOption: PaymentOptionType;
+  pricingTiers: PricingTier[];
+  promos: Promo[];
+  selectedPromoId: string | null;
+  tableId: string;
+  isExtension: boolean;
+  previousTransactionId?: string;
+}
 import { FieldValue, Timestamp } from 'firebase/firestore'
 
 export interface UserDocs {
@@ -26,7 +80,7 @@ export interface TransactionDoc {
   totalAmount: number
   paymentType: 'tunai' | 'qris'
   createBy: string
-  transactionType: ProductManagement['type']
+  transactionType: Table['type']
   tableNumber?: number
   startTime: Timestamp
   endTime: Timestamp
@@ -64,25 +118,13 @@ export interface PaymentData {
   endTime?: Timestamp | FieldValue | Date
 }
 
-export interface PriceTier {
-  from: string
-  to: string
-  price: number
-}
 
-export interface ProductManagement {
-  type: 'PS' | 'vip1' | 'vip2'
-  switch: number
-  id: string
-  name: string
-  pricingTiers: PriceTier[]
-}
 
 export interface TableManagement {
   type: 'standard'
   id: string
   name: string
-  pricingTiers: PriceTier[]
+  pricingTiers: PricingTier[]
   deviceId: string
   switch: number
 }
@@ -102,7 +144,6 @@ export interface RelayCardProps {
   activeSession: ActiveSession | null // Pass active session data
 }
 
-export type PaymentMethodEnum = 'tunai' | 'qris' | 'bb'
 
 export interface Reservations {
   createBy: string

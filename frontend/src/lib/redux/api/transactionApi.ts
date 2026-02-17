@@ -1,5 +1,5 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
-import { TransactionDoc } from '@/utils/interface'
+import { TransactionDoc, ApiResponse, ApiResponseSuccess } from '@/utils/interface'
 
 const VIP_BASE_URL =
   process.env.NEXT_PUBLIC_VIP_BACKEND_URL || 'http://localhost:3001'
@@ -41,7 +41,7 @@ export const transactionApi = createApi({
   tagTypes: ['Transaction'],
   endpoints: (builder) => ({
     // Create transaction
-    createTransaction: builder.mutation<Transaction, CreateTransactionRequest>({
+    createTransaction: builder.mutation<ApiResponse<Transaction>, CreateTransactionRequest>({
       query: (payload) => ({
         url: '/transaction',
         method: 'POST',
@@ -52,7 +52,7 @@ export const transactionApi = createApi({
 
     // Get all transactions with optional query params
     getTransactions: builder.query<
-      Transaction[],
+      ApiResponseSuccess<Transaction[]>,
       { startDate?: string; endDate?: string; createBy?: string } | void
     >({
       query: (params) => {
@@ -68,26 +68,26 @@ export const transactionApi = createApi({
     }),
 
     // Get transaction by ID
-    getTransactionById: builder.query<Transaction, string>({
+    getTransactionById: builder.query<ApiResponse<Transaction>, string>({
       query: (id) => `/transaction/${id}`,
       providesTags: (result, error, id) => [{ type: 'Transaction', id }],
     }),
 
     // Get unpaid transactions (paymentType = 'bb')
-    getUnpaidTransactions: builder.query<Transaction[], void>({
+    getUnpaidTransactions: builder.query<ApiResponse<Transaction[]>, void>({
       query: () => '/transaction/unpaid',
       providesTags: ['Transaction'],
     }),
 
     // Get unsynced transactions
-    getUnsyncedTransactions: builder.query<Transaction[], void>({
+    getUnsyncedTransactions: builder.query<ApiResponse<Transaction[]>, void>({
       query: () => '/transaction/unsynced',
       providesTags: ['Transaction'],
     }),
 
     // Update transaction payment
     updateTransactionPayment: builder.mutation<
-      Transaction,
+      ApiResponse<Transaction>,
       { id: string; data: UpdateTransactionPaymentRequest }
     >({
       query: ({ id, data }) => ({
@@ -102,7 +102,7 @@ export const transactionApi = createApi({
     }),
 
     // Sync transaction
-    syncTransaction: builder.mutation<Transaction, string>({
+    syncTransaction: builder.mutation<ApiResponse<Transaction>, string>({
       query: (id) => ({
         url: `/transaction/sync/${id}`,
         method: 'PATCH',

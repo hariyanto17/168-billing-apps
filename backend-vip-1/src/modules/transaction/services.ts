@@ -3,32 +3,30 @@ import { prisma } from "../../utils/prisma";
 
 export const createTransactionService = async (data: Transaction) => {
   return prisma.transaction.create({
-    data,
+    data: {
+      createBy: data.createBy,
+      customerName: data.customerName,
+      switch: data.switch,
+      startTime: data.startTime,
+      endTime: data.endTime,
+      durationSeconds: data.durationSeconds,
+      paymentType: data.paymentType,
+      transactionType: data.transactionType,
+      paymentOption: data.paymentOption,
+      tableId: data.tableId,
+      totalAmount: data.totalAmount,
+      promoId: data.promoId,
+      pricingType: data.pricingType,
+      note: data.note,
+    }
   });
 };
 
-export const syncTransactionService = async (id: string) => {
-  return prisma.transaction.update({
-    where: {
-      id,
-    },
-    data: {
-      syncStatus: true,
-    },
-  });
-};
 
 export const getTransactionsService = async () => {
   return prisma.transaction.findMany();
 };
 
-export const getUnsyncedTransactionsService = async () => {
-  return prisma.transaction.findMany({
-    where: {
-      syncStatus: false,
-    },
-  });
-};
 
 /**
  * Get unpaid transactions (paymentType = 'bb')

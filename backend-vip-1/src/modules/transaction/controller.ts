@@ -4,12 +4,10 @@ import { createTransactionRequest } from "../../utils/interface";
 import { responseHandler } from "../../utils/responeHandler";
 import {
   createTransactionService,
+  getTransactionByIdService,
   getTransactionsService,
-  getUnsyncedTransactionsService,
-  syncTransactionService,
   getUnpaidTransactionsService,
   updateTransactionPaymentService,
-  getTransactionByIdService,
 } from "./services";
 
 export const createTransaction = async (
@@ -31,22 +29,6 @@ export const createTransaction = async (
   );
 };
 
-export const syncTransaction = async (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
-  const { id } = req.params;
-
-  const result = await syncTransactionService(id as string);
-
-  if (result instanceof AppError) {
-    next(result);
-    return;
-  }
-
-  return responseHandler.ok(res, result, "Berhasil menyinkronkan transaksi");
-};
 
 export const getTransactions = async (
   req: Request,
@@ -67,24 +49,6 @@ export const getTransactions = async (
   );
 };
 
-export const getUnsyncedTransactions = async (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
-  const result = await getUnsyncedTransactionsService();
-
-  if (result instanceof AppError) {
-    next(result);
-    return;
-  }
-
-  return responseHandler.ok(
-    res,
-    result,
-    "Berhasil mendapatkan transaksi yang belum tersinkronkan",
-  );
-};
 
 /**
  * Get unpaid transactions (paymentType = 'bb')

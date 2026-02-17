@@ -8,6 +8,7 @@ import ActionButtons from './ActionButtons'
 import { PaymentOptionType, RelayCardProps } from './interfce'
 import PaymentForm from './paymentForm'
 import RelayCardDisplay from './RelayCardDisplay'
+import { ControlRelay } from '@/utils/interface'
 
 const RelayCard = ({
   tableData,
@@ -43,8 +44,6 @@ const RelayCard = ({
       return
     }
 
-    const key = `relay${relaySwitch}Update`
-
     // Add universal wildcard listener for debugging
     const handleAllEvents = (event: any, ...args: any[]) => {
       if (
@@ -73,29 +72,29 @@ const RelayCard = ({
       }
     }
 
-    socket.on(key, handleSocketData)
+    socket.on(id, handleSocketData)
 
     return () => {
-      socket.off(key, handleSocketData)
+      socket.off(id, handleSocketData)
       socket.offAny(handleAllEvents)
     }
-  }, [socket, relaySwitch, type])
+  }, [socket, id, type])
 
   // Request initial state setelah listeners siap
   useEffect(() => {
     if (!socket || !isConnected || hasRequestedInitialState) return
 
     // Hanya request dari relay pertama saja untuk avoid multiple requests
-    if (relaySwitch === 1) {
-      socket.emit('request_initial_state')
-      setHasRequestedInitialState(true)
-    }
-  }, [socket, isConnected, relaySwitch, hasRequestedInitialState])
+    // if (id === ) {
+    //   socket.emit('request_initial_state')
+    //   setHasRequestedInitialState(true)
+    // }
+  }, [socket, isConnected, id, hasRequestedInitialState])
 
   const emitSocketEvent = (
     targetStatus: boolean,
     duration: number,
-    isExtension = false
+    isExtension: boolean = false
   ) => {
     if (!socket) {
       showWarningAlert('Socket belum diinisialisasi. Silakan refresh halaman.')
@@ -107,22 +106,20 @@ const RelayCard = ({
       return
     }
 
-    const data = {
+    const data: ControlRelay = {
+      on: targetStatus,
+      createBy: user.name,
       customerName,
       relay: relaySwitch,
-      on: targetStatus,
       duration: duration,
       paymentType: paymentMethod,
-      transactionType: type,
-      createBy: user.name,
+      location: type,
       paymentOption,
       pricingTiers,
       promos,
       selectedPromoId,
       tableId: id,
       isExtension,
-      previousTransactionId: undefined,
-      location: type, // Add location field for routing (vip1, vip2, PS)
     }
 
     socket.emit('control_relay', data)
@@ -140,7 +137,7 @@ const RelayCard = ({
     const durationInMs =
       selectedDuration === 'open'
         ? Infinity
-        : selectedDuration * 3600 * 1000 + (type === 'PS' ? BOOT_TIME_MS : 0)
+        : selectedDuration * 3600 * 1000 + (type === 'ps' ? BOOT_TIME_MS : 0)
 
     setShowPaymentForm(false)
     emitSocketEvent(true, durationInMs)
@@ -180,8 +177,6 @@ const RelayCard = ({
     if (!targetRelay) {
       return showErrorAlert('Pilih meja tujuan.')
     }
-
-    console.log('targetRelay', socket, isConnected)
 
     if (!socket) {
       showWarningAlert('Socket belum diinisialisasi. Silakan refresh halaman.')

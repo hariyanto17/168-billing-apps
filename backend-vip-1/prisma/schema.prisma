@@ -31,27 +31,26 @@ enum PaymentType {
 }
 
 model Transaction {
-  id                    String      @id @default(uuid())
-  createBy              String
-  customerName          String
-  switch                Int
-  startTime             DateTime
-  endTime               DateTime
-  durationSeconds       Int
-  paymentType           PaymentType @default(bb)
-  transactionType       String
-  paymentOption         String
-  selectedPromoId       String?
-  totalAmount           Int
-  pricingType           String
-  promoName             String?
-  note                  String?
-  previousTransactionId String?
-  relatedTransactionId  String
-  tableNumber           String
-  syncStatus            Boolean     @default(false)
-  createdAt             DateTime    @default(now())
-  updatedAt             DateTime    @updatedAt
+  id              String      @id @default(uuid())
+  createBy        String
+  customerName    String
+  switch          Int
+  startTime       DateTime
+  endTime         DateTime
+  durationSeconds Int
+  paymentType     PaymentType @default(bb)
+  transactionType String
+  paymentOption   String
+  promoId         String?
+  tableId         String
+  totalAmount     Int
+  pricingType     String
+  note            String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  promo Promo? @relation(fields: [promoId], references: [id])
+  table Tables @relation(fields: [tableId], references: [id])
 
   @@index([paymentType])
   @@index([createBy])
@@ -59,8 +58,9 @@ model Transaction {
 
 model User {
   id        String   @id @default(uuid())
-  uid       String   @unique // Firebase UID for sync
+  uid       String?  @unique // Optional for backward compatibility
   email     String   @unique
+  password  String // Hashed password
   name      String
   role      Role
   isActive  Boolean  @default(false)
@@ -69,21 +69,55 @@ model User {
 }
 
 model Tables {
-  id           String    @id @default(uuid())
-  name         String
-  switch       Int
-  type         TableType
-  pricingTiers Json // Array of pricing tiers {from, to, price}
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  id                String             @id @default(uuid())
+  name              String
+  switch            Int
+  type              TableType
+  tablePricingTiers TablePricingTier[]
+  tablePromos       TablePromo[]
+  transactions      Transaction[]
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+}
+
+model PricingTier {
+  id                String             @id @default(uuid())
+  name              String
+  fromHour          Int
+  toHour            Int
+  price             Int
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  tablePricingTiers TablePricingTier[]
+}
+
+model TablePricingTier {
+  id            String      @id @default(uuid())
+  tableId       String
+  pricingTierId String
+  table         Tables      @relation(fields: [tableId], references: [id])
+  pricingTier   PricingTier @relation(fields: [pricingTierId], references: [id])
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
 }
 
 model Promo {
+  id           String        @id @default(uuid())
+  name         String
+  totalHour    Int
+  price        Int
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  tablePromos  TablePromo[]
+  transactions Transaction[]
+}
+
+model TablePromo {
   id        String   @id @default(uuid())
-  name      String
-  totalHour Int
-  price     Int
-  promoCode String?
+  tableId   String
+  promoId   String
+  table     Tables   @relation(fields: [tableId], references: [id])
+  promo     Promo    @relation(fields: [promoId], references: [id])
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
@@ -114,4 +148,26 @@ model Reservations {
   @@index([startTime])
   @@index([status])
   @@index([createBy])
+}
+
+enum SuggestionStatus {
+  I // Belum ditinjau
+  G // Saran positif & perlu ditindaklanjuti
+  B // Kritik tidak konstruktif & tidak perlu ditindaklanjuti
+  D // Saran positif & sudah ditindaklanjuti
+}
+
+model Suggestion {
+  id         String           @id @default(uuid())
+  name       String
+  suggestion String
+  createIn   String           @default("umum") // umum, admin, employee
+  status     SuggestionStatus @default(I)
+  reviewBy   String?
+  reviewAt   DateTime?
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  @@index([status])
+  @@index([createIn])
 }

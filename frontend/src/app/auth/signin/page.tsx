@@ -2,24 +2,24 @@
 
 import Button from '@/components/button'
 import Input from '@/components/input'
+import { useAppDispatch } from '@/hooks/useAppDispatch'
 import { useForm } from '@/hooks/useForm'
+import { useLoginMutation } from '@/lib/redux/api/auth'
+import { setUser } from '@/lib/redux/slice/userSlice'
 import { errorMessage } from '@/utils/errorMessage'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { useDispatch } from 'react-redux'
 import { SignInFormValues } from './inteface'
 import { validateSignIn } from './validation'
-import { useDispatch } from 'react-redux'
-import { setUser } from '@/lib/redux/slice/userSlice'
-import { useAppDispatch } from '@/hooks/useAppDispatch'
-import useReservations from '@/hooks/useReservations'
-import { useLoginMutation } from '@/lib/redux/api/auth'
+import { useErrorHandler } from '@/hooks/useErrorHandler'
 
 const SignIn = () => {
   const router = useRouter()
   const dispatch = useDispatch()
   const { showErrorAlert } = useAppDispatch()
-  const { fetchReservations } = useReservations()
-  const [login] = useLoginMutation()
+  const [login, { isError, error }] = useLoginMutation()
+  useErrorHandler(isError, error)
 
   const {
     formData,
@@ -40,33 +40,26 @@ const SignIn = () => {
   const onSubmit = async (values: SignInFormValues) => {
     try {
       // Login via VIP-1 PostgreSQL API
-      const userData = await login({
+      const loginResponse = await login({
         email: values.email,
         password: values.password,
       }).unwrap()
 
-      // Check if user is active
-      if (userData.isActive === false) {
-        showErrorAlert(
-          'Akun dinonaktifkan',
-          'Silahkan hubungi administrator untuk informasi lebih lanjut.'
-        )
-        return
-      }
+      const userData = loginResponse.data.user
+      const token = loginResponse.data.token
 
-      // Set user in Redux store
+      // Set user and token in Redux store
       dispatch(
         setUser({
-          uid: userData.uid,
+          uid: userData.id,
           name: userData.name,
           email: userData.email,
-          role: userData.role as 'admin' | 'employee',
+          role: userData.role,
+          token,
         })
       )
 
       resetForm()
-      fetchReservations()
-
       // Redirect based on role
       if (userData.role === 'employee') {
         router.push('/employee/home')

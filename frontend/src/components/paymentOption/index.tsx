@@ -1,4 +1,5 @@
-import { PaymentMethodEnum, ProductManagement } from '@/utils/interface'
+import { Table } from '@/lib/redux/api/tablesApi'
+import { PaymentMethodEnum } from '@/utils/interface'
 import React from 'react'
 
 const PaymentOption = ({
@@ -8,7 +9,7 @@ const PaymentOption = ({
 }: {
   paymentMethod: PaymentMethodEnum
   setPaymentMethod: React.Dispatch<React.SetStateAction<PaymentMethodEnum>>
-  type: ProductManagement['type']
+  type: Table['type']
 }) => {
   return (
     <>
@@ -26,7 +27,7 @@ const PaymentOption = ({
         >
           <span className="text-xs font-semibold">QRIS</span>
         </div>
-        {type !== 'PS' && (
+        {type !== 'ps' && (
           <div
             className={`border-accent-silver text-accent-silver cursor-pointer rounded-xl border px-2 py-1 ${paymentMethod === 'bb' ? 'bg-purple-500 text-white' : ''}`}
             onClick={() => setPaymentMethod('bb')}

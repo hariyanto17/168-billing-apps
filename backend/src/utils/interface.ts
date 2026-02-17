@@ -8,7 +8,7 @@ declare module "escpos" {
 }
 
 export type PaymentMethodEnum = "tunai" | "qris" | "bb";
-export type TransactionType = "PS" | "vip1" | "vip2";
+export type TransactionType = "ps" | "vip1" | "vip2";
 export type PaymentOptionType = "now" | "later";
 
 export interface PriceTier {
@@ -22,24 +22,22 @@ export interface Promo {
   name: string;
   totalHour: number;
   price: number;
-  promoCode?: string;
 }
 
 export interface ControlRelay {
+  on: boolean;
+  createBy: string;
   customerName: string;
   relay: number;
-  on: boolean;
   duration: number;
   paymentType: PaymentMethodEnum;
-  transactionType: TransactionType;
   location?: TransactionType; // Location for routing (vip1, vip2, PS)
-  createBy: string;
   paymentOption: PaymentOptionType;
   pricingTiers: PriceTier[];
   promos: Promo[];
   selectedPromoId: string | null;
   tableId: string;
-  isExtension: false;
+  isExtension: boolean;
   previousTransactionId?: string;
 }
 

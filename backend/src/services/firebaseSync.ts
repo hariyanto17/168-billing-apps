@@ -70,7 +70,6 @@ export const syncPromosOnce = async () => {
           name: docData.name,
           totalHour: docData.totalHour,
           price: docData.price,
-          promoCode: docData.promoCode || null,
         });
         logger.info(`[Firestore Sync] Promo ${docId} synced to PostgreSQL`);
       } catch (error) {

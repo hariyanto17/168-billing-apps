@@ -1,20 +1,19 @@
 'use client'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
+import { useGetTransactionsQuery } from '@/lib/redux/api/transactionApi'
 import { RootState } from '@/lib/redux/store'
-import { ProductManagement } from '@/utils/interface'
+import { toYYYYMMDD } from '@/utils/toYYYYMMDD'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { useSelector } from 'react-redux'
-import { useTransactions, PaymentData } from '@/hooks/useTransactions'
-import { toYYYYMMDD } from '@/utils/toYYYYMMDD'
 
 const FinanceComponent = () => {
   const { currentUser: user } = useSelector((state: RootState) => state.user)
   const { showErrorAlert } = useAppDispatch()
   const router = useRouter()
 
-  // Use transactions hook (handles employee vs admin automatically)
-  const { transactions: payments, isLoading, error } = useTransactions(30)
+  // Use RTK Query directly for transactions
+  const { data: paymentsResponse, isLoading, error } = useGetTransactionsQuery()
 
   // State for daily aggregated data
   const [dailyData, setDailyData] = useState<{
@@ -90,43 +89,78 @@ const FinanceComponent = () => {
       }
     }
 
-    // Aggregate actual payments within the last 30 days
-    payments.forEach((payment) => {
-      if (aggregatedData[payment.date]) {
-        const daily = aggregatedData[payment.date]
-        if (payment.transactionType === 'vip1') {
-          if (payment.paymentType === 'tunai') {
-            daily.vip1.tunai += payment.amount
-            totals.vip1Tunai += payment.amount
-          } else if (payment.paymentType === 'qris') {
-            daily.vip1.qris += payment.amount
-            totals.vip1Qris += payment.amount
-          }
-        } else if (payment.transactionType === 'vip2') {
-          if (payment.paymentType === 'tunai') {
-            daily.vip2.tunai += payment.amount
-            totals.vip2Tunai += payment.amount
-          } else if (payment.paymentType === 'qris') {
-            daily.vip2.qris += payment.amount
-            totals.vip2Qris += payment.amount
-          }
-        } else if (payment.transactionType === 'ps') {
-          if (payment.paymentType === 'tunai') {
-            daily.product.tunai += payment.amount
-            totals.productTunai += payment.amount
-          } else if (payment.paymentType === 'qris') {
-            daily.product.qris += payment.amount
-            totals.productQris += payment.amount
-          }
+    // Map payments to expected shape and aggregate
+    if (paymentsResponse && paymentsResponse.status === 'success') {
+      const payments = paymentsResponse.data
+      payments.forEach((tx) => {
+        // Convert createdAt to JS Date
+        const transactionDate =
+          tx.createdAt instanceof Date
+            ? tx.createdAt
+            : typeof tx.createdAt?.toDate === 'function'
+              ? tx.createdAt.toDate()
+              : new Date(
+                  typeof tx.createdAt === 'string' ||
+                  typeof tx.createdAt === 'number'
+                    ? tx.createdAt
+                    : ''
+                )
+        // Business day adjustment
+        if (transactionDate.getHours() < 2) {
+          transactionDate.setDate(transactionDate.getDate() - 1)
         }
-        daily.total += payment.amount
-        totals.grandTotal += payment.amount
-      }
-    })
+        const dateString = toYYYYMMDD(transactionDate)
+        if (aggregatedData[dateString]) {
+          const daily = aggregatedData[dateString]
+          const transactionType =
+            typeof tx.transactionType === 'string'
+              ? tx.transactionType.toLowerCase()
+              : tx.transactionType
+          const paymentType = tx.paymentType
+          const amount = tx.totalAmount
+          // VIP 1
+          if (transactionType === 'vip1') {
+            if (paymentType === 'tunai') {
+              daily.vip1.tunai += amount
+              totals.vip1Tunai += amount
+            } else if (paymentType === 'qris') {
+              daily.vip1.qris += amount
+              totals.vip1Qris += amount
+            }
+          }
+          // VIP 2
+          else if (transactionType === 'vip2') {
+            if (paymentType === 'tunai') {
+              daily.vip2.tunai += amount
+              totals.vip2Tunai += amount
+            } else if (paymentType === 'qris') {
+              daily.vip2.qris += amount
+              totals.vip2Qris += amount
+            }
+          }
+          // PS
+          else if (transactionType === 'ps' || transactionType === 'PS') {
+            if (paymentType === 'tunai') {
+              daily.product.tunai += amount
+              totals.productTunai += amount
+            } else if (paymentType === 'qris') {
+              daily.product.qris += amount
+              totals.productQris += amount
+            }
+          }
+          daily.total += amount
+          totals.grandTotal += amount
+        }
+      })
+    } else if (paymentsResponse && paymentsResponse.status === 'error') {
+      showErrorAlert(
+        'Gagal mengambil data transaksi: ' + paymentsResponse.message
+      )
+    }
 
     setDailyData(aggregatedData)
     setWeeklyTotals(totals)
-  }, [payments])
+  }, [paymentsResponse])
 
   const handleRowClick = (date: string) => {
     if (user?.role === 'employee') {

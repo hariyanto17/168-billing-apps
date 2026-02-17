@@ -1,16 +1,10 @@
 // frontend/src/services/employeeAuth.ts
 /**
  * Employee Authentication Service
- * Uses Firebase Auth for password management
- * Validates user in PostgreSQL (Backend-VIP-1) to check if activated
+ * Uses JWT token authentication with Backend-VIP-1
  */
 
-import {
-  signInWithEmailAndPassword,
-  signOut,
-  User as FirebaseUser,
-} from 'firebase/auth'
-import { firebaseAuth } from '@/config/firebase'
+import { ApiResponse } from '../utils/interface'
 import axios from 'axios'
 
 const VIP_BASE_URL =
@@ -21,126 +15,92 @@ const vipClient = axios.create({
   timeout: 10000,
 })
 
+// Add request interceptor to include JWT token
+vipClient.interceptors.request.use((config) => {
+  const token = localStorage.getItem('auth_token')
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  return config
+})
+
 interface EmployeeUser {
   id: string
-  uid: string
   email: string
   name: string
   role: string
   isActive: boolean
 }
 
+interface LoginResponse {
+  token: string
+  user: EmployeeUser
+}
+
 class EmployeeAuthService {
   /**
    * Login employee with email and password
-   * 1. Authenticate with Firebase
-   * 2. Verify user exists in PostgreSQL and is activated
    */
   async loginEmployee(email: string, password: string): Promise<EmployeeUser> {
     try {
-      // 1. Authenticate with Firebase
-      const result = await signInWithEmailAndPassword(
-        firebaseAuth,
+      const response = await vipClient.post<{ data: LoginResponse }>('/api/auth/login', {
         email,
-        password
-      )
-      const firebaseUser = result.user
+        password,
+      })
 
-      // 2. Verify user in PostgreSQL
-      const response = await vipClient.get(
-        `/api/users/${firebaseUser.uid}/verify`
-      )
-      const dbUser = response.data.data
+      const { token, user } = response.data.data
 
-      // 3. Check if user is activated
-      if (!dbUser.isActive) {
-        throw new Error('User account is not activated. Please contact admin.')
-      }
+      // Save token to localStorage
+      localStorage.setItem('auth_token', token)
+      localStorage.setItem('user_data', JSON.stringify(user))
 
-      return {
-        id: dbUser.id,
-        uid: dbUser.uid,
-        email: dbUser.email,
-        name: dbUser.name,
-        role: dbUser.role,
-        isActive: dbUser.isActive,
-      }
+      return user
     } catch (error: any) {
-      console.error('[EmployeeAuth] Login error:', error)
-
-      // Handle Firebase auth errors
-      if (error.code === 'auth/user-not-found') {
-        throw new Error('User not found')
-      } else if (error.code === 'auth/wrong-password') {
-        throw new Error('Invalid password')
-      } else if (error.code === 'auth/invalid-email') {
-        throw new Error('Invalid email')
-      } else if (error.message?.includes('not activated')) {
-        throw error
-      } else if (error.response?.status === 404) {
-        throw new Error('User not found in system')
+      if (error.response?.status === 403) {
+        throw new Error('Akun Anda belum diaktivasi. Silakan hubungi admin.')
       }
-
-      throw new Error(error.message || 'Login failed')
+      throw new Error(error.response?.data?.message || 'Login gagal')
     }
   }
 
   /**
-   * Get current user from Firebase
+   * Get current user from localStorage
    */
   async getCurrentUser(): Promise<EmployeeUser | null> {
-    return new Promise((resolve) => {
-      const unsubscribe = firebaseAuth.onAuthStateChanged(
-        async (firebaseUser) => {
-          unsubscribe()
-          if (firebaseUser) {
-            try {
-              const response = await vipClient.get(
-                `/api/users/${firebaseUser.uid}/verify`
-              )
-              const dbUser = response.data.data
-              resolve({
-                id: dbUser.id,
-                uid: dbUser.uid,
-                email: dbUser.email,
-                name: dbUser.name,
-                role: dbUser.role,
-                isActive: dbUser.isActive,
-              })
-            } catch (error) {
-              console.error('[EmployeeAuth] Error verifying user:', error)
-              resolve(null)
-            }
-          } else {
-            resolve(null)
-          }
-        }
-      )
-    })
+    try {
+      const token = localStorage.getItem('auth_token')
+      const userData = localStorage.getItem('user_data')
+      if (!token || !userData) {
+        return null
+      }
+      const user = JSON.parse(userData) as EmployeeUser
+      return user
+    } catch (error) {
+      console.error('[EmployeeAuth] Error getting current user:', error)
+      return null
+    }
   }
 
   /**
    * Logout employee
    */
   async logoutEmployee(): Promise<void> {
-    await signOut(firebaseAuth)
+    localStorage.removeItem('auth_token')
+    localStorage.removeItem('user_data')
   }
 
   /**
-   * Get Firebase user (for token)
-   */
-  getFirebaseUser(): FirebaseUser | null {
-    return firebaseAuth.currentUser
-  }
-
-  /**
-   * Get Firebase ID token for API calls (if needed)
+   * Get JWT token for API calls
    */
   async getIdToken(): Promise<string | null> {
-    if (firebaseAuth.currentUser) {
-      return await firebaseAuth.currentUser.getIdToken()
-    }
-    return null
+    return localStorage.getItem('auth_token')
+  }
+
+  /**
+   * Check if user is authenticated
+   */
+  isAuthenticated(): boolean {
+    return !!localStorage.getItem('auth_token')
   }
 }
 

@@ -1,8 +1,9 @@
 import React from 'react'
 import Input from '../input'
-import { ProductManagement, Promo } from '@/utils/interface'
+import { Promo } from '@/utils/interface'
 import TimerOption from './timerOption'
 import PaymentOption from '../paymentOption'
+import { Table } from '@/lib/redux/api/tablesApi'
 
 interface PaymentFormProps {
   customerName: string
@@ -19,7 +20,7 @@ interface PaymentFormProps {
     React.SetStateAction<'tunai' | 'qris' | 'bb'>
   >
   handleTurnOn: () => void
-  type: ProductManagement['type']
+  type: Table['type']
 }
 
 const PaymentForm = ({

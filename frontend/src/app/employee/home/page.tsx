@@ -1,38 +1,27 @@
 'use client'
 
-import useSocket from '@/hooks/useSocket'
-import useReservations from '@/hooks/useReservations'
-import { RootState } from '@/lib/redux/store'
-import { ProductManagement, Promo } from '@/utils/interface'
-import { useEffect, useMemo, useState } from 'react'
-import { useSelector } from 'react-redux'
-import { useAppDispatch } from '@/hooks/useAppDispatch'
-import RelayCard from '@/components/relayCard'
-import offlineStorage from '@/services/offlineStorage'
-import {
-  useGetTablesQuery,
-  useGetPromosQuery,
-} from '@/lib/redux/api/tablesPromoApi'
 import ConnectionStatus from '@/components/ConnectionStatus'
+import RelayCard from '@/components/relayCard'
+import { useAppDispatch } from '@/hooks/useAppDispatch'
+import useSocket from '@/hooks/useSocket'
+import { Promo, useGetPromosQuery } from '@/lib/redux/api/promoApi'
+import { useGetTablesQuery } from '@/lib/redux/api/tablesApi'
+import { RootState } from '@/lib/redux/store'
+import { Table } from '@/utils/interface'
+import { useMemo, useState } from 'react'
+import { useSelector } from 'react-redux'
 
 const Home = () => {
   const [filterType, setFilterType] = useState<'PS' | 'vip2' | 'vip1'>('vip1')
-  const [tables, setTables] = useState<ProductManagement[]>([])
-  const [promos, setPromos] = useState<Promo[]>([])
 
-  const [loading, setLoading] = useState(true)
   const { currentUser } = useSelector((state: RootState) => state.user)
   const { showWarningAlert } = useAppDispatch()
 
   // RTK Query hooks for fetching data
-  const { data: tablesData = [] } = useGetTablesQuery()
-  const { data: promosData = [] } = useGetPromosQuery()
+  const { data: tablesData, isLoading: loadingTables } = useGetTablesQuery()
+  const { data: promosData, isLoading: loadingPromos } = useGetPromosQuery()
 
-  // Sync reservations on mount (login)
-  useReservations()
-
-  // Single socket connection to Backend-VIP2
-  // VIP-2 socket will handle routing to VIP-1 API based on location
+  // WebSocket connection for VIP-2 (also used for VIP-1)
   const { socket, isSocketConnected, reconnectAttempt } = useSocket(
     process.env.NEXT_PUBLIC_SOCKET_VIP2_URL
   )
@@ -55,65 +44,6 @@ const Home = () => {
     return { ...baseData, name: 'VIP 1' }
   }, [filterType, socket, isSocketConnected, reconnectAttempt])
 
-  useEffect(() => {
-    const processData = () => {
-      try {
-        // Process tables from RTK Query
-        if (tablesData && Array.isArray(tablesData)) {
-          const tablesArray = tablesData
-            .map((table: any) => ({
-              id: table.id,
-              name: table.name,
-              switch: table.switch,
-              type: table.type?.toLowerCase() || 'ps',
-              pricingTiers: table.pricingTiers || [],
-            }))
-            .sort((a, b) => a.name.localeCompare(b.name))
-          setTables(tablesArray as ProductManagement[])
-          // Cache in offline storage
-          offlineStorage.saveTables(tablesArray)
-        }
-
-        // Process promos from RTK Query
-        if (promosData && Array.isArray(promosData)) {
-          const promosArray = promosData.map((promo: any) => ({
-            id: promo.id,
-            name: promo.name,
-            totalHour: promo.totalHour,
-            price: promo.price,
-            promoCode: promo.promoCode,
-          }))
-          setPromos(promosArray)
-          // Cache in offline storage
-          offlineStorage.savePromos(promosArray)
-        }
-
-        if (tablesData.length > 0 && promosData.length > 0) {
-          setLoading(false)
-        }
-      } catch (error) {
-        console.warn('[Employee Home] Process error:', error)
-        // Fallback to offline storage
-        const cachedTables = offlineStorage.getTables()
-        const cachedPromos = offlineStorage.getPromos()
-
-        if (cachedTables) {
-          setTables(cachedTables as ProductManagement[])
-        }
-        if (cachedPromos) {
-          setPromos(cachedPromos as Promo[])
-        }
-
-        if (!cachedTables || !cachedPromos) {
-          showWarningAlert('Tidak dapat memuat data. Periksa koneksi server.')
-        }
-        setLoading(false)
-      }
-    }
-
-    processData()
-  }, [tablesData, promosData, showWarningAlert])
-
   const handleRefreshData = () => {
     if (currentSocketData.socket && currentSocketData.isConnected) {
       currentSocketData.socket.emit('request_initial_state')
@@ -123,10 +53,11 @@ const Home = () => {
   }
 
   const filteredTables = useMemo(() => {
-    return tables.filter((table) => table.type === filterType)
-  }, [tables, filterType])
+    const data = tablesData?.data || []
+    return data.filter((table) => table.type === filterType) || []
+  }, [tablesData, filterType])
 
-  if (loading) {
+  if (loadingTables || loadingPromos) {
     return (
       <div className="container mx-auto py-2 text-center text-white">
         Memuat data meja...
@@ -186,10 +117,10 @@ const Home = () => {
         {filteredTables.map((table) => (
           <RelayCard
             key={table.id}
-            tableData={table as ProductManagement}
+            tableData={table as Table}
             socket={currentSocketData.socket}
             isConnected={currentSocketData.isConnected}
-            promos={promos}
+            promos={promosData.data as Promo[]}
           />
         ))}
       </div>

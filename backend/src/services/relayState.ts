@@ -1,4 +1,3 @@
-import { RELAY_COUNT } from "../config/constants";
 import type { PricingTier, Promo } from "./priceCalculator";
 
 export interface RelayData {
@@ -6,76 +5,81 @@ export interface RelayData {
   endTime: number | null;
   startTime: number | null;
   timer: NodeJS.Timeout | null;
-  metadata: any | null;
   pricingTiers: PricingTier[];
   promos: Promo[];
-  pendingPayment?: {
-    transactionId?: string;
-    amount: number;
-    customerName?: string;
-    tableId?: string;
-  } | null;
+  customerName: string;
+  tableId: string;
+  relay: number;
+  location: string;
+  promoId?: string
+  previousTransactionId?: string | null;
+  paymentType: "tunai" | "qris" | "bb";
+  paymentOption: string;
+  createBy: string;
 }
 
-let relayState: Record<number, RelayData> = {};
+let relayState: Record<string, RelayData> = {};
 
-export const initializeRelayState = (): void => {
-  for (let i = 1; i <= RELAY_COUNT; i++) {
-    relayState[i] = {
+export const getRelayState = (): Record<string, RelayData> => relayState;
+
+export const getRelay = (key: string): RelayData | null => {
+  return relayState[key] || null;
+};
+
+export const updateRelayState = (
+  key: string,
+  updates: Partial<RelayData>
+): void => {
+  if (!relayState[key]) {
+    relayState[key] = {
       on: false,
       endTime: null,
       startTime: null,
       timer: null,
-      metadata: null,
       pricingTiers: [],
       promos: [],
+      tableId: key, // Assume key is tableId
+      relay: 0, // Will be updated
+      location: "", // Will be updated
+      customerName: "Guest",
+      createBy: 'cashier',
+      paymentType: "bb",
+      paymentOption: ''
     };
   }
-};
-
-export const getRelayState = (): Record<number, RelayData> => relayState;
-
-export const getRelay = (relayNumber: number): RelayData | null => {
-  if (relayNumber < 1 || relayNumber > RELAY_COUNT) {
-    return null;
-  }
-  return relayState[relayNumber] || null;
-};
-
-export const updateRelayState = (
-  relayNumber: number,
-  updates: Partial<RelayData>
-): void => {
-  if (relayState[relayNumber]) {
-    relayState[relayNumber] = {
-      ...relayState[relayNumber],
-      ...updates,
-    };
-  }
+  relayState[key] = {
+    ...relayState[key],
+    ...updates,
+  };
 };
 
 export const setRelayTimer = (
-  relayNumber: number,
+  key: string,
   timer: NodeJS.Timeout
 ): void => {
-  if (relayState[relayNumber]) {
-    relayState[relayNumber].timer = timer;
+  if (relayState[key]) {
+    relayState[key].timer = timer;
   }
 };
 
-export const clearRelayTimer = (relayNumber: number): void => {
-  if (relayState[relayNumber] && relayState[relayNumber].timer) {
-    clearTimeout(relayState[relayNumber].timer);
-    relayState[relayNumber].timer = null;
+export const clearRelayTimer = (key: string): void => {
+  if (relayState[key] && relayState[key].timer) {
+    clearTimeout(relayState[key].timer);
+    relayState[key].timer = null;
   }
 };
 
-export const resetRelay = (relayNumber: number): void => {
-  if (relayState[relayNumber]) {
-    relayState[relayNumber].on = false;
-    relayState[relayNumber].endTime = null;
-    relayState[relayNumber].startTime = null;
-    relayState[relayNumber].metadata = null;
-    relayState[relayNumber].timer = null;
+export const resetRelay = (key: string): void => {
+  if (relayState[key]) {
+    relayState[key].on = false;
+    relayState[key].endTime = null;
+    relayState[key].startTime = null;
+    relayState[key].timer = null;
+    relayState[key].customerName = '';
+    relayState[key].promoId = undefined;
+    relayState[key].previousTransactionId = undefined;
+    relayState[key].paymentType = "bb";
+    relayState[key].paymentOption = '';
+    relayState[key].createBy = '';
   }
 };

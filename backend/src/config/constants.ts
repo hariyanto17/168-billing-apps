@@ -25,6 +25,7 @@ export const MIN_TRANSACTION_AMOUNT =
 export const MIN_BILLABLE_MINUTES =
   Number(process.env.MIN_BILLABLE_MINUTES) || 10;
 export const mode = process.env.NODE_ENV || "production";
+export const VIP_BACKEND_URL = process.env.VIP_BACKEND_URL || "http://localhost:3001/api";
 
 export const BROKEN_RELAY_1 = false;
 export const BROKEN_RELAY_2 = true;

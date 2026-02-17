@@ -9,10 +9,22 @@ interface LoginRequest {
   password: string
 }
 
-interface LoginResponse extends UserDocs { }
+interface LoginResponse {
+  status: string;
+  message: string;
+  data: {
+    token: string;
+    user: {
+      id: string;
+      name: string;
+      email: string;
+      role: 'admin' | 'employee';
+      isActive: boolean;
+    };
+  };
+}
 
 interface RegisterRequest {
-  id: string
   name: string
   email: string
   password: string

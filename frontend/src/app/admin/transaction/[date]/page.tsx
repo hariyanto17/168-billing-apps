@@ -2,11 +2,7 @@
 
 import Button from '@/components/button'
 import { RootState } from '@/lib/redux/store'
-import {
-  ProductItem,
-  ProductManagement,
-  TransactionDoc,
-} from '@/utils/interface'
+import { ProductItem, TransactionDoc } from '@/utils/interface'
 import { useParams, useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
@@ -14,6 +10,7 @@ import Modal from '@/components/modal'
 import { getSafeDate } from '@/utils/getSafeDate'
 import FilterButton from '@/components/filterButton'
 import { useGetTransactionsQuery } from '@/lib/redux/api/transactionApi'
+import { Table } from '@/lib/redux/api/tablesApi'
 
 interface TransactionDetail extends TransactionDoc {
   id: string
@@ -27,17 +24,19 @@ const TransactionDetailsPage = () => {
   const [showFilter, setShowFilter] = useState(false)
   const [filterPaymentType, setFilterPaymentType] = useState<string>('')
   const [transactions, setTransactions] = useState<TransactionDetail[]>([])
-  const [filterType, setFilterType] = useState<ProductManagement['type'][]>([
+  const [filterType, setFilterType] = useState<Table['type'][]>([
     'vip1',
     'vip2',
-    'PS',
+    'ps',
   ])
   const [filterCreator, setFilterCreator] = useState<string>('all')
 
   const date = params.date as string
 
   // Fetch all transactions from API
-  const { data: allTransactions = [], isLoading } = useGetTransactionsQuery()
+  const { data, isLoading } = useGetTransactionsQuery()
+
+  const allTransactions = useMemo(() => data?.data || [], [data])
 
   const displayDate = useMemo(() => {
     if (!date) return ''
@@ -62,7 +61,7 @@ const TransactionDetailsPage = () => {
     let result = transactions
     if (filterType.length > 0 && filterType.length < 3) {
       result = result.filter((trx) =>
-        filterType.includes(trx.transactionType as ProductManagement['type'])
+        filterType.includes(trx.transactionType as Table['type'])
       )
     }
     if (filterCreator !== 'all') {
@@ -316,7 +315,7 @@ const TransactionDetailsPage = () => {
 
         <div className="mb-4 flex space-x-4">
           <FilterButton
-            onClick={() => setFilterType(['vip1', 'vip2', 'PS'])}
+            onClick={() => setFilterType(['vip1', 'vip2', 'ps'])}
             active={filterType.length === 3}
           >
             Semua
@@ -324,12 +323,12 @@ const TransactionDetailsPage = () => {
           <FilterButton
             onClick={() => {
               setFilterType((prev) =>
-                prev.includes('PS')
-                  ? prev.filter((t) => t !== 'PS')
-                  : [...prev, 'PS']
+                prev.includes('ps')
+                  ? prev.filter((t) => t !== 'ps')
+                  : [...prev, 'ps']
               )
             }}
-            active={filterType.includes('PS')}
+            active={filterType.includes('ps')}
           >
             PS
           </FilterButton>

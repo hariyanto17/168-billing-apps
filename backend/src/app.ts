@@ -7,7 +7,6 @@ import { Server } from "socket.io";
 // Config imports
 import {
   BROADCAST_INTERVAL,
-  RELAY_COUNT,
   SERVER_HOST,
   SERVER_PORT,
 } from "./config/constants";
@@ -16,7 +15,7 @@ import { initializeSerialPort } from "./config/serial";
 // Service imports
 import { startReservationCleanupCron } from "./services/cronService";
 import { loadStateFromFile, saveStateToFile } from "./services/relayService";
-import { getRelayState, initializeRelayState } from "./services/relayState";
+import { getRelayState } from "./services/relayState";
 import { initializePrinter, checkPrinterAvailable } from "./services/printer";
 
 // Price calculator imports
@@ -47,25 +46,26 @@ const io = new Server(httpServer, {
 });
 
 // ===== INITIALIZATION =====
-console.log("\n=== Starting Server Initialization ===\n");
+(async () => {
+  console.log("\n=== Starting Server Initialization ===\n");
 
-// Initialize Serial Port
-initializeSerialPort();
+  // Initialize Serial Port
+  await initializeSerialPort();
 
-// Initialize Printer
-initializePrinter();
-if (checkPrinterAvailable()) {
-  console.log("✅ Printer siap digunakan untuk transaksi.");
-} else {
-  console.log("⚠️  Printer tidak tersedia - transaksi akan tetap diproses tanpa print.");
-}
+  // Initialize Printer
+  initializePrinter();
+  if (checkPrinterAvailable()) {
+    console.log("✅ Printer siap digunakan untuk transaksi.");
+  } else {
+    console.log("⚠️  Printer tidak tersedia - transaksi akan tetap diproses tanpa print.");
+  }
 
-// Initialize Relay State
-initializeRelayState();
+  // Initialize Relay State
+  // initializeRelayState();
 
-// Initialize Cron Jobs
-startReservationCleanupCron();
-// startTransactionSyncCron(); // Commented out - VIP backend endpoint not ready
+  // Initialize Cron Jobs
+  startReservationCleanupCron();
+})();
 
 // ===== HELPER FUNCTIONS =====
 
@@ -73,9 +73,14 @@ startReservationCleanupCron();
  * Broadcast state ke semua client yang terhubung
  */
 const broadcast = () => {
-  const state = getPublicStateWithPayment(RELAY_COUNT);
-  for (let i = 1; i <= RELAY_COUNT; i++) {
-    io.emit(`relay${i}Update`, state[i]);
+  const state = getPublicStateWithPayment();
+  // Loop melalui setiap tableId dalam state
+  for (const tableId in state) {
+    // Pastikan itu adalah properti milik objek itu sendiri
+    if (Object.prototype.hasOwnProperty.call(state, tableId)) {
+      // Kirim event dengan nama tableId dan payload state untuk meja tersebut
+      io.emit(tableId, state[tableId]);
+    }
   }
 };
 

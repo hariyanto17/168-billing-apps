@@ -10,16 +10,15 @@ import {
   useUpdatePromoMutation,
   useDeletePromoMutation,
   type Promo,
-} from '@/lib/redux/api/tablesPromoApi'
+} from '@/lib/redux/api/promoApi'
 
 const PromoManagement = () => {
-  const { data: promos = [], isLoading: loading } = useGetPromosQuery()
+  const { data: promosResponse, isLoading: loading } = useGetPromosQuery()
   const [upsertPromo] = useUpsertPromoMutation()
   const [updatePromo] = useUpdatePromoMutation()
   const [deletePromo] = useDeletePromoMutation()
 
   const [newPromo, setNewPromo] = useState({
-    promoCode: '',
     name: '',
     totalHour: '',
     price: '',
@@ -45,9 +44,8 @@ const PromoManagement = () => {
         name: newPromo.name,
         totalHour: Number(newPromo.totalHour),
         price: Number(newPromo.price),
-        promoCode: newPromo.promoCode || undefined,
       }).unwrap()
-      setNewPromo({ name: '', totalHour: '', price: '', promoCode: '' })
+      setNewPromo({ name: '', totalHour: '', price: '' })
       showSuccessAlert('Promo berhasil ditambahkan!')
     } catch (error) {
       console.error('Error creating promo:', error)
@@ -79,6 +77,13 @@ const PromoManagement = () => {
     }
   }
 
+  let promos: Promo[] = []
+  if (promosResponse && Array.isArray(promosResponse)) {
+    promos = promosResponse
+  } else if (promosResponse && promosResponse.status === 'success') {
+    promos = promosResponse.data
+  }
+
   if (loading) {
     return <div>Loading promos...</div>
   }
@@ -96,7 +101,7 @@ const PromoManagement = () => {
         </h2>
         <div className="mb-6">
           <p className="text-accent-silver text-sm">Promo untuk :</p>
-          <div className="flex gap-2">
+          {/* <div className="flex gap-2">
             <div
               className={`border-accent-silver text-accent-silver cursor-pointer rounded-xl border px-2 py-1 ${newPromo.promoCode === 'PS' ? 'bg-purple-500 text-white' : ''}`}
               onClick={() =>
@@ -121,7 +126,7 @@ const PromoManagement = () => {
             >
               <span className="text-xs font-semibold">VIP</span>
             </div>
-          </div>
+          </div> */}
         </div>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <Input

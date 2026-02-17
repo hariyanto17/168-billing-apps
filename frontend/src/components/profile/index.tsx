@@ -40,7 +40,7 @@ const ProfileComponents = () => {
       </h1>
 
       <div className="card mx-auto flex max-w-2xl flex-col items-center gap-6 p-8 md:flex-row">
-        <div className="flex-shrink-0">
+        <div className="shrink-0">
           {/* Dummy Profile Picture */}
           {/* <img
             src={`https://placehold.co/120x120/8e2de2/ffffff?text=${currentUser.name.split(' ')[0][0]}${currentUser.name.split(' ').length > 1 ? currentUser.name.split(' ')[1][0] : ''}`}
@@ -48,7 +48,7 @@ const ProfileComponents = () => {
             className="h-32 w-32 rounded-full border-4 border-purple-500 object-cover"
           /> */}
         </div>
-        <div className="flex-grow text-center md:text-left">
+        <div className="grow text-center md:text-left">
           <h2 className="mb-2 text-3xl font-bold text-white">
             {currentUser.name}
           </h2>

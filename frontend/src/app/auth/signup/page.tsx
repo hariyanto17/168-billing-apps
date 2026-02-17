@@ -38,7 +38,6 @@ const Signup = () => {
     try {
       // Register via VIP-1 PostgreSQL API
       await register({
-        id: Date.now().toString(), // Generate unique ID
         name: values.name,
         email: values.email,
         password: values.password,

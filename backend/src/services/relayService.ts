@@ -36,19 +36,25 @@ export const saveStateToFile = (): void => {
     }
 
     const relayState = getRelayState();
-    const stateToSave: Record<number, Partial<RelayData>> = {};
+    const stateToSave: Record<string, Partial<RelayData>> = {};
 
-    for (let i = 1; i <= RELAY_COUNT; i++) {
-      const r = relayState[i];
-      if (!r) continue;
-      stateToSave[i] = {
+    for (const key in relayState) {
+      const r = relayState[key];
+      stateToSave[key] = {
         on: r.on,
         endTime: r.endTime,
         startTime: r.startTime,
-        metadata: r.metadata,
         pricingTiers: r.pricingTiers,
         promos: r.promos,
-        pendingPayment: r.pendingPayment ?? null,
+        customerName: r.customerName,
+        tableId: r.tableId,
+        relay: r.relay,
+        location: r.location,
+        promoId: r.promoId,
+        previousTransactionId: r.previousTransactionId,
+        paymentType: r.paymentType,
+        paymentOption: r.paymentOption,
+        createBy: r.createBy,
       };
     }
 
@@ -75,69 +81,79 @@ export const loadStateFromFile = (
     const savedState = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
     console.log("   [State] File state ditemukan, melakukan recovery...");
 
-    for (let i = 1; i <= RELAY_COUNT; i++) {
-      if (savedState[i]) {
-        updateRelayState(i, {
-          on: savedState[i].on,
-          endTime: savedState[i].endTime,
-          startTime: savedState[i].startTime,
-          metadata: savedState[i].metadata,
-          pricingTiers: savedState[i].pricingTiers || [],
-          promos: savedState[i].promos || [],
-          pendingPayment: savedState[i].pendingPayment || null,
+    for (const key in savedState) {
+      if (savedState[key]) {
+        const relayNumber = savedState[key].relay;
+        if (!relayNumber) continue;
+
+        updateRelayState(key, {
+          on: savedState[key].on,
+          endTime: savedState[key].endTime,
+          startTime: savedState[key].startTime,
+          pricingTiers: savedState[key].pricingTiers || [],
+          promos: savedState[key].promos || [],
+          customerName: savedState[key].customerName,
+          tableId: savedState[key].tableId,
+          relay: savedState[key].relay,
+          location: savedState[key].location,
+          promoId: savedState[key].promoId,
+          previousTransactionId: savedState[key].previousTransactionId,
+          paymentType: savedState[key].paymentType,
+          paymentOption: savedState[key].paymentOption,
+          createBy: savedState[key].createBy,
         });
 
         // Recovery: jika ada relay yang masih ON setelah crash
-        if (savedState[i].on && savedState[i].endTime) {
+        if (savedState[key].on && savedState[key].endTime) {
           const now = Date.now();
-          const remaining = savedState[i].endTime - now;
+          const remaining = savedState[key].endTime - now;
 
           if (remaining > 0) {
             console.log(
-              `   [State] Relay ${i} masih aktif. Sisa waktu: ${Math.round(
+              `   [State] Relay ${key} masih aktif. Sisa waktu: ${Math.round(
                 remaining / 1000,
               )}s`,
             );
 
             // Nyalakan relay hardware secara fisik
-            sendRelay(i, true)
+            sendRelay(relayNumber, true)
               .then(() => {
                 console.log(
-                  `   [State] ✅ Relay ${i} berhasil dinyalakan kembali setelah mati lampu`
+                  `   [State] ✅ Relay ${key} berhasil dinyalakan kembali setelah mati lampu`
                 );
               })
               .catch((err) => {
                 logger.error(
-                  `   [State] ❌ Gagal menyalakan relay ${i} setelah recovery: ${err.message}`
+                  `   [State] ❌ Gagal menyalakan relay ${key} setelah recovery: ${err.message}`
                 );
               });
 
             // Set timer kembali dengan sisa waktu
             const timer = setTimeout(() => {
-              handleRelayTimeout(i, broadcastFn, io);
+              handleRelayTimeout(key, broadcastFn, io);
             }, remaining);
 
-            setRelayTimer(i, timer);
+            setRelayTimer(key, timer);
           } else {
             // Waktu sudah habis, matikan relay
             console.log(
-              `   [State] Relay ${i} waktu habis setelah crash, matikan.`,
+              `   [State] Relay ${key} waktu habis setelah crash, matikan.`,
             );
 
             // Pastikan relay hardware mati
-            sendRelay(i, false)
+            sendRelay(relayNumber, false)
               .then(() => {
                 console.log(
-                  `   [State] ✅ Relay ${i} berhasil dimatikan (waktu habis)`
+                  `   [State] ✅ Relay ${key} berhasil dimatikan (waktu habis)`
                 );
               })
               .catch((err) => {
                 logger.error(
-                  `   [State] ❌ Gagal mematikan relay ${i}: ${err.message}`
+                  `   [State] ❌ Gagal mematikan relay ${key}: ${err.message}`
                 );
               });
 
-            resetRelay(i);
+            resetRelay(key);
           }
         }
       }
@@ -152,12 +168,17 @@ export const loadStateFromFile = (
 };
 
 export const handleRelayTimeout = async (
-  relayNumber: number,
+  key: string,
   broadcastFn: () => void,
   io: Server,
 ): Promise<void> => {
   try {
-    logger.info(`[Timeout] Relay ${relayNumber} timeout triggered, attempting to turn OFF...`);
+    const relayState = getRelayState();
+    const relay = relayState[key];
+    if (!relay) return;
+    const { relay: relayNumber } = relay;
+
+    logger.info(`[Timeout] Relay ${key} timeout triggered, attempting to turn OFF...`);
 
     // Try to send OFF command with retry
     let hardwareSuccess = false;
@@ -167,11 +188,11 @@ export const handleRelayTimeout = async (
       try {
         await sendRelay(relayNumber, false);
         hardwareSuccess = true;
-        logger.info(`[Timeout] Relay ${relayNumber} berhasil dimatikan`);
+        logger.info(`[Timeout] Relay ${key} berhasil dimatikan`);
       } catch (err: any) {
         retryCount++;
         logger.error(
-          `[Timeout] Retry ${retryCount}/3 - Gagal mematikan relay ${relayNumber}: ${err.message || err}`
+          `[Timeout] Retry ${retryCount}/3 - Gagal mematikan relay ${key}: ${err.message || err}`
         );
         if (retryCount < 3) {
           await new Promise(resolve => setTimeout(resolve, 500));
@@ -180,27 +201,14 @@ export const handleRelayTimeout = async (
     }
 
     if (!hardwareSuccess) {
-      logger.error(`[Timeout] CRITICAL - Relay ${relayNumber} gagal dimatikan setelah 3x retry. State akan di-reset tapi hardware mungkin masih ON!`);
+      logger.error(`[Timeout] CRITICAL - Relay ${key} gagal dimatikan setelah 3x retry. State akan di-reset tapi hardware mungkin masih ON!`);
     }
-
-    const relayState = getRelayState();
-    const relay = relayState[relayNumber];
 
     if (relay && relay.startTime) {
       const runningTimeSeconds = Math.round(
         (Date.now() - relay.startTime) / 1000,
       );
       const paymentDetails = calculateFinalPayment(relay, runningTimeSeconds);
-      const metadata = relay.metadata || {};
-
-      // Prevent client-provided metadata from overriding startTime/endTime
-      const safeMetadata = { ...metadata };
-      delete safeMetadata.startTime;
-      delete safeMetadata.endTime;
-
-      // Ambil tableId untuk dikirim balik, tapi hapus dari data transaksi
-      const { tableId } = safeMetadata;
-      delete safeMetadata.tableId;
 
       // Ensure amount is a valid number
       const computedAmount = Number.isFinite(Number(paymentDetails.amount))
@@ -214,28 +222,30 @@ export const handleRelayTimeout = async (
           : computedAmount;
 
       const dataToSave = {
-        relay: relayNumber,
+        createBy: relay.createBy,
+        customerName: relay.customerName,
+        switch: relay.relay,
         startTime: relay.startTime,
         endTime: Date.now(),
-        ...safeMetadata,
+        paymentType: relay.paymentType,
+        transactionType: relay.paymentType,
+        paymentOption: relay.paymentOption,
+        tableId: relay.tableId,
         totalAmount: finalAmount,
-        pricingType: paymentDetails.pricingType,
-        promoName: paymentDetails.promoName || undefined,
-        tableNumber: tableId,
-        paymentType:
-          metadata.paymentOption === "later" ? "bb" : metadata.paymentType,
-      };
+        promoId: relay.promoId,
+        pricingType: relay.paymentType,
+      }
 
       await saveTransaction(dataToSave);
 
-      resetRelay(relayNumber);
+      resetRelay(key);
     }
 
     saveStateToFile();
     broadcastFn();
   } catch (err) {
     logger.error(
-      `!!! Error handling relay ${relayNumber} timeout:`,
+      `!!! Error handling relay ${key} timeout:`,
       (err as Error).message,
     );
   }

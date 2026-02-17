@@ -1,8 +1,8 @@
-import { PaymentMethodEnum, ProductManagement, Promo } from '@/utils/interface'
+import { PaymentMethodEnum, Promo, Table } from '@/utils/interface'
 import { Socket } from 'socket.io-client'
 
 export interface RelayCardProps {
-  tableData: ProductManagement
+  tableData: Table
   socket: Socket | null
   isConnected: boolean
   promos: Promo[]
@@ -29,7 +29,7 @@ export interface ActionButtonsProps {
   paymentOption: PaymentOptionType
   paymentMethod: PaymentMethodEnum
   setPaymentMethod: (method: PaymentMethodEnum) => void
-  type: ProductManagement['type']
+  type: Table['type']
   handleTurnOff: () => void
 }
 

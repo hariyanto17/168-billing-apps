@@ -2,9 +2,8 @@
 
 import Button from '@/components/button'
 import Input from '@/components/input'
-import { firestoreDb } from '@/config/firebase'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
-import { addDoc, collection, serverTimestamp } from 'firebase/firestore'
+import { suggestionService } from '@/services/suggestionService'
 import { useState } from 'react'
 
 const Suggestion = () => {
@@ -21,19 +20,15 @@ const Suggestion = () => {
 
     setLoading(true)
     try {
-      await addDoc(collection(firestoreDb, 'suggestions'), {
+      await suggestionService.createSuggestion({
         name: name.trim() || 'Anonymous',
-        suggestion: suggestion,
-        createdAt: serverTimestamp(),
+        suggestion: suggestion.trim(),
         createIn: 'umum',
-        status: 'I',
-        reviewBy: null,
-        reviewAt: null,
       })
       showSuccessAlert('Terima kasih atas saran Anda!')
       setName('')
       setSuggestion('')
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error adding suggestion: ', error)
       showErrorAlert('Gagal mengirim saran. Silakan coba lagi.', error.message)
     } finally {

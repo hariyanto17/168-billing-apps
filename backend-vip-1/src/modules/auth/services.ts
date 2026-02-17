@@ -1,9 +1,8 @@
+import bcrypt from 'bcryptjs';
 import { AppError } from "../../utils/errorHandler";
 import { ERROR_CODE, RegisterRequest } from "../../utils/interface";
 import { prisma } from "../../utils/prisma";
-
-// Authentication is handled via Firebase Auth
-// This service is for reference only
+import { generateToken } from "../../utils/jwt";
 
 export const loginService = async (email: string, password: string) => {
   const user = await prisma.user.findUnique({
@@ -13,19 +12,35 @@ export const loginService = async (email: string, password: string) => {
   });
 
   if (!user) {
-    return new AppError(ERROR_CODE.UNAUTHORIZED.code, "User tidak ditemukan");
+    return new AppError(ERROR_CODE.UNAUTHORIZED.code, "Email tidak di temukan");
   }
 
   if (!user.isActive) {
-    return new AppError(ERROR_CODE.FORBIDDEN.code, "User tidak aktif");
+    return new AppError(ERROR_CODE.FORBIDDEN.code, "User belum aktif");
   }
 
-  return {
-    uid: user.uid,
-    name: user.name,
+  // Verify password
+  const isPasswordValid = await bcrypt.compare(password, user.password);
+  if (!isPasswordValid) {
+    return new AppError(ERROR_CODE.UNAUTHORIZED.code, "Password salah");
+  }
+
+  // Generate JWT token
+  const token = generateToken({
+    userId: user.id,
     email: user.email,
     role: user.role,
-    isActive: user.isActive,
+  });
+
+  return {
+    token,
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      isActive: user.isActive,
+    },
   };
 };
 
@@ -40,14 +55,24 @@ export const registerService = async (data: any) => {
     return new AppError(ERROR_CODE.CONFLICT.code, "Email sudah terdaftar");
   }
 
+  // Hash password
+  const hashedPassword = await bcrypt.hash(data.password, 10);
+
   const newUser = await prisma.user.create({
     data: {
-      uid: data.uid,
       name: data.name,
       email: data.email,
-      role: "employee",
-      isActive: false,
+      password: hashedPassword,
+      role: data.role || "employee",
+      isActive: data.isActive || false,
     },
   });
-  return newUser;
+
+  return {
+    id: newUser.id,
+    name: newUser.name,
+    email: newUser.email,
+    role: newUser.role,
+    isActive: newUser.isActive,
+  };
 };
