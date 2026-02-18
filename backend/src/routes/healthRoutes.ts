@@ -68,8 +68,10 @@ router.get("/health/relays", (req, res) => {
     for (let i = 1; i <= RELAY_COUNT; i++) {
         const relay = relayState[i];
         if (relay) {
+
             const now = Date.now();
-            const remainingTime = relay.endTime ? Math.max(0, relay.endTime - now) : 0;
+            let endTimeMs = relay.endTime instanceof Date ? relay.endTime.getTime() : relay.endTime;
+            const remainingTime = endTimeMs ? Math.max(0, endTimeMs - now) : 0;
 
             relays[i] = {
                 on: relay.on,

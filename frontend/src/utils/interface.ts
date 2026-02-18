@@ -17,13 +17,7 @@ export type PaymentMethodEnum = "tunai" | "qris" | "bb";
 export type TransactionType = 'ps' | 'vip1' | 'vip2'
 export type PaymentOptionType = "now" | "later";
 
-export interface PricingTier {
-  id: string
-  name: string
-  fromHour: number
-  toHour: number
-  price: number
-}
+import { PricingTier } from '@shared-types/pricingTier'
 
 
 export interface Table {
@@ -53,47 +47,10 @@ export interface ControlRelay {
   previousTransactionId?: string;
 }
 import { FieldValue, Timestamp } from 'firebase/firestore'
+import { Promo } from '@shared-types/promo'
 
-export interface UserDocs {
-  uid: string
-  name: string
-  email: string
-  role: 'admin' | 'employee'
-  isActive: boolean
-}
 
-export interface Product {
-  id: string
-  name: string
-  description?: string
-  image?: string
-  price: number
-  stock: number
-  createdAt: number
-  updatedAt: number
-}
 
-export type newProduct = Omit<Product, 'id' | 'createdAt' | 'updatedAt'>
-
-export interface TransactionDoc {
-  createdAt: Timestamp
-  totalAmount: number
-  paymentType: 'tunai' | 'qris'
-  createBy: string
-  transactionType: Table['type']
-  tableNumber?: number
-  startTime: Timestamp
-  endTime: Timestamp
-  customerName?: string
-  switch: number
-  relatedTransactionId?: string
-}
-
-export interface ProductItem {
-  productName: string
-  quantity: number
-  price: number
-}
 
 export interface ActiveSession {
   id: string
@@ -129,12 +86,7 @@ export interface TableManagement {
   switch: number
 }
 
-export interface Promo {
-  id: string
-  name: string
-  totalHour: number
-  price: number
-}
+
 
 export interface RelayCardProps {
   id: number
@@ -148,11 +100,11 @@ export interface RelayCardProps {
 export interface Reservations {
   createBy: string
   customerName: string
-  phoneNumber: number
+  phoneNumber: string
   location: string
   tableNumber: number
-  totalHour: number
-  startTime: number
+  totalHours: number
+  startTime: string // ISO string
   autoTurnOn: boolean
   id: string
 }

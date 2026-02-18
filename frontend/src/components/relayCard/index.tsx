@@ -5,10 +5,10 @@ import { RootState } from '@/lib/redux/store'
 import { useEffect, useState } from 'react'
 import { useSelector } from 'react-redux'
 import ActionButtons from './ActionButtons'
-import { PaymentOptionType, RelayCardProps } from './interfce'
+import { RelayCardProps } from './interfce'
 import PaymentForm from './paymentForm'
 import RelayCardDisplay from './RelayCardDisplay'
-import { ControlRelay } from '@/utils/interface'
+import { PaymentOption, PaymentType, ControlRelay } from '@shared-types/index'
 
 const RelayCard = ({
   tableData,
@@ -26,10 +26,8 @@ const RelayCard = ({
   const [showPaymentForm, setShowPaymentForm] = useState(false)
   const [isAddingTime, setIsAddingTime] = useState(false)
   const [isTransferring, setIsTransferring] = useState(false)
-  const [paymentMethod, setPaymentMethod] = useState<'tunai' | 'qris' | 'bb'>(
-    'tunai'
-  )
-  const [paymentOption, setPaymentOption] = useState<PaymentOptionType>('now')
+  const [paymentType, setPaymentType] = useState<PaymentType>('tunai')
+  const [paymentOption, setPaymentOption] = useState<PaymentOption>('now')
   const [selectedPromoId, setSelectedPromoId] = useState<string | null>(null)
   const [selectedDuration, setSelectedDuration] = useState<number | 'open'>(0)
   const [targetRelay, setTargetRelay] = useState<number | ''>('')
@@ -80,17 +78,6 @@ const RelayCard = ({
     }
   }, [socket, id, type])
 
-  // Request initial state setelah listeners siap
-  useEffect(() => {
-    if (!socket || !isConnected || hasRequestedInitialState) return
-
-    // Hanya request dari relay pertama saja untuk avoid multiple requests
-    // if (id === ) {
-    //   socket.emit('request_initial_state')
-    //   setHasRequestedInitialState(true)
-    // }
-  }, [socket, isConnected, id, hasRequestedInitialState])
-
   const emitSocketEvent = (
     targetStatus: boolean,
     duration: number,
@@ -112,14 +99,14 @@ const RelayCard = ({
       customerName,
       relay: relaySwitch,
       duration: duration,
-      paymentType: paymentMethod,
+      paymentType,
       location: type,
       paymentOption,
-      pricingTiers,
-      promos,
       selectedPromoId,
       tableId: id,
       isExtension,
+      promos,
+      pricingTiers,
     }
 
     socket.emit('control_relay', data)
@@ -226,8 +213,8 @@ const RelayCard = ({
               setSelectedDuration={setSelectedDuration}
               paymentOption={paymentOption}
               setPaymentOption={setPaymentOption}
-              paymentMethod={paymentMethod}
-              setPaymentMethod={setPaymentMethod}
+              paymentType={paymentType}
+              setPaymentType={setPaymentType}
               promos={promos}
               handleTurnOn={handleStartPayNow}
               type={type}
@@ -259,8 +246,8 @@ const RelayCard = ({
               handleTransfer={handleTransfer}
               relayNumber={relaySwitch}
               paymentOption={paymentOption}
-              paymentMethod={paymentMethod}
-              setPaymentMethod={setPaymentMethod}
+              paymentType={paymentType}
+              setPaymentType={setPaymentType}
               type={type}
               handleTurnOff={handleTurnOff}
             />

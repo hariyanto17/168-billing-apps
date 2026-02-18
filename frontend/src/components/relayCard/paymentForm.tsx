@@ -1,9 +1,13 @@
+import {
+  PaymentOption as EnumPaymentOption,
+  Table,
+  PaymentType,
+  Promo,
+} from '@shared-types/index'
 import React from 'react'
 import Input from '../input'
-import { Promo } from '@/utils/interface'
-import TimerOption from './timerOption'
 import PaymentOption from '../paymentOption'
-import { Table } from '@/lib/redux/api/tablesApi'
+import TimerOption from './timerOption'
 
 interface PaymentFormProps {
   customerName: string
@@ -13,12 +17,10 @@ interface PaymentFormProps {
   handlePromoChange: (promoId: string) => void
   selectedDuration: number | 'open'
   setSelectedDuration: React.Dispatch<React.SetStateAction<number | 'open'>>
-  paymentOption: 'now' | 'later'
-  setPaymentOption: React.Dispatch<React.SetStateAction<'now' | 'later'>>
-  paymentMethod: 'tunai' | 'qris' | 'bb'
-  setPaymentMethod: React.Dispatch<
-    React.SetStateAction<'tunai' | 'qris' | 'bb'>
-  >
+  paymentOption: EnumPaymentOption
+  setPaymentOption: React.Dispatch<React.SetStateAction<EnumPaymentOption>>
+  paymentType: PaymentType
+  setPaymentType: React.Dispatch<React.SetStateAction<PaymentType>>
   handleTurnOn: () => void
   type: Table['type']
 }
@@ -32,8 +34,8 @@ const PaymentForm = ({
   setSelectedDuration,
   paymentOption,
   setPaymentOption,
-  paymentMethod,
-  setPaymentMethod,
+  paymentType,
+  setPaymentType,
   promos,
   handleTurnOn,
   type,
@@ -83,8 +85,8 @@ const PaymentForm = ({
 
       {paymentOption === 'now' && (
         <PaymentOption
-          paymentMethod={paymentMethod}
-          setPaymentMethod={setPaymentMethod}
+          paymentType={paymentType}
+          setPaymentType={setPaymentType}
           type={type}
         />
       )}

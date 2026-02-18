@@ -3,6 +3,7 @@ import dotenv from "dotenv";
 import express from "express";
 import { createServer } from "http";
 import { Server } from "socket.io";
+import { startOfMakassarDay, endOfMakassarDay } from "@shared-utils/timezone";
 
 // Config imports
 import {

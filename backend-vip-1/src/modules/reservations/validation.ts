@@ -6,10 +6,9 @@ const createReservationSchema = Joi.object({
   autoTurnOn: Joi.boolean().required(),
   createBy: Joi.string().required(),
   customerName: Joi.string().required(),
-  location: Joi.string().required(),
   phoneNumber: Joi.string().required(),
-  startTime: Joi.number().min(0).max(23).required(),
-  tableNumber: Joi.number().required(),
+  startTime: Joi.date().required(),
+  tableId: Joi.string().required(),
   totalHours: Joi.number().positive().required(),
   notes: Joi.string().optional(),
 });

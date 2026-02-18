@@ -1,11 +1,11 @@
+
 export interface CreateReservationDto {
   autoTurnOn: boolean;
   createBy: string;
   customerName: string;
-  location: string;
   phoneNumber: string;
-  startTime: number;
-  tableNumber: number;
+  startTime: Date;
+  tableId: string;
   totalHours: number;
   notes?: string;
 }
@@ -17,13 +17,14 @@ export interface UpdateReservationDto {
   totalHours?: number;
   status?: "pending" | "active" | "completed" | "cancelled";
   notes?: string;
+  tableId?: string;
 }
 
 export interface ReservationQuery {
   status?: string;
   date?: string;
   createBy?: string;
-  tableNumber?: number;
+  tableId?: string;
 }
 
 export interface ReservationResponse {
@@ -32,11 +33,9 @@ export interface ReservationResponse {
   createBy: string;
   createdAt: Date;
   customerName: string;
-  location: string;
   phoneNumber: string;
-  startTime: number;
-  endTime: number;
-  tableNumber: number;
+  startTime: Date;
+  tableId: string;
   totalHours: number;
   status: string;
   notes?: string | null;

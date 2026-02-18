@@ -18,7 +18,8 @@ enum Role {
   employee
 }
 
-enum TableType {
+// transaction enum
+enum PlayInLocation {
   ps
   vip1
   vip2
@@ -30,30 +31,40 @@ enum PaymentType {
   bb // belum bayar
 }
 
+enum PaymentOption {
+  now
+  later
+}
+
+enum pricingType {
+  hourly
+  promo
+}
+
 model Transaction {
-  id              String      @id @default(uuid())
-  createBy        String
+  id              String         @id @default(uuid())
+  cashierName     String
   customerName    String
   switch          Int
   startTime       DateTime
   endTime         DateTime
   durationSeconds Int
-  paymentType     PaymentType @default(bb)
-  transactionType String
-  paymentOption   String
+  paymentType     PaymentType    @default(bb)
+  paymentOption   PaymentOption  @default(later)
+  pricingType     pricingType    @default(hourly)
+  location        PlayInLocation
   promoId         String?
   tableId         String
   totalAmount     Int
-  pricingType     String
   note            String?
-  createdAt       DateTime    @default(now())
-  updatedAt       DateTime    @updatedAt
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
 
   promo Promo? @relation(fields: [promoId], references: [id])
   table Tables @relation(fields: [tableId], references: [id])
 
   @@index([paymentType])
-  @@index([createBy])
+  @@index([cashierName])
 }
 
 model User {
@@ -72,12 +83,13 @@ model Tables {
   id                String             @id @default(uuid())
   name              String
   switch            Int
-  type              TableType
+  type              PlayInLocation
   tablePricingTiers TablePricingTier[]
   tablePromos       TablePromo[]
   transactions      Transaction[]
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
+  reservations      Reservations[]
 }
 
 model PricingTier {
@@ -135,15 +147,15 @@ model Reservations {
   createBy     String
   createdAt    DateTime          @default(now())
   customerName String
-  location     String
   phoneNumber  String
-  startTime    Int // Jam mulai (0-23)
-  endTime      Int // Jam berakhir (0-23)
-  tableNumber  Int
+  startTime    DateTime // Waktu mulai reservasi
   totalHours   Int
   status       ReservationStatus @default(pending)
   notes        String?
   updatedAt    DateTime          @updatedAt
+
+  tableId String
+  table   Tables @relation(fields: [tableId], references: [id])
 
   @@index([startTime])
   @@index([status])

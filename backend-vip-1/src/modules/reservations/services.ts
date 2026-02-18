@@ -1,4 +1,5 @@
 import { prisma } from "../../utils/prisma";
+import { startOfMakassarDay, endOfMakassarDay } from "@shared-utils/timezone";
 import {
   CreateReservationDto,
   UpdateReservationDto,
@@ -9,16 +10,12 @@ import {
 export const createReservationService = async (
   data: CreateReservationDto,
 ): Promise<ReservationResponse> => {
-  const endTime = (data.startTime + data.totalHours) % 24;
-
   const reservation = await prisma.reservations.create({
     data: {
       ...data,
-      endTime,
       status: "pending",
     },
   });
-
   return reservation as ReservationResponse;
 };
 
@@ -35,15 +32,13 @@ export const getAllReservationsService = async (
     where.createBy = query.createBy;
   }
 
-  if (query?.tableNumber) {
-    where.tableNumber = query.tableNumber;
+  if (query?.tableId) {
+    where.tableId = query.tableId;
   }
 
   if (query?.date) {
-    const date = new Date(query.date);
-    const startOfDay = new Date(date.setHours(0, 0, 0, 0));
-    const endOfDay = new Date(date.setHours(23, 59, 59, 999));
-
+    const startOfDay = startOfMakassarDay(query.date);
+    const endOfDay = endOfMakassarDay(query.date)
     where.createdAt = {
       gte: startOfDay,
       lte: endOfDay,
@@ -55,6 +50,9 @@ export const getAllReservationsService = async (
     orderBy: {
       startTime: "asc",
     },
+    include: {
+      table: true
+    }
   });
 
   return reservations as ReservationResponse[];
@@ -65,6 +63,9 @@ export const getReservationByIdService = async (
 ): Promise<ReservationResponse | null> => {
   const reservation = await prisma.reservations.findUnique({
     where: { id },
+    include: {
+      table: true
+    }
   });
 
   return (reservation as ReservationResponse) || null;
@@ -74,24 +75,11 @@ export const updateReservationService = async (
   id: string,
   data: UpdateReservationDto,
 ): Promise<ReservationResponse> => {
-  let updateData: any = data;
-
-  if (data.totalHours) {
-    const reservation = await prisma.reservations.findUnique({
-      where: { id },
-      select: { startTime: true },
-    });
-
-    if (reservation) {
-      updateData.endTime = (reservation.startTime + data.totalHours) % 24;
-    }
-  }
-
   const reservation = await prisma.reservations.update({
     where: { id },
-    data: updateData,
-  });
+    data,
 
+  });
   return reservation as ReservationResponse;
 };
 
@@ -101,6 +89,7 @@ export const cancelReservationService = async (
   const reservation = await prisma.reservations.update({
     where: { id },
     data: { status: "cancelled" },
+
   });
 
   return reservation as ReservationResponse;

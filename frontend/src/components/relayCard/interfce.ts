@@ -1,4 +1,6 @@
-import { PaymentMethodEnum, Promo, Table } from '@/utils/interface'
+import { PaymentMethodEnum, Table } from '@/utils/interface'
+import { Promo } from '@shared-types/promo'
+import { PaymentOption, PaymentType } from '@shared-types/index'
 import { Socket } from 'socket.io-client'
 
 export interface RelayCardProps {
@@ -8,7 +10,6 @@ export interface RelayCardProps {
   promos: Promo[]
 }
 
-export type PaymentOptionType = 'now' | 'later'
 
 export interface ActionButtonsProps {
   isAddingTime: boolean
@@ -26,9 +27,9 @@ export interface ActionButtonsProps {
   setTargetRelay: (relay: number | '') => void
   handleTransfer: () => void
   relayNumber: number
-  paymentOption: PaymentOptionType
-  paymentMethod: PaymentMethodEnum
-  setPaymentMethod: (method: PaymentMethodEnum) => void
+  paymentOption: PaymentOption
+  paymentType: PaymentType
+  setPaymentType: React.Dispatch<React.SetStateAction<PaymentType>>
   type: Table['type']
   handleTurnOff: () => void
 }

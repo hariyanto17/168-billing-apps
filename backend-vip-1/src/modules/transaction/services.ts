@@ -1,22 +1,21 @@
-import { Transaction } from "../../generated/prisma/client";
 import { prisma } from "../../utils/prisma";
 
-export const createTransactionService = async (data: Transaction) => {
+export const createTransactionService = async (data: any) => {
   return prisma.transaction.create({
     data: {
-      createBy: data.createBy,
+      cashierName: data.cashierName,
       customerName: data.customerName,
       switch: data.switch,
       startTime: data.startTime,
       endTime: data.endTime,
       durationSeconds: data.durationSeconds,
       paymentType: data.paymentType,
-      transactionType: data.transactionType,
       paymentOption: data.paymentOption,
+      pricingType: data.pricingType,
+      location: data.location,
+      promoId: data.promoId,
       tableId: data.tableId,
       totalAmount: data.totalAmount,
-      promoId: data.promoId,
-      pricingType: data.pricingType,
       note: data.note,
     }
   });

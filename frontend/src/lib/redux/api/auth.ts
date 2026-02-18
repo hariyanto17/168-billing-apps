@@ -1,4 +1,4 @@
-import { UserDocs } from '@/utils/interface'
+import { ApiResponseSuccess } from '@/utils/interface'
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
 
 const VIP1_BASE_URL =
@@ -10,19 +10,16 @@ interface LoginRequest {
 }
 
 interface LoginResponse {
-  status: string;
-  message: string;
-  data: {
-    token: string;
-    user: {
-      id: string;
-      name: string;
-      email: string;
-      role: 'admin' | 'employee';
-      isActive: boolean;
-    };
+  token: string;
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    role: 'admin' | 'employee';
+    isActive: boolean;
   };
-}
+};
+
 
 interface RegisterRequest {
   name: string
@@ -40,14 +37,14 @@ export const authApi = createApi({
     baseUrl: `${VIP1_BASE_URL}/api`,
   }),
   endpoints: (builder) => ({
-    login: builder.mutation<LoginResponse, LoginRequest>({
+    login: builder.mutation<ApiResponseSuccess<LoginResponse>, LoginRequest>({
       query: (payload) => ({
         url: '/auth/login',
         method: 'POST',
         body: payload,
       }),
     }),
-    register: builder.mutation<RegisterResponse, RegisterRequest>({
+    register: builder.mutation<ApiResponseSuccess<RegisterResponse>, RegisterRequest>({
       query: (payload) => ({
         url: '/auth/register',
         method: 'POST',

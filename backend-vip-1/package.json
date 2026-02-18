@@ -7,7 +7,7 @@
   "scripts": {
     "build": "rm -rf dist && tsc",
     "start": "node dist/app.js",
-    "dev": "ts-node src/app.ts"
+    "dev": "ts-node -r tsconfig-paths/register src/app.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.2.0",

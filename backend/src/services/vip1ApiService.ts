@@ -6,29 +6,15 @@
 
 import vipBackendApi from "../utils/axios";
 import { logger } from "./logger";
-import { Reservations, TransactionType } from "../utils/interface";
+import { NewTransaction } from "@shared-types/transaction";
+import { Reservation } from "@shared-types/index";
 
-export interface TransactionData {
-    createBy: string;
-    customerName: string;
-    switch: number;
-    startTime: number | Date | string;
-    endTime: number | Date | string;
-    paymentType: "tunai" | "qris" | "bb";
-    transactionType: string;
-    paymentOption: string;
-    tableId: string;
-    totalAmount: number;
-    promoId?: string
-    pricingType?: string;
-    note?: string;
-}
 
 /**
  * Save transaction to VIP-1 PostgreSQL via API
  */
 export const saveTransaction = async (
-    data: TransactionData
+    data: NewTransaction
 ): Promise<{ success: boolean; id?: string; error?: string }> => {
     try {
 
@@ -50,20 +36,20 @@ export const saveTransaction = async (
         );
 
         const transactionData = {
-            createBy: data.createBy || "system",
+            createBy: data.cashierName || "system",
             customerName: data.customerName || "Guest",
             switch: data.switch,
             startTime: startTimeDate,
             endTime: endTimeDate,
             durationSeconds,
             paymentType: data.paymentType || "tunai",
-            transactionType: data.transactionType || "vip2",
             paymentOption: data.paymentOption || "now",
             promoId: data.promoId,
             totalAmount: data.totalAmount,
             pricingType: data.pricingType || "hourly",
             note: data.note,
-            tableId: data.tableId
+            tableId: data.tableId,
+            location: data.location || "vip2",
         };
 
         const response = await vipBackendApi.post("/transaction", transactionData);
@@ -84,22 +70,18 @@ export const saveTransaction = async (
 };
 
 /**
- * Get table by switch and type from VIP-1
+ * Get table by id from VIP-1
  */
-export const getTableBySwitchAndType = async (
-    switchId: number,
-    type: TransactionType
+export const getTableById = async (
+    tableId: string,
 ): Promise<{ pricingTiers: any[]; tableId: string } | null> => {
     try {
-        const response = await vipBackendApi.get(`/tables?switch=${switchId}&type=${type}`);
-        const tables = response.data?.data || [];
-
-        if (tables.length === 0) {
-            logger.warn("[VIP-1 API] No table found", { switchId, type });
+        const response = await vipBackendApi.get(`/tables/${tableId}`);
+        const table = response.data?.data;
+        if (!table) {
+            logger.warn("[VIP-1 API] No table found", { tableId });
             return null;
         }
-
-        const table = tables[0];
         return {
             pricingTiers: table.pricingTiers || [],
             tableId: table.id,
@@ -107,8 +89,7 @@ export const getTableBySwitchAndType = async (
     } catch (error: any) {
         logger.error("[VIP-1 API] Failed to get table", {
             error: error.response?.data || error.message,
-            switchId,
-            type,
+            tableId,
         });
         return null;
     }
@@ -117,7 +98,7 @@ export const getTableBySwitchAndType = async (
 /**
  * Get all reservations from VIP-1
  */
-export const getAllReservation = async (): Promise<Reservations[]> => {
+export const getAllReservation = async (): Promise<Reservation[]> => {
     try {
         const response = await vipBackendApi.get("/reservations");
         const reservations = response.data?.data || [];

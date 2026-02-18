@@ -34,14 +34,25 @@ export const getPublicStateWithPayment = () => {
 
     // Hitung hourly rate berdasarkan waktu relay dinyalakan (jika ON)
     // Jika OFF, gunakan waktu sekarang untuk menampilkan harga saat ini
+
+    // Ensure startTime is a number (timestamp)
+    const startTimeMs = r.on && r.startTime instanceof Date
+      ? r.startTime.getTime()
+      : (r.on && typeof r.startTime === 'number' ? r.startTime : undefined);
+
     const hourlyRate = calculateHourlyRate(
       r.pricingTiers,
-      r.on && r.startTime ? r.startTime : undefined
+      startTimeMs
     );
 
     // Hitung running time dalam detik
-    const runningTimeSeconds =
-      r.on && r.startTime ? Math.floor((now - r.startTime) / 1000) : 0;
+    let runningTimeSeconds = 0;
+    if (r.on && r.startTime) {
+      let startMs = r.startTime instanceof Date ? r.startTime.getTime() : r.startTime;
+      if (typeof startMs === 'number') {
+        runningTimeSeconds = Math.floor((now - startMs) / 1000);
+      }
+    }
     // Hitung current payment
     const paymentData = calculateCurrentPayment(
       r.promoId || null,
@@ -53,9 +64,10 @@ export const getPublicStateWithPayment = () => {
     // Exclude the timer object, which is not serializable and causes circular reference issues.
     const { timer, ...publicRelayData } = r;
 
+    let endTimeMs = r.endTime instanceof Date ? r.endTime.getTime() : r.endTime;
     state[key] = {
       ...publicRelayData,
-      remaining: r.endTime ? Math.max(0, r.endTime - now) : 0,
+      remaining: endTimeMs ? Math.max(0, endTimeMs - now) : 0,
       running: runningTimeSeconds * 1000, // konversi ke ms untuk konsistensi
       hourlyRate,
       currentPayment: paymentData.amount,

@@ -1,11 +1,8 @@
-import { UserDocs } from '@/utils/interface'
 import { createSlice, PayloadAction } from '@reduxjs/toolkit'
-
-
-type User = Omit<UserDocs, 'isActive'> & { token?: string }
+import { User } from '@shared-types/index'
 
 interface UserState {
-  currentUser: User | null
+  currentUser: Omit<User, 'isActive'> & { token?: string }
 }
 
 const initialState: UserState = {

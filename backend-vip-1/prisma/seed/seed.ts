@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs'
 import { prisma } from '../../src/utils/prisma'
-import { Role, TableType } from '../../src/generated/prisma/enums'
+import { PlayInLocation, Role } from '../../src/generated/prisma/enums'
 
 
 async function main() {
@@ -82,7 +82,7 @@ async function main() {
 
     // 4. Seed Tables
     console.log('Seeding tables...')
-    const tableTypes: TableType[] = ['ps', 'vip1', 'vip2']
+    const tableTypes: PlayInLocation[] = ['ps', 'vip1', 'vip2']
     for (const type of tableTypes) {
         for (let i = 1; i <= 8; i++) {
             await prisma.tables.create({

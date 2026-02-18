@@ -3,12 +3,22 @@
     "target": "esnext",
     "module": "commonjs",
     "moduleResolution": "node",
-    "rootDir": "./src",
+    "rootDir": "../",
     "outDir": "./dist",
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
-    "forceConsistentCasingInFileNames": true
+    "forceConsistentCasingInFileNames": true,
+    "baseUrl": "./",
+    "paths": {
+      "@shared-types/*": ["../shared/types/*"],
+      "@shared-utils/*": ["../shared/utils/*"]
+    }
   },
-  "include": ["src/**/*", "escpos-usb.d.ts"]
+  "include": [
+    "src/**/*",
+    "../shared/types/**/*",
+    "../shared/utils/**/*",
+    "escpos-usb.d.ts"
+  ]
 }

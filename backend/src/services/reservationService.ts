@@ -1,23 +1,9 @@
 // backend/src/services/reservationService.ts
+import { Reservation } from "@shared-types/index";
 import vipBackendApi from "../utils/axios";
 import { logger } from "./logger";
 
-interface Reservation {
-  id: string;
-  autoTurnOn: boolean;
-  createBy: string;
-  createdAt: Date;
-  customerName: string;
-  location: string;
-  phoneNumber: string;
-  startTime: number;
-  endTime: number;
-  tableNumber: number;
-  totalHours: number;
-  status: string;
-  notes?: string;
-  updatedAt: Date;
-}
+
 
 export const getActiveReservations = async (): Promise<Reservation[]> => {
   try {

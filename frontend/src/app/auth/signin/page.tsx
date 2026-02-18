@@ -1,18 +1,18 @@
 'use client'
 
-import Button from '@/components/button'
-import Input from '@/components/input'
-import { useAppDispatch } from '@/hooks/useAppDispatch'
-import { useForm } from '@/hooks/useForm'
-import { useLoginMutation } from '@/lib/redux/api/auth'
-import { setUser } from '@/lib/redux/slice/userSlice'
-import { errorMessage } from '@/utils/errorMessage'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useDispatch } from 'react-redux'
+
+import Button from '@/components/button'
+import Input from '@/components/input'
+import { useAppDispatch } from '@/hooks/useAppDispatch'
+import { useErrorHandler } from '@/hooks/useErrorHandler'
+import { useForm } from '@/hooks/useForm'
+import { useLoginMutation } from '@/lib/redux/api/auth'
+import { errorMessage } from '@/utils/errorMessage'
 import { SignInFormValues } from './inteface'
 import { validateSignIn } from './validation'
-import { useErrorHandler } from '@/hooks/useErrorHandler'
 
 const SignIn = () => {
   const router = useRouter()
@@ -46,18 +46,6 @@ const SignIn = () => {
       }).unwrap()
 
       const userData = loginResponse.data.user
-      const token = loginResponse.data.token
-
-      // Set user and token in Redux store
-      dispatch(
-        setUser({
-          uid: userData.id,
-          name: userData.name,
-          email: userData.email,
-          role: userData.role,
-          token,
-        })
-      )
 
       resetForm()
       // Redirect based on role

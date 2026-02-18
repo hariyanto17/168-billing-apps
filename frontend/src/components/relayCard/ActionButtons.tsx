@@ -19,9 +19,9 @@ const ActionButtons = ({
   handleAddTime,
   setTargetRelay,
   handleTransfer,
-  paymentMethod,
   type,
-  setPaymentMethod,
+  paymentType,
+  setPaymentType,
   handleTurnOff,
 }: ActionButtonsProps) => {
   if (isAddingTime) {
@@ -111,8 +111,8 @@ const ActionButtons = ({
     <>
       {paymentOption === 'later' && (
         <PaymentOption
-          paymentMethod={paymentMethod}
-          setPaymentMethod={setPaymentMethod}
+          paymentType={paymentType}
+          setPaymentType={setPaymentType}
           type={type}
         />
       )}

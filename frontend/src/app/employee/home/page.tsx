@@ -4,15 +4,15 @@ import ConnectionStatus from '@/components/ConnectionStatus'
 import RelayCard from '@/components/relayCard'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
 import useSocket from '@/hooks/useSocket'
-import { Promo, useGetPromosQuery } from '@/lib/redux/api/promoApi'
+import { useGetPromosQuery } from '@/lib/redux/api/promoApi'
 import { useGetTablesQuery } from '@/lib/redux/api/tablesApi'
 import { RootState } from '@/lib/redux/store'
-import { Table } from '@/utils/interface'
+import { PlayInLocation, Promo, Table } from '@shared-types/index'
 import { useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
 
 const Home = () => {
-  const [filterType, setFilterType] = useState<'PS' | 'vip2' | 'vip1'>('vip1')
+  const [filterType, setFilterType] = useState<PlayInLocation>('vip1')
 
   const { currentUser } = useSelector((state: RootState) => state.user)
   const { showWarningAlert } = useAppDispatch()
@@ -34,7 +34,7 @@ const Home = () => {
       reconnectAttempt,
     }
 
-    if (filterType === 'PS') {
+    if (filterType === 'ps') {
       return { ...baseData, name: 'PlayStation' }
     }
     if (filterType === 'vip2') {
@@ -84,7 +84,7 @@ const Home = () => {
       </div>
       <div className="mb-6 flex">
         <div className="flex flex-1 gap-4">
-          {(['vip1', 'vip2', 'PS'] as const).map((type) => (
+          {(['vip1', 'vip2', 'ps'] as const).map((type) => (
             <button
               key={type}
               onClick={() => setFilterType(type)}
@@ -94,7 +94,7 @@ const Home = () => {
                   : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
               }`}
             >
-              {type === 'PS'
+              {type === 'ps'
                 ? 'PlayStation'
                 : type === 'vip1'
                   ? 'VIP 1'

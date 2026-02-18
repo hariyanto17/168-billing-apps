@@ -28,10 +28,9 @@ export const createReservation = async (
     // Validation
     if (
       !data.customerName ||
-      !data.location ||
       !data.createBy ||
       data.startTime === undefined ||
-      data.tableNumber === undefined ||
+      !data.tableId ||
       data.totalHours === undefined
     ) {
       return res.status(400).json({
@@ -61,9 +60,7 @@ export const getAllReservations = async (
       status: req.query.status as string,
       date: req.query.date as string,
       createBy: req.query.createBy as string,
-      tableNumber: req.query.tableNumber
-        ? Number(req.query.tableNumber)
-        : undefined,
+      tableId: req.query.tableId as string,
     };
 
     const reservations = await getAllReservationsService(query);

@@ -2,6 +2,7 @@ import cron from "node-cron";
 import vipBackendApi from "../utils/axios";
 import { logger } from "./logger";
 import { deleteReservationById, getAllReservation } from "./vip1ApiService";
+import { getSafeDate } from '../../../shared/utils/getSafeDate';
 
 // Fungsi untuk membersihkan reservasi lama
 const cleanupOldReservations = async () => {
@@ -19,7 +20,7 @@ const cleanupOldReservations = async () => {
 
     for (const reservation of reservations) {
       // Field 'createdAt' dari Firestore adalah objek Timestamp, kita ubah ke Date
-      const createdAtDate = reservation.createdAt.toDate();
+      const createdAtDate = reservation.createdAt
 
       if (createdAtDate < twentyFourHoursAgo) {
         logger.info(

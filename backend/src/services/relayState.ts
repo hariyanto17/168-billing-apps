@@ -1,25 +1,6 @@
-import type { PricingTier, Promo } from "./priceCalculator";
-
-export interface RelayData {
-  on: boolean;
-  endTime: number | null;
-  startTime: number | null;
-  timer: NodeJS.Timeout | null;
-  pricingTiers: PricingTier[];
-  promos: Promo[];
-  customerName: string;
-  tableId: string;
-  relay: number;
-  location: string;
-  promoId?: string
-  previousTransactionId?: string | null;
-  paymentType: "tunai" | "qris" | "bb";
-  paymentOption: string;
-  createBy: string;
-}
+import { RelayData } from "@shared-types/common";
 
 let relayState: Record<string, RelayData> = {};
-
 export const getRelayState = (): Record<string, RelayData> => relayState;
 
 export const getRelay = (key: string): RelayData | null => {
@@ -27,38 +8,38 @@ export const getRelay = (key: string): RelayData | null => {
 };
 
 export const updateRelayState = (
-  key: string,
+  tableId: string,
   updates: Partial<RelayData>
 ): void => {
-  if (!relayState[key]) {
-    relayState[key] = {
+  if (!relayState[tableId]) {
+    relayState[tableId] = {
       on: false,
       endTime: null,
-      startTime: null,
+      startTime: new Date(),
       timer: null,
       pricingTiers: [],
       promos: [],
-      tableId: key, // Assume key is tableId
-      relay: 0, // Will be updated
-      location: "", // Will be updated
+      tableId: tableId, // Assume key is tableId
+      relay: 0,
+      location: "vip1",
       customerName: "Guest",
-      createBy: 'cashier',
+      cashierName: 'cashier',
       paymentType: "bb",
-      paymentOption: ''
+      paymentOption: 'now'
     };
   }
-  relayState[key] = {
-    ...relayState[key],
+  relayState[tableId] = {
+    ...relayState[tableId],
     ...updates,
   };
 };
 
 export const setRelayTimer = (
-  key: string,
+  tableId: string,
   timer: NodeJS.Timeout
 ): void => {
-  if (relayState[key]) {
-    relayState[key].timer = timer;
+  if (relayState[tableId]) {
+    relayState[tableId].timer = timer;
   }
 };
 
@@ -73,13 +54,13 @@ export const resetRelay = (key: string): void => {
   if (relayState[key]) {
     relayState[key].on = false;
     relayState[key].endTime = null;
-    relayState[key].startTime = null;
+    relayState[key].startTime = new Date();
     relayState[key].timer = null;
     relayState[key].customerName = '';
     relayState[key].promoId = undefined;
     relayState[key].previousTransactionId = undefined;
     relayState[key].paymentType = "bb";
-    relayState[key].paymentOption = '';
-    relayState[key].createBy = '';
+    relayState[key].paymentOption = 'now';
+    relayState[key].cashierName = '';
   }
 };

@@ -24,9 +24,10 @@ import {
   resetRelay,
   setRelayTimer,
   updateRelayState,
-  type RelayData,
 } from "./relayState";
+import { RelayData } from "@shared-types/common";
 import { calculateFinalPayment } from "./priceCalculator";
+import { getSafeDate } from '../../../shared/utils/getSafeDate';
 
 export const saveStateToFile = (): void => {
   try {
@@ -40,22 +41,7 @@ export const saveStateToFile = (): void => {
 
     for (const key in relayState) {
       const r = relayState[key];
-      stateToSave[key] = {
-        on: r.on,
-        endTime: r.endTime,
-        startTime: r.startTime,
-        pricingTiers: r.pricingTiers,
-        promos: r.promos,
-        customerName: r.customerName,
-        tableId: r.tableId,
-        relay: r.relay,
-        location: r.location,
-        promoId: r.promoId,
-        previousTransactionId: r.previousTransactionId,
-        paymentType: r.paymentType,
-        paymentOption: r.paymentOption,
-        createBy: r.createBy,
-      };
+      stateToSave[key] = r
     }
 
     // Atomic write: use temp file + rename to prevent corruption on power loss
@@ -97,10 +83,9 @@ export const loadStateFromFile = (
           relay: savedState[key].relay,
           location: savedState[key].location,
           promoId: savedState[key].promoId,
-          previousTransactionId: savedState[key].previousTransactionId,
           paymentType: savedState[key].paymentType,
           paymentOption: savedState[key].paymentOption,
-          createBy: savedState[key].createBy,
+          cashierName: savedState[key].cashierName,
         });
 
         // Recovery: jika ada relay yang masih ON setelah crash
@@ -205,8 +190,18 @@ export const handleRelayTimeout = async (
     }
 
     if (relay && relay.startTime) {
+      let startTimeNum: number;
+      if (typeof relay.startTime === 'number') {
+        startTimeNum = relay.startTime;
+      } else if (typeof relay.startTime === 'string') {
+        // Try to parse as int, fallback to Date.parse
+        startTimeNum = Number.isNaN(Number(relay.startTime)) ? Date.parse(relay.startTime) : Number(relay.startTime);
+      } else {
+        logger.warn(`[Timeout] Unknown startTime type for relay ${key}`);
+        startTimeNum = Date.now(); // fallback to now, will result in 0 seconds
+      }
       const runningTimeSeconds = Math.round(
-        (Date.now() - relay.startTime) / 1000,
+        (Date.now() - startTimeNum) / 1000,
       );
       const paymentDetails = calculateFinalPayment(relay, runningTimeSeconds);
 
@@ -215,18 +210,16 @@ export const handleRelayTimeout = async (
         ? Number(paymentDetails.amount)
         : 0;
       // If running time is less than MIN_BILLABLE_MINUTES, allow zero amount (warm-up/short usage)
-      const runningSeconds = Math.round((Date.now() - relay.startTime) / 1000);
       const finalAmount =
-        runningSeconds >= MIN_BILLABLE_MINUTES * 60
+        runningTimeSeconds >= MIN_BILLABLE_MINUTES * 60
           ? Math.max(computedAmount, MIN_TRANSACTION_AMOUNT)
           : computedAmount;
 
       const dataToSave = {
-        createBy: relay.createBy,
         customerName: relay.customerName,
         switch: relay.relay,
         startTime: relay.startTime,
-        endTime: Date.now(),
+        endTime: new Date(),
         paymentType: relay.paymentType,
         transactionType: relay.paymentType,
         paymentOption: relay.paymentOption,
@@ -234,6 +227,9 @@ export const handleRelayTimeout = async (
         totalAmount: finalAmount,
         promoId: relay.promoId,
         pricingType: relay.paymentType,
+        cashierName: relay.cashierName,
+        durationSeconds: runningTimeSeconds,
+        location: relay.location,
       }
 
       await saveTransaction(dataToSave);
