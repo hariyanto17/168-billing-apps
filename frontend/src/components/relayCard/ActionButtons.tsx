@@ -8,7 +8,6 @@ const ActionButtons = ({
   promos,
   selectedPromoId,
   selectedDuration,
-  targetRelay,
   setIsAddingTime,
   setIsTransferring,
   handlePromoChange,
@@ -17,7 +16,9 @@ const ActionButtons = ({
   setSelectedPromoId,
   paymentOption,
   handleAddTime,
-  setTargetRelay,
+  targetTableId,
+  setTargetTableId,
+  validTransferTargets,
   handleTransfer,
   type,
   paymentType,
@@ -73,18 +74,16 @@ const ActionButtons = ({
       <div className="bg-secondary-dark flex flex-col gap-2 rounded-lg p-3">
         <p className="text-sm font-bold text-white">Pindah Meja</p>
         <select
-          value={targetRelay}
-          onChange={(e) => setTargetRelay(Number(e.target.value))}
+          value={targetTableId}
+          onChange={(e) => setTargetTableId(e.target.value)}
           className="w-full rounded-md border border-gray-500 bg-gray-800 p-2 text-gray-200 focus:border-purple-500 focus:outline-none"
         >
           <option value="">Pilih Meja Tujuan</option>
-          {[1, 2, 3, 4, 5, 6, 7, 8]
-            .filter((n) => n !== relayNumber)
-            .map((n) => (
-              <option key={n} value={n}>
-                Meja {n}
-              </option>
-            ))}
+          {validTransferTargets.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
         </select>
         <div className="flex gap-2">
           <button
@@ -96,7 +95,7 @@ const ActionButtons = ({
           <button
             onClick={() => {
               setIsTransferring(false)
-              setTargetRelay('')
+              setTargetTableId('')
             }}
             className="flex-1 rounded-xl bg-gray-600 p-2 font-semibold text-white hover:bg-gray-500"
           >

@@ -3,6 +3,7 @@ import {
   calculateHourlyRate,
   calculateCurrentPayment,
 } from "../services/priceCalculator";
+import { getSafeDate } from "../../../shared/utils/getSafeDate";
 
 /**
  * Mengirimkan state publik ke semua client dengan detail lengkap
@@ -34,15 +35,18 @@ export const getPublicStateWithPayment = () => {
 
     // Hitung hourly rate berdasarkan waktu relay dinyalakan (jika ON)
     // Jika OFF, gunakan waktu sekarang untuk menampilkan harga saat ini
-
-    // Ensure startTime is a number (timestamp)
-    const startTimeMs = r.on && r.startTime instanceof Date
-      ? r.startTime.getTime()
-      : (r.on && typeof r.startTime === 'number' ? r.startTime : undefined);
+    // Use startTime if relay is ON, otherwise use current time
+    let timeForPricing: Date;
+    if (r.on && r.startTime) {
+      timeForPricing = getSafeDate(r.startTime);
+    } else {
+      // If OFF, use current time for pricing display
+      timeForPricing = new Date();
+    }
 
     const hourlyRate = calculateHourlyRate(
       r.pricingTiers,
-      startTimeMs
+      timeForPricing
     );
 
     // Hitung running time dalam detik
@@ -58,15 +62,14 @@ export const getPublicStateWithPayment = () => {
       r.promoId || null,
       r.promos,
       runningTimeSeconds,
-      hourlyRate
+      hourlyRate,
+      r.pricingTiers,
+      timeForPricing.getTime()
     );
-
-    // Exclude the timer object, which is not serializable and causes circular reference issues.
-    const { timer, ...publicRelayData } = r;
 
     let endTimeMs = r.endTime instanceof Date ? r.endTime.getTime() : r.endTime;
     state[key] = {
-      ...publicRelayData,
+      ...r,
       remaining: endTimeMs ? Math.max(0, endTimeMs - now) : 0,
       running: runningTimeSeconds * 1000, // konversi ke ms untuk konsistensi
       hourlyRate,

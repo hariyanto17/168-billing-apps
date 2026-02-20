@@ -1,5 +1,6 @@
 'use client'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
+import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { useGetTransactionsQuery } from '@/lib/redux/api/transactionApi'
 import { RootState } from '@/lib/redux/store'
 import { toYYYYMMDD } from '@/utils/toYYYYMMDD'
@@ -9,18 +10,20 @@ import { useSelector } from 'react-redux'
 
 const FinanceComponent = () => {
   const { currentUser: user } = useSelector((state: RootState) => state.user)
-  const { showErrorAlert } = useAppDispatch()
   const router = useRouter()
 
   // Use RTK Query directly for transactions
   const { data: paymentsResponse, isLoading, error } = useGetTransactionsQuery()
+  console.log('paymentsResponse', paymentsResponse)
+
+  useErrorHandler(isLoading, error)
 
   // State for daily aggregated data
   const [dailyData, setDailyData] = useState<{
     [date: string]: {
-      vip1: { tunai: number; qris: number }
-      vip2: { tunai: number; qris: number }
-      product: { tunai: number; qris: number }
+      vip1: { tunai: number; qris: number; bb: number }
+      vip2: { tunai: number; qris: number; bb: number }
+      ps: { tunai: number; qris: number; bb: number }
       total: number
     }
   }>({})
@@ -29,19 +32,15 @@ const FinanceComponent = () => {
   const [weeklyTotals, setWeeklyTotals] = useState({
     vip1Tunai: 0,
     vip1Qris: 0,
+    vip1Bb: 0,
     vip2Tunai: 0,
     vip2Qris: 0,
+    vip2Bb: 0,
     productTunai: 0,
     productQris: 0,
+    productBb: 0,
     grandTotal: 0,
   })
-
-  // Show error alert if any
-  useEffect(() => {
-    if (error) {
-      showErrorAlert('Gagal mengambil data transaksi: ' + error)
-    }
-  }, [error])
 
   useEffect(() => {
     // Adjust "today" to match the business day logic
@@ -58,9 +57,9 @@ const FinanceComponent = () => {
 
     const aggregatedData: {
       [date: string]: {
-        vip1: { tunai: number; qris: number }
-        vip2: { tunai: number; qris: number }
-        product: { tunai: number; qris: number }
+        vip1: { tunai: number; qris: number; bb: number }
+        vip2: { tunai: number; qris: number; bb: number }
+        ps: { tunai: number; qris: number; bb: number }
         total: number
       }
     } = {}
@@ -69,10 +68,13 @@ const FinanceComponent = () => {
     const totals = {
       vip1Tunai: 0,
       vip1Qris: 0,
+      vip1Bb: 0,
       vip2Tunai: 0,
       vip2Qris: 0,
+      vip2Bb: 0,
       productTunai: 0,
       productQris: 0,
+      productBb: 0,
       grandTotal: 0,
     }
 
@@ -82,9 +84,9 @@ const FinanceComponent = () => {
       date.setDate(oneMonthAgo.getDate() + i)
       const dateString = toYYYYMMDD(date) // Use helper for consistency
       aggregatedData[dateString] = {
-        vip1: { tunai: 0, qris: 0 },
-        vip2: { tunai: 0, qris: 0 },
-        product: { tunai: 0, qris: 0 },
+        vip1: { tunai: 0, qris: 0, bb: 0 },
+        vip2: { tunai: 0, qris: 0, bb: 0 },
+        ps: { tunai: 0, qris: 0, bb: 0 },
         total: 0,
       }
     }
@@ -93,69 +95,67 @@ const FinanceComponent = () => {
     if (paymentsResponse && paymentsResponse.status === 'success') {
       const payments = paymentsResponse.data
       payments.forEach((tx) => {
-        // Convert createdAt to JS Date
+        // Convert createdAt to JS Date - API returns ISO string
         const transactionDate =
           tx.createdAt instanceof Date
-            ? tx.createdAt
-            : typeof tx.createdAt?.toDate === 'function'
-              ? tx.createdAt.toDate()
-              : new Date(
-                  typeof tx.createdAt === 'string' ||
-                  typeof tx.createdAt === 'number'
-                    ? tx.createdAt
-                    : ''
-                )
-        // Business day adjustment
+            ? new Date(tx.createdAt)
+            : new Date(tx.createdAt)
+
+        // Business day adjustment (before 2 AM = previous day)
         if (transactionDate.getHours() < 2) {
           transactionDate.setDate(transactionDate.getDate() - 1)
         }
         const dateString = toYYYYMMDD(transactionDate)
         if (aggregatedData[dateString]) {
           const daily = aggregatedData[dateString]
-          const transactionType =
-            typeof tx.transactionType === 'string'
-              ? tx.transactionType.toLowerCase()
-              : tx.transactionType
+          // Use 'location' field from API (vip1, vip2, ps)
+          const transactionLocation = tx.location?.toLowerCase() || 'vip2'
           const paymentType = tx.paymentType
           const amount = tx.totalAmount
+
           // VIP 1
-          if (transactionType === 'vip1') {
+          if (transactionLocation === 'vip1') {
             if (paymentType === 'tunai') {
               daily.vip1.tunai += amount
               totals.vip1Tunai += amount
             } else if (paymentType === 'qris') {
               daily.vip1.qris += amount
               totals.vip1Qris += amount
+            } else if (paymentType === 'bb') {
+              daily.vip1.bb += amount
+              totals.vip1Bb += amount
             }
           }
           // VIP 2
-          else if (transactionType === 'vip2') {
+          else if (transactionLocation === 'vip2') {
             if (paymentType === 'tunai') {
               daily.vip2.tunai += amount
               totals.vip2Tunai += amount
             } else if (paymentType === 'qris') {
               daily.vip2.qris += amount
               totals.vip2Qris += amount
+            } else if (paymentType === 'bb') {
+              daily.vip2.bb += amount
+              totals.vip2Bb += amount
             }
           }
-          // PS
-          else if (transactionType === 'ps' || transactionType === 'PS') {
+          // PS (PlayStation)
+          else if (transactionLocation === 'ps') {
             if (paymentType === 'tunai') {
-              daily.product.tunai += amount
+              daily.ps.tunai += amount
               totals.productTunai += amount
             } else if (paymentType === 'qris') {
-              daily.product.qris += amount
+              daily.ps.qris += amount
               totals.productQris += amount
+            } else if (paymentType === 'bb') {
+              daily.ps.bb += amount
+              totals.productBb += amount
             }
           }
           daily.total += amount
           totals.grandTotal += amount
         }
       })
-    } else if (paymentsResponse && paymentsResponse.status === 'error') {
-      showErrorAlert(
-        'Gagal mengambil data transaksi: ' + paymentsResponse.message
-      )
     }
 
     setDailyData(aggregatedData)
@@ -243,6 +243,14 @@ const FinanceComponent = () => {
             </p>
           </div>
         )}
+        {weeklyTotals.productBb > 0 && (
+          <div className="card min-w-[200px] flex-1 p-5 text-center">
+            <p className="mb-2 text-sm text-gray-400">PS (BB) 1 Bulan</p>
+            <p className="text-2xl font-bold text-white">
+              {formatCurrency(weeklyTotals.productBb)}
+            </p>
+          </div>
+        )}
       </div>
       <div className="card border-primary-cta mb-8 border-2 p-5 text-center">
         <p className="mb-2 text-sm text-gray-400">Total Pemasukan 1 Bulan</p>
@@ -258,6 +266,7 @@ const FinanceComponent = () => {
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         {sortedDates.map((dateString) => {
           const data = dailyData[dateString]
+          console.log('data', data)
           const displayDate = new Date(dateString).toLocaleDateString('id-ID', {
             weekday: 'short',
             day: '2-digit',
@@ -289,6 +298,12 @@ const FinanceComponent = () => {
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
+                  <span className="text-sm text-gray-400">VIP 1 (BB)</span>
+                  <span className="text-gray-200">
+                    {formatCurrency(data.vip1.bb)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
                   <span className="text-sm text-gray-400">VIP 2 (Tunai)</span>
                   <span className="text-gray-200">
                     {formatCurrency(data.vip2.tunai)}
@@ -301,15 +316,27 @@ const FinanceComponent = () => {
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
+                  <span className="text-sm text-gray-400">VIP 2 (BB)</span>
+                  <span className="text-gray-200">
+                    {formatCurrency(data.vip2.bb)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
                   <span className="text-sm text-gray-400">PS (Tunai)</span>
                   <span className="text-gray-200">
-                    {formatCurrency(data.product.tunai)}
+                    {formatCurrency(data.ps.tunai)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-sm text-gray-400">PS (QRIS)</span>
                   <span className="text-gray-200">
-                    {formatCurrency(data.product.qris)}
+                    {formatCurrency(data.ps.qris)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-gray-400">PS (BB)</span>
+                  <span className="text-gray-200">
+                    {formatCurrency(data.ps.bb)}
                   </span>
                 </div>
               </div>

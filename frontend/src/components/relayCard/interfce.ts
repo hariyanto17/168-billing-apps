@@ -8,6 +8,7 @@ export interface RelayCardProps {
   socket: Socket | null
   isConnected: boolean
   promos: Promo[]
+  allTables: Table[]
 }
 
 
@@ -23,8 +24,9 @@ export interface ActionButtonsProps {
   setSelectedDuration: (duration: number | 'open') => void
   setSelectedPromoId: (id: string | null) => void
   handleAddTime: () => void
-  targetRelay: number | ''
-  setTargetRelay: (relay: number | '') => void
+  targetTableId: string | ''
+  setTargetTableId: (id: string | '') => void
+  validTransferTargets: Table[]
   handleTransfer: () => void
   relayNumber: number
   paymentOption: PaymentOption

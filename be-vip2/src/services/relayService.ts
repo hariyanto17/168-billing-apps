@@ -17,17 +17,16 @@ import {
   mode,
 } from "../config/constants";
 import { getSerialPort } from "../config/serial";
-import { saveTransaction } from "./vip1ApiService";
 import { logger } from "./logger";
+import { calculateFinalPayment } from "./priceCalculator";
 import {
   getRelayState,
   resetRelay,
   setRelayTimer,
   updateRelayState,
 } from "./relayState";
-import { RelayData } from "@shared-types/common";
-import { calculateFinalPayment } from "./priceCalculator";
-import { getSafeDate } from '../../../shared/utils/getSafeDate';
+import { saveTransaction } from "./vip1ApiService";
+import { getSafeDate } from "../../../shared/utils/getSafeDate";
 
 export const saveStateToFile = (): void => {
   try {
@@ -37,20 +36,16 @@ export const saveStateToFile = (): void => {
     }
 
     const relayState = getRelayState();
-    const stateToSave: Record<string, Partial<RelayData>> = {};
-
-    for (const key in relayState) {
-      const r = relayState[key];
-      stateToSave[key] = r
-    }
-
+    // relayState is already serializable and does not contain 'timer', so no destructure needed
+    const serializableState = relayState;
     // Atomic write: use temp file + rename to prevent corruption on power loss
     const tempFile = STATE_FILE + ".tmp";
-    fs.writeFileSync(tempFile, JSON.stringify(stateToSave, null, 2));
+    fs.writeFileSync(tempFile, JSON.stringify(serializableState, null, 2));
     fs.renameSync(tempFile, STATE_FILE);
 
-    console.log("[State] Tersimpan ke file (atomic):", STATE_FILE);
+    // console.log("[State] Tersimpan ke file (atomic):", STATE_FILE);
   } catch (err) {
+    console.log('err', err)
     logger.error("[State] Gagal simpan file state:", (err as Error).message);
   }
 };
@@ -67,6 +62,8 @@ export const loadStateFromFile = (
     const savedState = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
     console.log("   [State] File state ditemukan, melakukan recovery...");
 
+    console.log('savedState', savedState)
+
     for (const key in savedState) {
       if (savedState[key]) {
         const relayNumber = savedState[key].relay;
@@ -74,8 +71,8 @@ export const loadStateFromFile = (
 
         updateRelayState(key, {
           on: savedState[key].on,
-          endTime: savedState[key].endTime,
-          startTime: savedState[key].startTime,
+          endTime: getSafeDate(savedState[key].endTime),
+          startTime: getSafeDate(savedState[key].startTime),
           pricingTiers: savedState[key].pricingTiers || [],
           promos: savedState[key].promos || [],
           customerName: savedState[key].customerName,
@@ -91,7 +88,8 @@ export const loadStateFromFile = (
         // Recovery: jika ada relay yang masih ON setelah crash
         if (savedState[key].on && savedState[key].endTime) {
           const now = Date.now();
-          const remaining = savedState[key].endTime - now;
+          console.log('savedState[key].endTime', savedState[key].endTime)
+          const remaining = new Date(savedState[key].endTime).getTime() - now;
 
           if (remaining > 0) {
             console.log(
@@ -196,8 +194,11 @@ export const handleRelayTimeout = async (
       } else if (typeof relay.startTime === 'string') {
         // Try to parse as int, fallback to Date.parse
         startTimeNum = Number.isNaN(Number(relay.startTime)) ? Date.parse(relay.startTime) : Number(relay.startTime);
+      } else if (relay.startTime instanceof Date) {
+        // Handle Date object
+        startTimeNum = relay.startTime.getTime();
       } else {
-        logger.warn(`[Timeout] Unknown startTime type for relay ${key}`);
+        logger.warn(`[Timeout] Unknown startTime type for relay ${key}:`, typeof relay.startTime);
         startTimeNum = Date.now(); // fallback to now, will result in 0 seconds
       }
       const runningTimeSeconds = Math.round(
@@ -221,17 +222,16 @@ export const handleRelayTimeout = async (
         startTime: relay.startTime,
         endTime: new Date(),
         paymentType: relay.paymentType,
-        transactionType: relay.paymentType,
         paymentOption: relay.paymentOption,
         tableId: relay.tableId,
         totalAmount: finalAmount,
         promoId: relay.promoId,
-        pricingType: relay.paymentType,
+        pricingType: relay.promoId ? 'promo' : 'hourly',
         cashierName: relay.cashierName,
         durationSeconds: runningTimeSeconds,
         location: relay.location,
       }
-
+      console.log('dataToSave relay service', dataToSave)
       await saveTransaction(dataToSave);
 
       resetRelay(key);

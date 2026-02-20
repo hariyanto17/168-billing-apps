@@ -8,6 +8,7 @@ export const errorHander: ErrorRequestHandler = (
   res: Response,
   next: NextFunction,
 ) => {
+  console.log('err', err)
   if (err instanceof AppError) {
     const response: ApiResponse<null, null> = {
       status: "error",
@@ -35,11 +36,11 @@ export const errorHander: ErrorRequestHandler = (
 
   const response: ApiResponse<null, null> = {
     status: "error",
-    code: ERROR_CODE.INTERNAL_SERVER_ERROR.code,
-    message: err.message || ERROR_CODE.INTERNAL_SERVER_ERROR.message,
+    code: (ERROR_CODE?.INTERNAL_SERVER_ERROR?.code as ErrorCode) || "INTERNAL_SERVER_ERROR",
+    message: err?.message || ERROR_CODE?.INTERNAL_SERVER_ERROR?.message || "Internal Server Error",
   };
   logger.error(response);
-  res.status(ERROR_CODE.INTERNAL_SERVER_ERROR.httpStatus).json(response);
+  res.status(ERROR_CODE?.INTERNAL_SERVER_ERROR?.httpStatus || 500).json(response);
 };
 
 export class AppError extends Error {

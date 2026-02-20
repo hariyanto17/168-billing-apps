@@ -66,7 +66,6 @@ export interface ActiveSession {
 export interface PaymentData {
   customerName: string
   paymentType: 'tunai' | 'qris'
-  transactionType: 'table'
   createBy: string
   totalAmount: number
   tableNumber: number

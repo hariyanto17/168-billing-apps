@@ -34,7 +34,7 @@ export interface RelayData {
 
 export interface ControlRelay {
     on: boolean;
-    createBy: string;
+    cashierName: string;
     customerName: string;
     relay: number;
     duration: number;

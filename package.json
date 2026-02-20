@@ -4,15 +4,15 @@
   "private": true,
   "scripts": {
     "dev": "concurrently -k -p \"[{name}]\" -n \"VIP1,VIP2,FRONTEND\" -c \"yellow.bold,cyan.bold,green.bold\" \"npm run dev:vip1\" \"npm run dev:vip2\" \"npm run dev:frontend\"",
-    "dev:vip1": "cd backend-vip-1 && npm run dev",
-    "dev:vip2": "cd backend && npm run dev",
+    "dev:vip1": "cd be-vip1 && npm run dev",
+    "dev:vip2": "cd be-vip2 && npm run dev",
     "dev:frontend": "cd frontend && npm run dev",
     "dev:backend": "concurrently -k -p \"[{name}]\" -n \"VIP1,VIP2\" -c \"yellow.bold,cyan.bold\" \"npm run dev:vip1\" \"npm run dev:vip2\"",
-    "install:all": "npm install && cd backend-vip-1 && npm install && cd ../backend && npm install && cd ../frontend && npm install",
-    "build:all": "cd backend-vip-1 && npm run build && cd ../backend && npm run build && cd ../frontend && npm run build",
-    "prisma:generate": "cd backend-vip-1 && npx prisma generate",
-    "prisma:migrate": "cd backend-vip-1 && npx prisma migrate dev",
-    "prisma:studio": "cd backend-vip-1 && npx prisma studio"
+    "install:all": "npm install && cd be-vip1 && npm install && cd ../be-vip2 && npm install && cd ../frontend && npm install",
+    "build:all": "cd be-vip1 && npm run build && cd ../be-vip2 && npm run build && cd ../frontend && npm run build",
+    "prisma:generate": "cd be-vip1 && npx prisma generate",
+    "prisma:migrate": "cd be-vip1 && npx prisma migrate dev",
+    "prisma:studio": "cd be-vip1 && npx prisma studio"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"

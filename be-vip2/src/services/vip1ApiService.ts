@@ -7,7 +7,7 @@
 import vipBackendApi from "../utils/axios";
 import { logger } from "./logger";
 import { NewTransaction } from "@shared-types/transaction";
-import { Reservation } from "@shared-types/index";
+import { Reservation, Table } from "@shared-types/index";
 
 
 /**
@@ -36,7 +36,7 @@ export const saveTransaction = async (
         );
 
         const transactionData = {
-            createBy: data.cashierName || "system",
+            cashierName: data.cashierName || "system",
             customerName: data.customerName || "Guest",
             switch: data.switch,
             startTime: startTimeDate,
@@ -74,7 +74,7 @@ export const saveTransaction = async (
  */
 export const getTableById = async (
     tableId: string,
-): Promise<{ pricingTiers: any[]; tableId: string } | null> => {
+): Promise<Table | null> => {
     try {
         const response = await vipBackendApi.get(`/tables/${tableId}`);
         const table = response.data?.data;
@@ -82,10 +82,7 @@ export const getTableById = async (
             logger.warn("[VIP-1 API] No table found", { tableId });
             return null;
         }
-        return {
-            pricingTiers: table.pricingTiers || [],
-            tableId: table.id,
-        };
+        return table as Table;
     } catch (error: any) {
         logger.error("[VIP-1 API] Failed to get table", {
             error: error.response?.data || error.message,

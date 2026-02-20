@@ -3,7 +3,6 @@ import dotenv from "dotenv";
 import express from "express";
 import { createServer } from "http";
 import { Server } from "socket.io";
-import { startOfMakassarDay, endOfMakassarDay } from "@shared-utils/timezone";
 
 // Config imports
 import {
@@ -15,9 +14,9 @@ import { initializeSerialPort } from "./config/serial";
 
 // Service imports
 import { startReservationCleanupCron } from "./services/cronService";
+import { checkPrinterAvailable, initializePrinter } from "./services/printer";
 import { loadStateFromFile, saveStateToFile } from "./services/relayService";
 import { getRelayState } from "./services/relayState";
-import { initializePrinter, checkPrinterAvailable } from "./services/printer";
 
 // Price calculator imports
 
@@ -29,7 +28,6 @@ import { getPublicStateWithPayment } from "./utils/stateHelpers";
 
 // Route imports
 import printerRoutes from "./routes/printerRoutes";
-import healthRoutes from "./routes/healthRoutes";
 
 // ===== INITIALIZE APP =====
 const app = express();
@@ -87,7 +85,6 @@ const broadcast = () => {
 
 // ===== API ROUTES =====
 app.use("/api", printerRoutes);
-app.use("/api", healthRoutes);
 
 // ===== SETUP SOCKET HANDLERS =====
 setupSocketHandlers(io, broadcast);
@@ -100,19 +97,19 @@ loadStateFromFile(broadcast, io);
 // Broadcast setiap X interval jika ada relay yang aktif
 setInterval(() => {
   const relayState = getRelayState();
-  const hasActiveTimer = Object.values(relayState).some(
-    (r: any) => r.on && r.endTime,
-  );
-  if (hasActiveTimer) {
-    broadcast();
-    // Simpan state ke file secara berkala untuk backup jika mati lampu
-    saveStateToFile();
+  // Ensure all tableIds in memory are persisted (even new ones)
+  for (const key in relayState) {
+    if (relayState[key] && relayState[key].on) {
+      // If this tableId is not in relay-state.json, it will be added by saveStateToFile
+    }
   }
+  broadcast();
+  saveStateToFile();
 }, BROADCAST_INTERVAL);
 
 // ===== START SERVER =====
 httpServer.listen(Number(SERVER_PORT), SERVER_HOST, () => {
-  console.log(`\n✅ Server API berjalan di port ${SERVER_PORT}\n`);
+  console.log(`\n✅ Server VIP-1 is running on http://${SERVER_HOST}:${SERVER_PORT}\n`);
 });
 
 // ===== GRACEFUL SHUTDOWN =====

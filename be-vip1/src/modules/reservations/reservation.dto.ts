@@ -4,9 +4,10 @@ export interface CreateReservationDto {
   createBy: string;
   customerName: string;
   phoneNumber: string;
-  startTime: Date;
+  startTime: number; // Hour of day (0-23)
   tableId: string;
   totalHours: number;
+  location?: string;
   notes?: string;
 }
 
@@ -34,10 +35,11 @@ export interface ReservationResponse {
   createdAt: Date;
   customerName: string;
   phoneNumber: string;
-  startTime: Date;
+  startTime: number;
   tableId: string;
   totalHours: number;
   status: string;
+  location: string;
   notes?: string | null;
   updatedAt: Date;
 }

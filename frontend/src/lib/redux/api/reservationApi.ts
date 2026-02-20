@@ -15,7 +15,12 @@ export interface Reservation {
     phoneNumber: string
     startTime: number
     endTime: number
-    tableNumber: number
+    tableId: string
+    table?: {
+        id: string
+        name: string
+        switch: number
+    }
     totalHours: number
     status: 'pending' | 'active' | 'completed' | 'cancelled'
     notes?: string
@@ -30,7 +35,7 @@ export interface CreateReservationRequest {
     phoneNumber: string
     startTime: number
     endTime?: number
-    tableNumber: number
+    tableId: string
     totalHours: number
     notes?: string
     createdAt?: Date
@@ -65,7 +70,7 @@ export const reservationApi = createApi({
         >({
             query: ({ id, data }) => ({
                 url: `/api/reservations/${id}`,
-                method: 'PATCH',
+                method: 'PUT',
                 body: data,
             }),
             invalidatesTags: (result, error, { id }) => [

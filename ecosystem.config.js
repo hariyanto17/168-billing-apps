@@ -1,15 +1,15 @@
 module.exports = {
     apps: [{
-        name: "billiard-be",
+        name: "billiard-be-vip2",
         script: "yarn",
         args: "start",
         env: {
-            PORT: 1168,
+            PORT: 2104,
             HOST: "0.0.0.0"
         },
         exp_backoff_restart_delay: 100,
         max_restarts: 10,
-        cwd: "/home/cashier/Documents/168-billing-apps/backend"
+        cwd: "/Users/hari/Documents/168-billing-apps/be-vip2"
     },
     {
         name: "billiard-fe",
@@ -17,6 +17,6 @@ module.exports = {
         args: "start -H 0.0.0.0 -p 3000",
         exp_backoff_restart_delay: 100,
         max_restarts: 10,
-        cwd: "/home/cashier/Documents/168-billing-apps/frontend"
+        cwd: "/Users/hari/Documents/168-billing-apps/frontend"
     }]
 }

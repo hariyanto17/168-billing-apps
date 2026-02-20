@@ -24,22 +24,10 @@ export const createReservation = async (
 ) => {
   try {
     const data: CreateReservationDto = req.body;
-
-    // Validation
-    if (
-      !data.customerName ||
-      !data.createBy ||
-      data.startTime === undefined ||
-      !data.tableId ||
-      data.totalHours === undefined
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Missing required fields",
-      });
-    }
+    console.log('data', data)
 
     const reservation = await createReservationService(data);
+    console.log('reservation', reservation)
     return responseHandler.created(
       res,
       reservation,

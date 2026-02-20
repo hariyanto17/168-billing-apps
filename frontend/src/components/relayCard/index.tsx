@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { useSelector } from 'react-redux'
 import ActionButtons from './ActionButtons'
 import { RelayCardProps } from './interfce'
+import { getValidTransferTargets } from '@shared-types/table'
 import PaymentForm from './paymentForm'
 import RelayCardDisplay from './RelayCardDisplay'
 import { PaymentOption, PaymentType, ControlRelay } from '@shared-types/index'
@@ -15,6 +16,7 @@ const RelayCard = ({
   socket,
   isConnected,
   promos,
+  allTables,
 }: RelayCardProps) => {
   const { name, pricingTiers, type, id, switch: relaySwitch } = tableData
   const { currentUser: user } = useSelector((state: RootState) => state.user)
@@ -26,11 +28,11 @@ const RelayCard = ({
   const [showPaymentForm, setShowPaymentForm] = useState(false)
   const [isAddingTime, setIsAddingTime] = useState(false)
   const [isTransferring, setIsTransferring] = useState(false)
-  const [paymentType, setPaymentType] = useState<PaymentType>('tunai')
+  const [paymentType, setPaymentType] = useState<PaymentType>('bb')
   const [paymentOption, setPaymentOption] = useState<PaymentOption>('now')
   const [selectedPromoId, setSelectedPromoId] = useState<string | null>(null)
   const [selectedDuration, setSelectedDuration] = useState<number | 'open'>(0)
-  const [targetRelay, setTargetRelay] = useState<number | ''>('')
+  const [targetTableId, setTargetTableId] = useState<string | ''>('')
   const [status, setStatus] = useState<'off' | 'on'>('off')
   const [hourlyRate, setHourlyRate] = useState(0)
   const [currentPayment, setCurrentPayment] = useState(0)
@@ -78,6 +80,17 @@ const RelayCard = ({
     }
   }, [socket, id, type])
 
+  // Request initial state setelah listeners siap
+  useEffect(() => {
+    if (!socket || !isConnected || hasRequestedInitialState) return
+
+    // Hanya request dari relay pertama saja untuk avoid multiple requests
+    if (relaySwitch === 1) {
+      socket.emit('request_initial_state')
+      setHasRequestedInitialState(true)
+    }
+  }, [socket, isConnected, relaySwitch, hasRequestedInitialState])
+
   const emitSocketEvent = (
     targetStatus: boolean,
     duration: number,
@@ -95,7 +108,7 @@ const RelayCard = ({
 
     const data: ControlRelay = {
       on: targetStatus,
-      createBy: user.name,
+      cashierName: user.name,
       customerName,
       relay: relaySwitch,
       duration: duration,
@@ -161,26 +174,24 @@ const RelayCard = ({
   }
 
   const handleTransfer = () => {
-    if (!targetRelay) {
+    if (!targetTableId) {
       return showErrorAlert('Pilih meja tujuan.')
     }
-
     if (!socket) {
       showWarningAlert('Socket belum diinisialisasi. Silakan refresh halaman.')
       return
     }
-
     if (!isConnected) {
       showWarningAlert('Koneksi ke server terputus. Menunggu reconnect...')
       return
     }
 
-    socket.emit('transfer_relay', {
-      fromRelay: relaySwitch,
-      toRelay: Number(targetRelay),
+    socket.emit('transfer_table', {
+      fromTableId: id,
+      toTableId: targetTableId,
     })
     setIsTransferring(false)
-    setTargetRelay('')
+    setTargetTableId('')
   }
 
   return (
@@ -241,8 +252,12 @@ const RelayCard = ({
               setSelectedDuration={setSelectedDuration}
               setSelectedPromoId={setSelectedPromoId}
               handleAddTime={handleAddTime}
-              targetRelay={targetRelay}
-              setTargetRelay={setTargetRelay}
+              targetTableId={targetTableId}
+              setTargetTableId={setTargetTableId}
+              validTransferTargets={getValidTransferTargets(
+                tableData,
+                allTables
+              )}
               handleTransfer={handleTransfer}
               relayNumber={relaySwitch}
               paymentOption={paymentOption}

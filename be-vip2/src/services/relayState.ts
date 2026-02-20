@@ -1,10 +1,18 @@
 import { RelayData } from "@shared-types/common";
 
-let relayState: Record<string, RelayData> = {};
-export const getRelayState = (): Record<string, RelayData> => relayState;
+// In-memory relay state (serializable data only)
+let relayState: Record<string, Omit<RelayData, 'timer'> & { timer?: never }> = {};
+// In-memory timers, not persisted
+const relayTimers: Record<string, NodeJS.Timeout | null> = {};
+
+export const getRelayState = (): Record<string, Omit<RelayData, 'timer'>> => relayState;
 
 export const getRelay = (key: string): RelayData | null => {
-  return relayState[key] || null;
+  if (!relayState[key]) return null;
+  return {
+    ...relayState[key],
+    timer: relayTimers[key] || null,
+  };
 };
 
 export const updateRelayState = (
@@ -16,7 +24,6 @@ export const updateRelayState = (
       on: false,
       endTime: null,
       startTime: new Date(),
-      timer: null,
       pricingTiers: [],
       promos: [],
       tableId: tableId, // Assume key is tableId
@@ -25,12 +32,14 @@ export const updateRelayState = (
       customerName: "Guest",
       cashierName: 'cashier',
       paymentType: "bb",
-      paymentOption: 'now'
+      paymentOption: 'now',
     };
   }
+  // Remove timer from updates if present
+  const { timer, ...rest } = updates;
   relayState[tableId] = {
     ...relayState[tableId],
-    ...updates,
+    ...rest,
   };
 };
 
@@ -38,15 +47,13 @@ export const setRelayTimer = (
   tableId: string,
   timer: NodeJS.Timeout
 ): void => {
-  if (relayState[tableId]) {
-    relayState[tableId].timer = timer;
-  }
+  relayTimers[tableId] = timer;
 };
 
 export const clearRelayTimer = (key: string): void => {
-  if (relayState[key] && relayState[key].timer) {
-    clearTimeout(relayState[key].timer);
-    relayState[key].timer = null;
+  if (relayTimers[key]) {
+    clearTimeout(relayTimers[key]!);
+    relayTimers[key] = null;
   }
 };
 
@@ -55,7 +62,7 @@ export const resetRelay = (key: string): void => {
     relayState[key].on = false;
     relayState[key].endTime = null;
     relayState[key].startTime = new Date();
-    relayState[key].timer = null;
+    relayTimers[key] = null;
     relayState[key].customerName = '';
     relayState[key].promoId = undefined;
     relayState[key].previousTransactionId = undefined;

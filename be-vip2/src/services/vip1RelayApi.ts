@@ -8,7 +8,6 @@ interface ControlRelayPayload {
   duration?: number;
   customerName?: string;
   paymentType?: string;
-  transactionType?: string;
   createBy?: string;
   paymentOption?: string;
   pricingTiers?: any;
@@ -33,7 +32,6 @@ export const controlVip1Relay = async (
       duration: payload.duration,
       customerName: payload.customerName,
       paymentType: payload.paymentType,
-      transactionType: payload.transactionType,
       createBy: payload.createBy,
       paymentOption: payload.paymentOption,
       pricingTiers: payload.pricingTiers,
@@ -55,9 +53,8 @@ export const controlVip1Relay = async (
     logger.error(`Error controlling VIP-1 relay ${payload.relay}:`, error);
     return {
       success: false,
-      message: `Failed to control VIP-1 relay: ${
-        error instanceof Error ? error.message : "Unknown error"
-      }`,
+      message: `Failed to control VIP-1 relay: ${error instanceof Error ? error.message : "Unknown error"
+        }`,
     };
   }
 };
@@ -81,9 +78,8 @@ export const turnOffVip1Relay = async (
     logger.error(`Error turning off VIP-1 relay ${relayNumber}:`, error);
     return {
       success: false,
-      message: `Failed to turn off VIP-1 relay: ${
-        error instanceof Error ? error.message : "Unknown error"
-      }`,
+      message: `Failed to turn off VIP-1 relay: ${error instanceof Error ? error.message : "Unknown error"
+        }`,
     };
   }
 };

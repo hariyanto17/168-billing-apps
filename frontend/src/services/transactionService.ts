@@ -27,7 +27,6 @@ export interface Transaction {
     endTime: string
     durationSeconds: number
     paymentType: 'tunai' | 'qris' | 'bb'
-    transactionType: string
     paymentOption: string
     selectedPromoId: string | null
     totalAmount: number
@@ -49,7 +48,6 @@ export interface CreateTransactionDto {
     endTime: string
     durationSeconds: number
     paymentType: 'tunai' | 'qris' | 'bb'
-    transactionType: string
     paymentOption: string
     selectedPromoId?: string | null
     totalAmount: number

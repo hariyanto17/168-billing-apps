@@ -1,30 +1,11 @@
+import { ApiResponse, ApiResponseSuccess } from '@/utils/interface'
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
-import { TransactionDoc, ApiResponse, ApiResponseSuccess } from '@/utils/interface'
+import { Transaction } from '@shared-types/transaction'
 
-const VIP_BASE_URL =
-  process.env.NEXT_PUBLIC_VIP_BACKEND_URL || 'http://localhost:3001'
+const VIP1_BASE_URL =
+  process.env.NEXT_PUBLIC_VIP1_BACKEND_URL || 'http://localhost:3001'
 
-export interface Transaction extends TransactionDoc { }
 
-export interface CreateTransactionRequest {
-  createBy: string
-  customerName: string
-  switch: number
-  startTime: Date
-  endTime: Date
-  durationSeconds: number
-  paymentType: 'tunai' | 'qris' | 'bb'
-  transactionType: string
-  paymentOption: string
-  totalAmount: number
-  pricingType: string
-  tableNumber: string
-  selectedPromoId?: string
-  promoName?: string
-  note?: string
-  previousTransactionId?: string
-  relatedTransactionId: string
-}
 
 export interface UpdateTransactionPaymentRequest {
   paymentType?: 'tunai' | 'qris' | 'bb'
@@ -34,19 +15,11 @@ export interface UpdateTransactionPaymentRequest {
 export const transactionApi = createApi({
   reducerPath: 'transactionApi',
   baseQuery: fetchBaseQuery({
-    baseUrl: VIP_BASE_URL,
+    baseUrl: `${VIP1_BASE_URL}/api`,
   }),
   tagTypes: ['Transaction'],
   endpoints: (builder) => ({
-    // Create transaction
-    createTransaction: builder.mutation<ApiResponse<Transaction>, CreateTransactionRequest>({
-      query: (payload) => ({
-        url: '/transaction',
-        method: 'POST',
-        body: payload,
-      }),
-      invalidatesTags: ['Transaction'],
-    }),
+
 
     // Get all transactions with optional query params
     getTransactions: builder.query<
@@ -114,7 +87,6 @@ export const transactionApi = createApi({
 })
 
 export const {
-  useCreateTransactionMutation,
   useGetTransactionsQuery,
   useGetTransactionByIdQuery,
   useGetUnpaidTransactionsQuery,

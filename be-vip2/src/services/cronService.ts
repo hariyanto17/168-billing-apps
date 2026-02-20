@@ -1,8 +1,6 @@
 import cron from "node-cron";
-import vipBackendApi from "../utils/axios";
 import { logger } from "./logger";
 import { deleteReservationById, getAllReservation } from "./vip1ApiService";
-import { getSafeDate } from '../../../shared/utils/getSafeDate';
 
 // Fungsi untuk membersihkan reservasi lama
 const cleanupOldReservations = async () => {

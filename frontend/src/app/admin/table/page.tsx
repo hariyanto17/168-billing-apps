@@ -6,7 +6,8 @@ import { useAppDispatch } from '@/hooks/useAppDispatch'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { useGetPricingTiersQuery } from '@/lib/redux/api/pricingTierApi'
 import { useCreateTablePriceMutation } from '@/lib/redux/api/tablePrice'
-import { Table, useGetTablesQuery } from '@/lib/redux/api/tablesApi'
+import { useGetTablesQuery } from '@/lib/redux/api/tablesApi'
+import { Table } from '@shared-types/table'
 import { useCallback, useMemo, useState } from 'react'
 
 const TableManagement = () => {
@@ -115,8 +116,8 @@ const TableManagement = () => {
               </div>
               {table.pricingTiers.length > 0 &&
                 table.pricingTiers.map((price) => (
-                  <div key={price.id} className="mt-2 text-sm text-gray-400">
-                    {`${price.name} ${price.price}`}
+                  <div key={price.price} className="mt-2 text-sm text-gray-400">
+                    {`${price.price}`}
                   </div>
                 ))}
 

@@ -17,6 +17,8 @@ const Home = () => {
   const { currentUser } = useSelector((state: RootState) => state.user)
   const { showWarningAlert } = useAppDispatch()
 
+  console.log('currentUser', currentUser)
+
   // RTK Query hooks for fetching data
   const { data: tablesData, isLoading: loadingTables } = useGetTablesQuery()
   const { data: promosData, isLoading: loadingPromos } = useGetPromosQuery()
@@ -121,6 +123,7 @@ const Home = () => {
             socket={currentSocketData.socket}
             isConnected={currentSocketData.isConnected}
             promos={promosData.data as Promo[]}
+            allTables={tablesData?.data as Table[]}
           />
         ))}
       </div>

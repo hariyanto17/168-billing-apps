@@ -23,6 +23,11 @@ export const getTableById = async (id: string) => {
   try {
     const table = await prisma.tables.findUnique({
       where: { id },
+      include: {
+        tablePricingTiers: {
+          include: { pricingTier: true }
+        }
+      },
     });
     return table;
   } catch (error) {

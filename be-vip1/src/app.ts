@@ -59,7 +59,7 @@ app.listen(SERVER_PORT, () => {
     if (localIP !== "localhost") break;
   }
 
-  console.log(`🚀 Server running on:`);
+  console.log(`🚀 Server VIP-1 is running on:`);
   console.log(`   Local:   http://localhost:${SERVER_PORT}`);
   console.log(`   Network: http://${localIP}:${SERVER_PORT}`);
 });
