@@ -21,7 +21,8 @@ import {
 } from "../services/relayState";
 import {
   getTableById,
-  saveTransaction
+  saveTransaction,
+  deleteReservationById
 } from "../services/vip1ApiService";
 import { controlVip1Relay } from "../services/vip1RelayApi";
 import { getPublicStateWithPayment } from "../utils/stateHelpers";
@@ -599,6 +600,14 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
               await controlRelay(controlData);
 
               logger.info(`[Reservation] Successfully auto-turned on table ${tableId}`);
+
+              // Delete reservation from VIP-1 after successful turn-on
+              try {
+                await deleteReservationById(res.id);
+                logger.info(`[Reservation] Deleted reservation ${res.id} from VIP-1`);
+              } catch (deleteErr) {
+                logger.error(`[Reservation] Failed to delete reservation ${res.id}:`, deleteErr);
+              }
             }
           }
         }
