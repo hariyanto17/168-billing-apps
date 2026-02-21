@@ -164,29 +164,30 @@ export const calculateCurrentPayment = (
   }
 
   // Jika ada pricingTiers dan startTime, hitung dengan multi-tier pricing
+  // Use start time rate for entire session (not split by hour boundaries)
   if (pricingTiers && pricingTiers.length > 0 && startTimeMs) {
-    const endTimeMs = startTimeMs + runningTimeSeconds * 1000;
-    let totalPrice = 0;
-    let currentTimeMs = startTimeMs;
+    // Get the hourly rate based on START TIME only (not time segments)
+    const startTimeRate = calculateHourlyRate(pricingTiers, startTimeMs);
 
-    // Calculate price for each hour segment
-    while (currentTimeMs < endTimeMs) {
-      const nextHourMs = Math.floor(currentTimeMs / 3600000 + 1) * 3600000; // Next hour boundary
-      const segmentEndMs = Math.min(nextHourMs, endTimeMs);
-      const segmentSeconds = (segmentEndMs - currentTimeMs) / 1000;
+    // Calculate total price using the start time rate for entire duration
+    const totalMinutes = runningTimeSeconds / 60;
+    const completedHours = Math.floor(totalMinutes / 60);
+    const priceForCompletedHours = completedHours * startTimeRate;
+    const remainingMinutes = totalMinutes % 60;
 
-      const segmentRate = getHourlyRateForTime(pricingTiers, currentTimeMs);
-      totalPrice += calculateSegmentPrice(segmentSeconds, segmentRate);
-
-      currentTimeMs = segmentEndMs;
+    let priceForRemainingMinutes = 0;
+    if (remainingMinutes > 10) {
+      const billableBlocks = Math.ceil(remainingMinutes / 10);
+      priceForRemainingMinutes = billableBlocks * (startTimeRate / 6);
     }
 
-    const amount = Math.ceil(totalPrice / 1000) * 1000;
+    const basePayment = priceForCompletedHours + priceForRemainingMinutes;
+    const amount = Math.ceil(basePayment / 1000) * 1000;
 
     return {
       amount,
       pricingType: "hourly",
-      hourlyRate,
+      hourlyRate: startTimeRate,
     };
   }
 
