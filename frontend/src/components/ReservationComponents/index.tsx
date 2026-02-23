@@ -314,8 +314,8 @@ const ReservationComponents = () => {
               onChange={handleChange as any}
               className="w-full rounded-md border border-gray-500 bg-gray-800 p-2 text-gray-200 focus:border-purple-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {[...Array(14)].map((_, index) => {
-                const hour = index + 10
+              {[...Array(23)].map((_, index) => {
+                const hour = index
                 return (
                   <option key={hour} value={hour}>
                     {hour}:00
