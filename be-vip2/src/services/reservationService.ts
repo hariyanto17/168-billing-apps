@@ -7,7 +7,9 @@ import { logger } from "./logger";
 
 export const getActiveReservations = async (): Promise<Reservation[]> => {
   try {
-    const response = await vipBackendApi.get("/api/reservations/active");
+    // Note: vipBackendApi baseURL already includes /api, so use /reservations/active
+    const response = await vipBackendApi.get("/reservations/active");
+    console.log('response', response)
     return response.data.data || [];
   } catch (error) {
     logger.error("Error fetching active reservations from VIP1:", error);
@@ -19,7 +21,8 @@ export const createReservation = async (
   reservation: Omit<Reservation, "id" | "createdAt" | "updatedAt" | "status">,
 ): Promise<Reservation | null> => {
   try {
-    const response = await vipBackendApi.post("/api/reservations", reservation);
+    // Note: vipBackendApi baseURL already includes /api
+    const response = await vipBackendApi.post("/reservations", reservation);
     return response.data.data || null;
   } catch (error) {
     logger.error("Error creating reservation in VIP1:", error);
@@ -31,8 +34,9 @@ export const markReservationAsActive = async (
   reservationId: string,
 ): Promise<Reservation | null> => {
   try {
+    // Note: vipBackendApi baseURL already includes /api
     const response = await vipBackendApi.patch(
-      `/api/reservations/${reservationId}/active`,
+      `/reservations/${reservationId}/active`,
     );
     return response.data.data || null;
   } catch (error) {
@@ -45,8 +49,9 @@ export const markReservationAsCompleted = async (
   reservationId: string,
 ): Promise<Reservation | null> => {
   try {
+    // Note: vipBackendApi baseURL already includes /api
     const response = await vipBackendApi.patch(
-      `/api/reservations/${reservationId}/completed`,
+      `/reservations/${reservationId}/completed`,
     );
     return response.data.data || null;
   } catch (error) {

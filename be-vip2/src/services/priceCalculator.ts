@@ -222,8 +222,13 @@ export const calculateFinalPayment = (
   relayData: any,
   runningTimeSeconds: number
 ): PaymentDetails => {
-  const { metadata = {}, pricingTiers = [], promos = [], startTime } = relayData;
-  const { selectedPromoId } = metadata;
+  // Support both direct properties and nested metadata
+  const pricingTiers = relayData.pricingTiers || [];
+  const promos = relayData.promos || [];
+  const startTime = relayData.startTime;
+
+  // Get promoId from either metadata.selectedPromoId or direct promoId property
+  const selectedPromoId = relayData.metadata?.selectedPromoId || relayData.promoId || null;
 
   // Hitung hourly rate berdasarkan waktu saat relay dinyalakan (startTime)
   const hourlyRate = calculateHourlyRate(pricingTiers, startTime);

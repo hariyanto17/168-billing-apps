@@ -87,8 +87,8 @@ export type ApiResponse<T, M> = ApiResposeSuccess<T, M> | ApiResponseError;
 
 export interface RelayControllerRequest extends Request {
   body: {
-    relayNumber: number;
-    turnOn: boolean;
+    relay: number;
+    on: boolean;
   };
 }
 
@@ -110,8 +110,8 @@ export interface RegisterRequest extends Request {
 
 export interface ControlRequest extends Request {
   body: {
-    relayNumber: number;
-    turnOn: boolean;
+    relay: number;
+    on: boolean;
   };
 }
 

@@ -1,4 +1,3 @@
-import { Timestamp } from "firebase-admin/firestore";
 import "escpos";
 
 declare module "escpos" {
@@ -51,7 +50,7 @@ export interface Reservations {
   startTime: number;
   autoTurnOn: boolean;
   id: string;
-  createdAt: Timestamp;
+  createdAt: Date;
 }
 
 export interface PrinterData {

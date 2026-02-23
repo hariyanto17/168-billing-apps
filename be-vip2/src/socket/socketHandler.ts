@@ -1,4 +1,4 @@
-import { ControlRelay, Reservation } from "@shared-types/index";
+import { ControlRelay } from "@shared-types/index";
 import { getSafeDate } from "../../../shared/utils/getSafeDate";
 
 import { Server, Socket } from "socket.io";
@@ -19,14 +19,9 @@ import {
   resetRelay,
   updateRelayState,
 } from "../services/relayState";
-import {
-  getTableById,
-  saveTransaction,
-  deleteReservationById
-} from "../services/vip1ApiService";
+import { saveTransaction, getTableById } from "../services/vip1ApiService";
 import { controlVip1Relay } from "../services/vip1RelayApi";
 import { getPublicStateWithPayment } from "../utils/stateHelpers";
-import { getActiveReservations, markReservationAsActive } from "../services/reservationService";
 
 export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
   const controlRelay = async (data: ControlRelay) => {
@@ -112,8 +107,8 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
         broadcastFn();
       }
 
-      // Forward to VIP-1 API
-      const result = await controlVip1Relay(data);
+      // Forward to VIP-1 API (simplified - only relay number and on/off)
+      const result = await controlVip1Relay(relay, on);
 
       if (!result.success) {
         logger.error(
@@ -532,88 +527,5 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
     //     logger.error("Error handling sync_reservations:", error);
     //   }
     // });
-
-    // ===== AUTO TURN-ON RESERVATION CHECK =====
-    // Check every 10 seconds for reservations that should auto-turn-on
-    setInterval(async () => {
-      try {
-        const reservations = await getActiveReservations();
-        if (!reservations || reservations.length === 0) return;
-
-        const relayState = getRelayState();
-        const now = new Date();
-        const currentHour = now.getHours();
-        const currentMinutes = now.getMinutes();
-
-        for (const res of reservations) {
-          // Check if auto-turn-on is enabled and we're in the first 10 minutes of the hour
-          if (res.autoTurnOn && currentMinutes < 10) {
-            // startTime in reservation is stored as an integer (hour 0-23)
-            const reservationHour = typeof res.startTime === 'number' ? res.startTime : parseInt(String(res.startTime), 10);
-
-            if (reservationHour === currentHour) {
-              // Get table info
-              const tableInfo = await getTableById(res.tableId);
-              if (!tableInfo) {
-                logger.warn(`[Reservation] Table not found: ${res.tableId}`);
-                continue;
-              }
-
-              // Cast to any to access properties
-              const tableAny = tableInfo as any;
-              const resAny = res as any;
-              const location = resAny.location || 'vip1';
-              const tableId = tableAny.tableId;
-
-              // Check if relay is already on
-              if (relayState[tableId] && relayState[tableId].on) {
-                logger.info(`[Reservation] Table ${tableId} already active, skipping`);
-                continue;
-              }
-
-              logger.info(`[Reservation] Auto turning on table ${tableId} for reservation: ${res.customerName} at ${currentHour}:${currentMinutes}`);
-
-              // Mark reservation as active in VIP-1
-              await markReservationAsActive(res.id);
-
-              // Calculate duration in milliseconds
-              const durationMs = res.totalHours * 60 * 60 * 1000;
-
-              // Create control relay data
-              const controlData: ControlRelay = {
-                on: true,
-                cashierName: res.createBy || 'System',
-                customerName: res.customerName,
-                relay: tableAny.switch,
-                duration: durationMs,
-                paymentType: 'bb',
-                location: location as any,
-                paymentOption: 'later',
-                selectedPromoId: null,
-                tableId: tableId,
-                isExtension: false,
-                pricingTiers: tableAny.pricingTiers || [],
-                promos: [],
-              };
-
-              // Execute control relay
-              await controlRelay(controlData);
-
-              logger.info(`[Reservation] Successfully auto-turned on table ${tableId}`);
-
-              // Delete reservation from VIP-1 after successful turn-on
-              try {
-                await deleteReservationById(res.id);
-                logger.info(`[Reservation] Deleted reservation ${res.id} from VIP-1`);
-              } catch (deleteErr) {
-                logger.error(`[Reservation] Failed to delete reservation ${res.id}:`, deleteErr);
-              }
-            }
-          }
-        }
-      } catch (error) {
-        logger.error("[Reservation] Error in auto turn-on check:", error);
-      }
-    }, 10000); // Check every 10 seconds
   });
 };

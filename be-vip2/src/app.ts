@@ -17,6 +17,7 @@ import { startReservationCleanupCron } from "./services/cronService";
 import { checkPrinterAvailable, initializePrinter } from "./services/printer";
 import { loadStateFromFile, saveStateToFile } from "./services/relayService";
 import { getRelayState } from "./services/relayState";
+import { fetchAndStoreReservations, checkAndAutoTurnOnReservations } from "./services/reservationState";
 
 // Price calculator imports
 
@@ -64,6 +65,17 @@ const io = new Server(httpServer, {
 
   // Initialize Cron Jobs
   startReservationCleanupCron();
+
+  // Fetch reservations from VIP-1 on startup
+  console.log("\n=== Fetching reservations from VIP-1 ===\n");
+  await fetchAndStoreReservations();
+
+  // Start reservation fetch cron (every 15 minutes)
+  const RESERVATION_FETCH_INTERVAL = 60 * 1000; // 1 minuteq
+  setInterval(async () => {
+    console.log("\n=== Periodic: Fetching reservations from VIP-1 ===\n");
+    await fetchAndStoreReservations();
+  }, RESERVATION_FETCH_INTERVAL);
 })();
 
 // ===== HELPER FUNCTIONS =====
@@ -95,14 +107,11 @@ loadStateFromFile(broadcast, io);
 
 // ===== SETUP BROADCAST LOOP =====
 // Broadcast setiap X interval jika ada relay yang aktif
-setInterval(() => {
-  const relayState = getRelayState();
-  // Ensure all tableIds in memory are persisted (even new ones)
-  for (const key in relayState) {
-    if (relayState[key] && relayState[key].on) {
-      // If this tableId is not in relay-state.json, it will be added by saveStateToFile
-    }
-  }
+setInterval(async () => {
+  // Check for auto turn-on reservations FIRST (this may turn on relays)
+  await checkAndAutoTurnOnReservations();
+
+  // THEN broadcast the updated state to all clients
   broadcast();
   saveStateToFile();
 }, BROADCAST_INTERVAL);

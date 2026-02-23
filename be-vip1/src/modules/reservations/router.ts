@@ -7,6 +7,7 @@ import {
   getReservationById,
   updateReservation,
   cancelReservation,
+  deleteReservation,
   markReservationAsActive,
   markReservationAsCompleted,
 } from "./controller";
@@ -19,7 +20,7 @@ router.get("/", catchAsync(getAllReservations));
 router.get("/active", catchAsync(getActiveReservations));
 router.get("/:id", catchAsync(getReservationById));
 router.put("/:id", catchAsync(updateReservation));
-router.delete("/:id", catchAsync(cancelReservation));
+router.delete("/:id", catchAsync(deleteReservation));
 router.patch("/:id/active", catchAsync(markReservationAsActive));
 router.patch("/:id/completed", catchAsync(markReservationAsCompleted));
 

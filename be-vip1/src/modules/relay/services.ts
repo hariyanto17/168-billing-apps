@@ -1,9 +1,15 @@
-import { RELAY_COUNT } from "../../config/constants";
+import { RELAY_COUNT, mode } from "../../config/constants";
 import { getSerialPort } from "../../config/serial";
 import { AppError } from "../../utils/errorHandler";
 import { ControlRequest, ERROR_CODE } from "../../utils/interface";
 
 export const controlService = async (data: ControlRequest["body"]) => {
+  // Skip hardware commands in development mode
+  if (mode === "development") {
+    console.log(`[Relay] 🔧 Development mode - mock relay ${data.relay} ${data.on ? 'ON' : 'OFF'}`);
+    return { relay: data.relay, status: data.on ? "ON" : "OFF" };
+  }
+
   const port = getSerialPort();
   if (!port || !port.isOpen) {
     return new AppError(
@@ -11,7 +17,7 @@ export const controlService = async (data: ControlRequest["body"]) => {
       "Port serial tidak tersedia",
     );
   }
-  const { relayNumber, turnOn: on } = data;
+  const { relay: relayNumber, on } = data;
   if (relayNumber < 1 || relayNumber > RELAY_COUNT) {
     return new AppError(ERROR_CODE.BAD_REQUEST.code, "Nomor relay tidak valid");
   }
@@ -26,5 +32,5 @@ export const controlService = async (data: ControlRequest["body"]) => {
     }
   });
 
-  return { relayNumber, status: on ? "ON" : "OFF" };
+  return { relay: relayNumber, status: on ? "ON" : "OFF" };
 };

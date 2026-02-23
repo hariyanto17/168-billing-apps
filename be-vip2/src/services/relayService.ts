@@ -26,6 +26,7 @@ import {
   updateRelayState,
 } from "./relayState";
 import { saveTransaction } from "./vip1ApiService";
+import { controlVip1Relay } from "./vip1RelayApi";
 import { getSafeDate } from "../../../shared/utils/getSafeDate";
 
 export const saveStateToFile = (): void => {
@@ -61,8 +62,6 @@ export const loadStateFromFile = (
 
     const savedState = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
     console.log("   [State] File state ditemukan, melakukan recovery...");
-
-    console.log('savedState', savedState)
 
     for (const key in savedState) {
       if (savedState[key]) {
@@ -163,22 +162,36 @@ export const handleRelayTimeout = async (
 
     logger.info(`[Timeout] Relay ${key} timeout triggered, attempting to turn OFF...`);
 
-    // Try to send OFF command with retry
+    // Check if this is a VIP-1 relay - if so, call VIP-1 API instead of local hardware
+    const relayLocation = relay.location || 'vip2';
     let hardwareSuccess = false;
-    let retryCount = 0;
 
-    while (retryCount < 3 && !hardwareSuccess) {
-      try {
-        await sendRelay(relayNumber, false);
-        hardwareSuccess = true;
-        logger.info(`[Timeout] Relay ${key} berhasil dimatikan`);
-      } catch (err: any) {
-        retryCount++;
-        logger.error(
-          `[Timeout] Retry ${retryCount}/3 - Gagal mematikan relay ${key}: ${err.message || err}`
-        );
-        if (retryCount < 3) {
-          await new Promise(resolve => setTimeout(resolve, 500));
+    if (relayLocation === 'vip1') {
+      // Call VIP-1 API to turn off relay
+      logger.info(`[Timeout] VIP-1 relay detected, calling VIP-1 API to turn OFF relay ${relayNumber}`);
+      const result = await controlVip1Relay(relayNumber, false);
+      hardwareSuccess = result.success;
+      if (hardwareSuccess) {
+        logger.info(`[Timeout] VIP-1 relay ${relayNumber} berhasil dimatikan via API`);
+      } else {
+        logger.error(`[Timeout] Gagal mematikan VIP-1 relay ${relayNumber}: ${result.message}`);
+      }
+    } else {
+      // Local VIP-2 relay - use local hardware
+      let retryCount = 0;
+      while (retryCount < 3 && !hardwareSuccess) {
+        try {
+          await sendRelay(relayNumber, false);
+          hardwareSuccess = true;
+          logger.info(`[Timeout] Relay ${key} berhasil dimatikan`);
+        } catch (err: any) {
+          retryCount++;
+          logger.error(
+            `[Timeout] Retry ${retryCount}/3 - Gagal mematikan relay ${key}: ${err.message || err}`
+          );
+          if (retryCount < 3) {
+            await new Promise(resolve => setTimeout(resolve, 500));
+          }
         }
       }
     }
@@ -188,7 +201,9 @@ export const handleRelayTimeout = async (
     }
 
     if (relay && relay.startTime) {
+      console.log('[Timeout] Full relay data:', JSON.stringify(relay));
       let startTimeNum: number;
+      console.log('[Timeout] startTime type:', typeof relay.startTime, 'value:', relay.startTime);
       if (typeof relay.startTime === 'number') {
         startTimeNum = relay.startTime;
       } else if (typeof relay.startTime === 'string') {
@@ -201,6 +216,7 @@ export const handleRelayTimeout = async (
         logger.warn(`[Timeout] Unknown startTime type for relay ${key}:`, typeof relay.startTime);
         startTimeNum = Date.now(); // fallback to now, will result in 0 seconds
       }
+      console.log('[Timeout] startTimeNum:', startTimeNum, 'Date.now():', Date.now());
       const runningTimeSeconds = Math.round(
         (Date.now() - startTimeNum) / 1000,
       );

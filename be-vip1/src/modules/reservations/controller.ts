@@ -12,6 +12,7 @@ import {
   getReservationByIdService,
   updateReservationService,
   cancelReservationService,
+  deleteReservationService,
   getActiveReservationsService,
   markReservationAsActiveService,
   markReservationAsCompletedService,
@@ -131,6 +132,23 @@ export const cancelReservation = async (
       res,
       reservation,
       "Berhasil membatalkan reservasi",
+    );
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const deleteReservation = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    await deleteReservationService(req.params.id as string);
+    return responseHandler.ok(
+      res,
+      null,
+      "Berhasil menghapus reservasi",
     );
   } catch (error) {
     next(error);
