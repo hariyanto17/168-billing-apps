@@ -1,11 +1,12 @@
 'use client'
 
-import { TransactionDoc } from '@/utils/interface'
+import { TransactionDoc, getSafeDate } from '@/utils/interface'
 import React, { useEffect, useRef, useState } from 'react'
 import * as d3 from 'd3'
 
 interface TransactionDetail extends TransactionDoc {
   id: string
+  items?: any[]
 }
 
 interface DayOfWeekVisitsChartProps {
@@ -51,6 +52,19 @@ const DayOfWeekVisitsChart = ({ transactions }: DayOfWeekVisitsChartProps) => {
     return () => resizeObserver.disconnect()
   }, [])
 
+  // Helper to get Date from transaction (handles both Firebase Timestamp and regular Date)
+  const getTrxDate = (dateValue: Date | string | undefined): Date => {
+    if (!dateValue) return new Date()
+    // If it's a Firebase Timestamp (has toDate method)
+    if (typeof dateValue === 'object' && 'toDate' in dateValue) {
+      return (dateValue as any).toDate()
+    }
+    // If it's already a Date object
+    if (dateValue instanceof Date) return dateValue
+    // If it's a string or number
+    return new Date(dateValue)
+  }
+
   useEffect(() => {
     if (
       !transactions ||
@@ -92,7 +106,7 @@ const DayOfWeekVisitsChart = ({ transactions }: DayOfWeekVisitsChartProps) => {
 
     // Kelompokkan transaksi per hari dalam seminggu
     transactions.forEach((trx) => {
-      const date = trx.createdAt.toDate()
+      const date = getTrxDate(trx.createdAt)
       const dateStr = date.toLocaleDateString('id-ID')
       const dayOfWeek = date.getDay() // 0 = Minggu, 1 = Senin, ..., 6 = Sabtu
       // Konversi ke format Indonesia (0 = Senin, ..., 6 = Minggu)

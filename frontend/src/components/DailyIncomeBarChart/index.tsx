@@ -1,6 +1,6 @@
 'use client'
 
-import { TransactionDoc } from '@/utils/interface'
+import { TransactionDoc, getSafeDate } from '@/utils/interface'
 import { toYYYYMMDD } from '@/utils/toYYYYMMDD'
 import React, { useEffect, useRef, useState } from 'react'
 import * as d3 from 'd3'
@@ -8,6 +8,7 @@ import * as d3 from 'd3'
 interface TransactionDetail extends TransactionDoc {
   id: string
   durationSeconds?: number
+  items?: any[]
 }
 
 interface DailyIncomeBarChartProps {
@@ -51,6 +52,20 @@ const DailyIncomeBarChart = ({ transactions }: DailyIncomeBarChartProps) => {
     return () => resizeObserver.disconnect()
   }, [])
 
+  // Helper to get Date from transaction (handles both Firebase Timestamp and regular Date)
+  const getTrxDate = (trx: TransactionDoc): Date => {
+    const createdAt = trx.createdAt
+    if (!createdAt) return new Date()
+    // If it's a Firebase Timestamp (has toDate method)
+    if (typeof createdAt === 'object' && 'toDate' in createdAt) {
+      return (createdAt as any).toDate()
+    }
+    // If it's already a Date object
+    if (createdAt instanceof Date) return createdAt
+    // If it's a string or number
+    return new Date(createdAt)
+  }
+
   useEffect(() => {
     if (
       !transactions ||
@@ -62,7 +77,7 @@ const DailyIncomeBarChart = ({ transactions }: DailyIncomeBarChartProps) => {
 
     // Filter transactions based on date and time
     const filteredTransactions = transactions.filter((trx) => {
-      const trxDate = trx.createdAt.toDate()
+      const trxDate = getTrxDate(trx)
 
       // --- Date Filter ---
       // Create a date for the day after the selected end date for an exclusive comparison
@@ -90,8 +105,13 @@ const DailyIncomeBarChart = ({ transactions }: DailyIncomeBarChartProps) => {
     const durationByDateAndType: Record<string, Record<string, number>> = {}
 
     filteredTransactions.forEach((trx) => {
-      const dateStr = toYYYYMMDD(trx.createdAt.toDate())
-      const type = trx.transactionType as 'PS' | 'vip1' | 'vip2'
+      const trxDate = getTrxDate(trx)
+      const dateStr = toYYYYMMDD(trxDate)
+      // Use transactionType if available, otherwise fall back to location
+      const type = (trx.transactionType || trx.location) as
+        | 'PS'
+        | 'vip1'
+        | 'vip2'
 
       if (!incomeByDateAndType[dateStr]) {
         incomeByDateAndType[dateStr] = { PS: 0, vip1: 0, vip2: 0 }

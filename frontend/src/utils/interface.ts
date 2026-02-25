@@ -124,3 +124,52 @@ export interface FormEmployeeContract {
   endDate: Date
   salary: number
 }
+
+// Transaction interface for PostgreSQL (from be-vip1)
+export interface TransactionDoc {
+  id: string
+  cashierName: string
+  customerName: string
+  switch: number
+  startTime: Date | string
+  endTime: Date | string
+  durationSeconds?: number
+  paymentType: PaymentMethodEnum
+  paymentOption: PaymentOptionType
+  pricingType: string
+  location: TransactionType
+  promoId?: string
+  tableId: string
+  totalAmount: number
+  note?: string
+  createdAt: Date | string
+  updatedAt: Date | string
+  // Alias for compatibility
+  transactionType?: TransactionType
+  createBy?: string
+  // Alias for compatibility (Firebase used tableNumber)
+  tableNumber?: number
+  // For chart compatibility
+  items?: any[]
+}
+
+// Helper function to get Date from various formats
+export const getSafeDate = (dateValue: Date | string | undefined): Date => {
+  if (!dateValue) return new Date()
+  if (dateValue instanceof Date) return dateValue
+  return new Date(dateValue)
+}
+
+// Helper function to convert PostgreSQL transaction to chart-compatible format
+export const toChartTransaction = (trx: TransactionDoc): TransactionDoc => {
+  return {
+    ...trx,
+    // Ensure createdAt is a Date object
+    createdAt: getSafeDate(trx.createdAt),
+    startTime: getSafeDate(trx.startTime),
+    endTime: getSafeDate(trx.endTime),
+    // Map location to transactionType for chart compatibility
+    transactionType: trx.location || trx.transactionType,
+    createBy: trx.cashierName,
+  }
+}

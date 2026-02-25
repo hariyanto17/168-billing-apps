@@ -1,5 +1,11 @@
 import { prisma } from "../../utils/prisma";
 
+export interface GetTransactionsParams {
+  startDate?: string;
+  endDate?: string;
+  createBy?: string;
+}
+
 export const createTransactionService = async (data: any) => {
   return prisma.transaction.create({
     data: {
@@ -22,8 +28,40 @@ export const createTransactionService = async (data: any) => {
 };
 
 
-export const getTransactionsService = async () => {
-  return prisma.transaction.findMany();
+export const getTransactionsService = async (params?: GetTransactionsParams) => {
+  const where: any = {};
+
+  // Filter by date range if provided
+  if (params?.startDate || params?.endDate) {
+    where.createdAt = {};
+
+    if (params.startDate) {
+      // Start from 05:00 AM on the start date (business day)
+      const start = new Date(params.startDate);
+      start.setHours(5, 0, 0, 0);
+      where.createdAt.gte = start;
+    }
+
+    if (params.endDate) {
+      // End at 04:59:59 AM on the end date (next business day)
+      const end = new Date(params.endDate);
+      end.setHours(5, 0, 0, 0);
+      end.setDate(end.getDate() + 1);
+      where.createdAt.lt = end;
+    }
+  }
+
+  // Filter by cashier if provided
+  if (params?.createBy) {
+    where.cashierName = params.createBy;
+  }
+
+  return prisma.transaction.findMany({
+    where,
+    orderBy: {
+      createdAt: 'desc',
+    },
+  });
 };
 
 
