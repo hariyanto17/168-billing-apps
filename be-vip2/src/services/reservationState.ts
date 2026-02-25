@@ -6,6 +6,7 @@ import { logger } from "./logger";
 import { getActiveReservations } from "./reservationService";
 import { getTableById, deleteReservationById } from "./vip1ApiService";
 import { controlVip1Relay } from "./vip1RelayApi";
+import { controlPsRelay } from "./psRelayApi";
 import { getRelayState, updateRelayState } from "./relayState";
 import { sendRelay } from "./relayService";
 
@@ -46,8 +47,6 @@ export const fetchAndStoreReservations = async (): Promise<void> => {
     try {
         logger.info("[ReservationState] Fetching reservations from VIP-1...");
         const reservations = await getActiveReservations();
-        console.log('first', reservations);
-
         if (!reservations || reservations.length === 0) {
             logger.info("[ReservationState] No active reservations found");
             // Clear all reservations from memory if none found
@@ -169,9 +168,10 @@ export const checkAndAutoTurnOnReservations = async (): Promise<void> => {
             // Route based on location
             let result: { success: boolean; message?: string };
 
-            if (res.location === 'vip1') {
-                // Call VIP-1 API to turn on relay
-                result = await controlVip1Relay(switchNum, true);
+            if (res.location === 'vip1' || res.location === 'ps') {
+                // Call VIP-1 or PS API to turn on relay
+                const relayApi = res.location === 'ps' ? controlPsRelay : controlVip1Relay;
+                result = await relayApi(switchNum, true);
 
                 // Also update local relay state in VIP-2 so we can track the timer
                 if (result.success) {
@@ -186,7 +186,7 @@ export const checkAndAutoTurnOnReservations = async (): Promise<void> => {
                         promos: [],
                         cashierName: res.createBy, // Use createBy as cashierName
                     });
-                    logger.info(`[ReservationState] Updated local relay state for VIP-1 table ${tableId}`);
+                    logger.info(`[ReservationState] Updated local relay state for ${res.location} table ${tableId}`);
                 }
             } else {
                 // Handle locally for VIP-2 (or other locations like vip2, ps)

@@ -4,6 +4,7 @@ import {
   deletePromoController,
   getAllPromosController,
   getPromoController,
+  createPromoController,
   updatePromoController,
   upsertPromoController
 } from "./controller";
@@ -12,7 +13,7 @@ const router = Router();
 
 router.get("/", catchAsync(getAllPromosController));
 router.get("/:id", catchAsync(getPromoController));
-router.post("/", catchAsync(upsertPromoController)); // Uses upsert for Firestore sync
+router.post("/", catchAsync(createPromoController));
 router.patch("/:id", catchAsync(updatePromoController));
 router.delete("/:id", catchAsync(deletePromoController));
 

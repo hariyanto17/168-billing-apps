@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import Input from '@/components/input'
 import Button from '@/components/button'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
@@ -9,8 +9,8 @@ import {
   useUpsertPromoMutation,
   useUpdatePromoMutation,
   useDeletePromoMutation,
-  type Promo,
 } from '@/lib/redux/api/promoApi'
+import { CreatePromoDto, Promo } from '@shared-types/promo'
 
 const PromoManagement = () => {
   const { data: promosResponse, isLoading: loading } = useGetPromosQuery()
@@ -18,10 +18,10 @@ const PromoManagement = () => {
   const [updatePromo] = useUpdatePromoMutation()
   const [deletePromo] = useDeletePromoMutation()
 
-  const [newPromo, setNewPromo] = useState({
+  const [newPromo, setNewPromo] = useState<CreatePromoDto>({
     name: '',
-    totalHour: '',
-    price: '',
+    totalHour: 0,
+    price: 0,
   })
   const [editingPromo, setEditingPromo] = useState<Promo | null>(null)
   const { showSuccessAlert, showErrorAlert } = useAppDispatch()
@@ -40,12 +40,11 @@ const PromoManagement = () => {
 
     try {
       await upsertPromo({
-        id: Date.now().toString(),
         name: newPromo.name,
         totalHour: Number(newPromo.totalHour),
         price: Number(newPromo.price),
       }).unwrap()
-      setNewPromo({ name: '', totalHour: '', price: '' })
+      setNewPromo({ name: '', totalHour: 0, price: 0 })
       showSuccessAlert('Promo berhasil ditambahkan!')
     } catch (error) {
       console.error('Error creating promo:', error)
@@ -77,12 +76,7 @@ const PromoManagement = () => {
     }
   }
 
-  let promos: Promo[] = []
-  if (promosResponse && Array.isArray(promosResponse)) {
-    promos = promosResponse
-  } else if (promosResponse && promosResponse.status === 'success') {
-    promos = promosResponse.data
-  }
+  const promos = useMemo(() => promosResponse?.data || [], [promosResponse])
 
   if (loading) {
     return <div>Loading promos...</div>
@@ -113,7 +107,7 @@ const PromoManagement = () => {
             <div
               className={`border-accent-silver text-accent-silver cursor-pointer rounded-xl border px-2 py-1 ${newPromo.promoCode === 'standard' ? 'bg-purple-500 text-white' : ''}`}
               onClick={() =>
-                setNewPromo((prev) => ({ ...prev, promoCode: 'PS' }))
+                setNewPromo((prev) => ({ ...prev, promoCode: 'standard' }))
               }
             >
               <span className="text-xs font-semibold">standard</span>
@@ -121,7 +115,7 @@ const PromoManagement = () => {
             <div
               className={`border-accent-silver text-accent-silver cursor-pointer rounded-xl border px-2 py-1 ${newPromo.promoCode === 'vip' ? 'bg-purple-500 text-white' : ''}`}
               onClick={() =>
-                setNewPromo((prev) => ({ ...prev, promoCode: 'PS' }))
+                setNewPromo((prev) => ({ ...prev, promoCode: 'vip ' }))
               }
             >
               <span className="text-xs font-semibold">VIP</span>

@@ -21,6 +21,7 @@ import {
 } from "../services/relayState";
 import { saveTransaction, getTableById } from "../services/vip1ApiService";
 import { controlVip1Relay } from "../services/vip1RelayApi";
+import { controlPsRelay } from "../services/psRelayApi";
 import { getPublicStateWithPayment } from "../utils/stateHelpers";
 
 export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
@@ -33,7 +34,18 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       duration,
       location,
       isExtension,
+      selectedPromoId,
+      promos
     } = data;
+    // If promo is selected, use promo's totalHour as duration
+    let finalDuration = duration;
+    if (selectedPromoId && promos && promos.length > 0) {
+      const selectedPromo = promos.find(p => p.id === selectedPromoId);
+      if (selectedPromo && selectedPromo.totalHour) {
+        finalDuration = selectedPromo.totalHour * 3600 * 1000; // Convert hours to ms
+        logger.info('[Promo] Using promo duration:', selectedPromo.totalHour, 'hours');
+      }
+    }
 
     if (!tableId) {
       logger.error("[Socket] 'control_relay' event missing 'tableId'. Aborting.");
@@ -41,9 +53,10 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
     }
 
     // Route to VIP-1 if location is vip1, otherwise handle locally
-    if (location === "vip1") {
+    if (location === "vip1" || location === "ps") {
+      const locationName = location === "ps" ? "PS" : "VIP-1";
       logger.info(
-        `[ROUTING] Routing control_relay for VIP-1 relay ${relay} to Backend-VIP-1`,
+        `[ROUTING] Routing control_relay for ${locationName} relay ${relay} to Backend-${locationName}`,
       );
 
       // Update local state tracking for VIP-1 relay
@@ -51,9 +64,18 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       // We still want to track VIP1 relays locally for the UI
       if (allRelayState) { // Check if state exists
         clearRelayTimer(tableId);
-        updateRelayState(tableId, {
-          ...data, tableId: undefined // avoid circular reference
-        });
+
+        // Ensure selectedPromoId and promos are properly stored
+        const stateUpdate = {
+          ...data,
+          tableId: undefined, // avoid circular reference
+          // Explicitly ensure promo-related fields are stored
+          selectedPromoId: data.selectedPromoId || undefined,
+          promoId: data.selectedPromoId || undefined, // Also set promoId for easier access
+          promos: data.promos || [],
+        };
+
+        updateRelayState(tableId, stateUpdate);
 
         // Set start/endTime for state tracking
         if (on) {
@@ -68,13 +90,13 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
             startTime: newStartTime,
           });
 
-          // Set timer if duration is provided
+          // Set timer if duration is provided (use promo duration if selected)
           if (
-            typeof duration === "number" &&
-            duration > 0 &&
-            Number.isFinite(duration)
+            typeof finalDuration === "number" &&
+            finalDuration > 0 &&
+            Number.isFinite(finalDuration)
           ) {
-            let targetEndTime = new Date(Date.now() + duration);
+            let targetEndTime = new Date(Date.now() + finalDuration);
 
             if (
               isExtension &&
@@ -82,7 +104,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
               currentState.endTime &&
               currentState.endTime.getTime() > Date.now()
             ) {
-              targetEndTime = new Date(currentState.endTime.getTime() + duration);
+              targetEndTime = new Date(currentState.endTime.getTime() + finalDuration);
             }
 
             const delay = Math.max(0, targetEndTime.getTime() - Date.now());
@@ -107,8 +129,10 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
         broadcastFn();
       }
 
-      // Forward to VIP-1 API (simplified - only relay number and on/off)
-      const result = await controlVip1Relay(relay, on);
+      // Forward to VIP-1 or PS API (simplified - only relay number and on/off)
+      const result = location === "ps"
+        ? await controlPsRelay(relay, on)
+        : await controlVip1Relay(relay, on);
 
       if (!result.success) {
         logger.error(
@@ -193,14 +217,25 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
             runningTimeSeconds,
           );
 
+          // Get promoId from either selectedPromoId (from frontend) or promoId
+          const activePromoId = (relayData as any).selectedPromoId || relayData.promoId || null;
+          const promos = relayData.promos || [];
+
+          // Find the promo to get its price
+          const selectedPromo = activePromoId ? promos.find((p: any) => p.id === activePromoId) : null;
+          const promoPrice = selectedPromo ? selectedPromo.price : 0;
+
           // Ensure computed amount is valid and not zero
           const computedAmount = Number.isFinite(Number(paymentDetails.amount))
             ? Number(paymentDetails.amount)
             : 0;
-          const finalAmount =
+
+          // Use promo price if selected, otherwise use calculated price
+          const finalAmount = selectedPromo ? promoPrice : (
             runningTimeSeconds >= MIN_BILLABLE_MINUTES * 60
               ? Math.max(computedAmount, MIN_TRANSACTION_AMOUNT)
-              : computedAmount;
+              : computedAmount
+          );
 
           const dataToSave = {
             cashierName: relayData.cashierName || '',
@@ -211,9 +246,9 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
             durationSeconds: runningTimeSeconds,
             paymentType: relayData.paymentType,
             paymentOption: relayData.paymentOption,
-            pricingType: relayData.promoId ? 'promo' : 'hourly',
+            pricingType: activePromoId ? 'promo' : 'hourly',
             location: relayData.location,
-            promoId: relayData.promoId,
+            promoId: activePromoId,
             tableId: relayData.tableId,
             totalAmount: finalAmount,
           }
@@ -230,11 +265,11 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       // 3. Jika ON dan ada durasi, set timer baru
       if (
         on &&
-        typeof duration === "number" &&
-        duration > 0 &&
-        Number.isFinite(duration)
+        typeof finalDuration === "number" &&
+        finalDuration > 0 &&
+        Number.isFinite(finalDuration)
       ) {
-        let targetEndTime = new Date(Date.now() + duration);
+        let targetEndTime = new Date(Date.now() + finalDuration);
 
         // Jika extend, tambahkan durasi ke endTime yang sudah ada (jika masih valid)
         const currentRelay = allRelayState[key];
@@ -244,7 +279,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
           currentRelay.endTime &&
           currentRelay.endTime.getTime() > Date.now()
         ) {
-          targetEndTime = new Date(currentRelay.endTime.getTime() + duration);
+          targetEndTime = new Date(currentRelay.endTime.getTime() + finalDuration);
         }
 
         const delay = Math.max(0, targetEndTime.getTime() - Date.now());
@@ -315,9 +350,6 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
 
         const fromData = relayState[fromTableId];
         let toData = relayState[toTableId];
-        console.log({
-          data, fromData, toData
-        })
 
         if (!toData) {
           getTableById(toTableId).then(table => {
@@ -373,9 +405,10 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
           });
 
           // Matikan relay asal tanpa menyimpan transaksi
-          clearRelayTimer(fromData.tableId); // gunakan tableId asal terakhir
+          console.log('fromData', fromData)
+          clearRelayTimer(fromTableId); // gunakan tableId asal terakhir
           sendRelay(fromData.relay, false);
-          resetRelay(fromData.tableId);
+          resetRelay(fromTableId);
 
           // Set timer baru untuk relay tujuan
           const endTime = getSafeDate(sourceData.endTime);

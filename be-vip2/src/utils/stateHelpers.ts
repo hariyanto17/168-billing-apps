@@ -58,9 +58,13 @@ export const getPublicStateWithPayment = () => {
       }
     }
     // Hitung current payment
+    // Use selectedPromoId if available, otherwise fall back to promoId
+    const activePromoId = (r as any).selectedPromoId || r.promoId || null;
+    const promosData = r.promos || [];
+
     const paymentData = calculateCurrentPayment(
-      r.promoId || null,
-      r.promos,
+      activePromoId,
+      promosData,
       runningTimeSeconds,
       hourlyRate,
       r.pricingTiers,

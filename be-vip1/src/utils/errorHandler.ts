@@ -8,7 +8,6 @@ export const errorHander: ErrorRequestHandler = (
   res: Response,
   next: NextFunction,
 ) => {
-  console.log('err', err)
   if (err instanceof AppError) {
     const response: ApiResponse<null, null> = {
       status: "error",

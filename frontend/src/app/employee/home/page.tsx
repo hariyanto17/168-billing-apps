@@ -17,8 +17,6 @@ const Home = () => {
   const { currentUser } = useSelector((state: RootState) => state.user)
   const { showWarningAlert } = useAppDispatch()
 
-  console.log('currentUser', currentUser)
-
   // RTK Query hooks for fetching data
   const { data: tablesData, isLoading: loadingTables } = useGetTablesQuery()
   const { data: promosData, isLoading: loadingPromos } = useGetPromosQuery()

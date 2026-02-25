@@ -16,8 +16,7 @@ import { initializeSerialPort } from "./config/serial";
 import { startReservationCleanupCron } from "./services/cronService";
 import { checkPrinterAvailable, initializePrinter } from "./services/printer";
 import { loadStateFromFile, saveStateToFile } from "./services/relayService";
-import { getRelayState } from "./services/relayState";
-import { fetchAndStoreReservations, checkAndAutoTurnOnReservations } from "./services/reservationState";
+import { checkAndAutoTurnOnReservations, fetchAndStoreReservations } from "./services/reservationState";
 
 // Price calculator imports
 

@@ -9,7 +9,6 @@ export const getActiveReservations = async (): Promise<Reservation[]> => {
   try {
     // Note: vipBackendApi baseURL already includes /api, so use /reservations/active
     const response = await vipBackendApi.get("/reservations/active");
-    console.log('response', response)
     return response.data.data || [];
   } catch (error) {
     logger.error("Error fetching active reservations from VIP1:", error);

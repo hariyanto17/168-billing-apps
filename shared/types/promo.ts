@@ -8,3 +8,9 @@ export interface Promo {
     createdAt: string;
     updatedAt: string;
 }
+
+export interface CreatePromoDto {
+    name: string;
+    totalHour: number;
+    price: number;
+}

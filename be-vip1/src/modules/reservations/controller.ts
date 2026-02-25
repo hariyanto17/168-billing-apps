@@ -25,10 +25,7 @@ export const createReservation = async (
 ) => {
   try {
     const data: CreateReservationDto = req.body;
-    console.log('data', data)
-
     const reservation = await createReservationService(data);
-    console.log('reservation', reservation)
     return responseHandler.created(
       res,
       reservation,

@@ -266,7 +266,6 @@ const FinanceComponent = () => {
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         {sortedDates.map((dateString) => {
           const data = dailyData[dateString]
-          console.log('data', data)
           const displayDate = new Date(dateString).toLocaleDateString('id-ID', {
             weekday: 'short',
             day: '2-digit',

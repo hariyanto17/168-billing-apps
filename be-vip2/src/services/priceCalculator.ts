@@ -227,8 +227,8 @@ export const calculateFinalPayment = (
   const promos = relayData.promos || [];
   const startTime = relayData.startTime;
 
-  // Get promoId from either metadata.selectedPromoId or direct promoId property
-  const selectedPromoId = relayData.metadata?.selectedPromoId || relayData.promoId || null;
+  // Get promoId from metadata.selectedPromoId, direct selectedPromoId, or promoId property
+  const selectedPromoId = relayData.metadata?.selectedPromoId || (relayData as any).selectedPromoId || relayData.promoId || null;
 
   // Hitung hourly rate berdasarkan waktu saat relay dinyalakan (startTime)
   const hourlyRate = calculateHourlyRate(pricingTiers, startTime);

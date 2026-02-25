@@ -46,7 +46,6 @@ export const saveStateToFile = (): void => {
 
     // console.log("[State] Tersimpan ke file (atomic):", STATE_FILE);
   } catch (err) {
-    console.log('err', err)
     logger.error("[State] Gagal simpan file state:", (err as Error).message);
   }
 };
@@ -226,11 +225,21 @@ export const handleRelayTimeout = async (
       const computedAmount = Number.isFinite(Number(paymentDetails.amount))
         ? Number(paymentDetails.amount)
         : 0;
-      // If running time is less than MIN_BILLABLE_MINUTES, allow zero amount (warm-up/short usage)
-      const finalAmount =
+
+      // Get promoId from either selectedPromoId or promoId
+      const activePromoId = (relay as any).selectedPromoId || relay.promoId || null;
+      const promos = relay.promos || [];
+
+      // Find the promo to get its price
+      const selectedPromo = activePromoId ? promos.find((p: any) => p.id === activePromoId) : null;
+      const promoPrice = selectedPromo ? selectedPromo.price : 0;
+
+      // Use promo price if selected, otherwise use calculated price
+      const finalAmount = selectedPromo ? promoPrice : (
         runningTimeSeconds >= MIN_BILLABLE_MINUTES * 60
           ? Math.max(computedAmount, MIN_TRANSACTION_AMOUNT)
-          : computedAmount;
+          : computedAmount
+      );
 
       const dataToSave = {
         customerName: relay.customerName,
@@ -241,8 +250,8 @@ export const handleRelayTimeout = async (
         paymentOption: relay.paymentOption,
         tableId: relay.tableId,
         totalAmount: finalAmount,
-        promoId: relay.promoId,
-        pricingType: relay.promoId ? 'promo' : 'hourly',
+        promoId: activePromoId,
+        pricingType: activePromoId ? 'promo' : 'hourly',
         cashierName: relay.cashierName,
         durationSeconds: runningTimeSeconds,
         location: relay.location,
