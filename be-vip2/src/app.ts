@@ -72,7 +72,7 @@ const io = new Server(httpServer, {
   // Start reservation fetch cron (every 15 minutes)
   const RESERVATION_FETCH_INTERVAL = 60 * 1000; // 1 minuteq
   setInterval(async () => {
-    console.log("\n=== Periodic: Fetching reservations from VIP-1 ===\n");
+    // console.log("\n=== Periodic: Fetching reservations from VIP-1 ===\n");
     await fetchAndStoreReservations();
   }, RESERVATION_FETCH_INTERVAL);
 })();
