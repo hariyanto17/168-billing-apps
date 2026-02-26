@@ -1,6 +1,6 @@
 module.exports = {
     apps: [{
-        name: "billiard-be-vip1",
+        name: "be-vip1",
         script: "yarn",
         args: "start",
         env: {
