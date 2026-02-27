@@ -27,6 +27,7 @@ import {
 } from "./relayState";
 import { saveTransaction } from "./vip1ApiService";
 import { controlVip1Relay } from "./vip1RelayApi";
+import { controlPsRelay } from "./psRelayApi";
 import { getSafeDate } from "../../../shared/utils/getSafeDate";
 
 export const saveStateToFile = (): void => {
@@ -161,7 +162,7 @@ export const handleRelayTimeout = async (
 
     logger.info(`[Timeout] Relay ${key} timeout triggered, attempting to turn OFF...`);
 
-    // Check if this is a VIP-1 relay - if so, call VIP-1 API instead of local hardware
+    // Check if this is a VIP-1 or PS relay - if so, call respective API instead of local hardware
     const relayLocation = relay.location || 'vip2';
     let hardwareSuccess = false;
 
@@ -174,6 +175,16 @@ export const handleRelayTimeout = async (
         logger.info(`[Timeout] VIP-1 relay ${relayNumber} berhasil dimatikan via API`);
       } else {
         logger.error(`[Timeout] Gagal mematikan VIP-1 relay ${relayNumber}: ${result.message}`);
+      }
+    } else if (relayLocation === 'ps') {
+      // Call PS API to turn off relay
+      logger.info(`[Timeout] PS relay detected, calling PS API to turn OFF relay ${relayNumber}`);
+      const result = await controlPsRelay(relayNumber, false);
+      hardwareSuccess = result.success;
+      if (hardwareSuccess) {
+        logger.info(`[Timeout] PS relay ${relayNumber} berhasil dimatikan via API`);
+      } else {
+        logger.error(`[Timeout] Gagal mematikan PS relay ${relayNumber}: ${result.message}`);
       }
     } else {
       // Local VIP-2 relay - use local hardware
@@ -248,7 +259,7 @@ export const handleRelayTimeout = async (
         endTime: new Date(),
         paymentType: relay.paymentType,
         paymentOption: relay.paymentOption,
-        tableId: relay.tableId,
+        tableId: relay.tableId ?? key,
         totalAmount: finalAmount,
         promoId: activePromoId,
         pricingType: activePromoId ? 'promo' : 'hourly',

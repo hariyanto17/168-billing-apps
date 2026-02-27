@@ -4,6 +4,7 @@ export interface GetTransactionsParams {
   startDate?: string;
   endDate?: string;
   createBy?: string;
+  userName?: string;
 }
 
 export const createTransactionService = async (data: any) => {
@@ -35,25 +36,36 @@ export const getTransactionsService = async (params?: GetTransactionsParams) => 
   if (params?.startDate || params?.endDate) {
     where.createdAt = {};
 
-    if (params.startDate) {
-      // Start from 05:00 AM on the start date (business day)
-      const start = new Date(params.startDate);
-      start.setHours(5, 0, 0, 0);
+    // Use the provided date or default to today
+    const startDateStr = params.startDate || params.endDate;
+    const endDateStr = params.endDate || params.startDate;
+
+    if (startDateStr) {
+      // Parse the date string (expects YYYY-MM-DD format)
+      const [year, month, day] = startDateStr.split('-').map(Number);
+
+      // Start from 05:00 AM on the start date (business day in UTC+8)
+      // Convert to UTC by subtracting 8 hours from 05:00
+      // 05:00 UTC+8 = 21:00 UTC previous day
+      const start = new Date(Date.UTC(year, month - 1, day - 1, 21, 0, 0));
       where.createdAt.gte = start;
     }
 
-    if (params.endDate) {
-      // End at 04:59:59 AM on the end date (next business day)
-      const end = new Date(params.endDate);
-      end.setHours(5, 0, 0, 0);
-      end.setDate(end.getDate() + 1);
+    if (endDateStr) {
+      // Parse the date string (expects YYYY-MM-DD format)
+      const [year, month, day] = endDateStr.split('-').map(Number);
+
+      // End at 04:59:59 AM on the next day (business day in UTC+8)
+      // Convert to UTC by subtracting 8 hours from 05:00 next day
+      // 05:00 UTC+8 next day = 21:00 UTC same day
+      const end = new Date(Date.UTC(year, month - 1, day, 21, 0, 0));
       where.createdAt.lt = end;
     }
   }
 
-  // Filter by cashier if provided
-  if (params?.createBy) {
-    where.cashierName = params.createBy;
+  // Filter by user name (employee name)
+  if (params?.userName) {
+    where.cashierName = params.userName;
   }
 
   return prisma.transaction.findMany({

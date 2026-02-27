@@ -8,6 +8,7 @@ import vipBackendApi from "../utils/axios";
 import { logger } from "./logger";
 import { NewTransaction } from "@shared-types/transaction";
 import { Reservation, Table } from "@shared-types/index";
+import { printerService } from "./printer";
 
 
 /**
@@ -56,6 +57,22 @@ export const saveTransaction = async (
         const transactionId = response.data?.data?.id;
 
         logger.info("[VIP-1 API] Transaction created successfully", { id: transactionId });
+
+        // Print receipt after successful transaction
+        const roomName = data.location || "vip2";
+        const hours = Math.floor(durationSeconds / 3600);
+        const minutes = Math.floor((durationSeconds % 3600) / 60);
+        const peiceHour = hours > 0 ? Math.round(data.totalAmount / (hours + minutes / 60)) : data.totalAmount;
+
+        printerService({
+            cashierName: data.cashierName || "system",
+            customerName: data.customerName || "Guest",
+            peiceHour,
+            runningTimeSeconds: durationSeconds,
+            totalAmount: data.totalAmount,
+            roomName,
+            table: data.switch?.toString() || "",
+        });
 
         return { success: true, id: transactionId };
     } catch (error: any) {

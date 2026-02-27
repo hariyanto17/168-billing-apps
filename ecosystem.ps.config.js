@@ -4,6 +4,7 @@ module.exports = {
         script: "yarn",
         args: "start",
         env: {
+            NODE_ENV: "development",
             SERVER_PORT: 3003,
             SERVER_HOST: "0.0.0.0"
         },

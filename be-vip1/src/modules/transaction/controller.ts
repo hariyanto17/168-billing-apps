@@ -35,13 +35,14 @@ export const getTransactions = async (
   res: Response,
   next: NextFunction,
 ) => {
-  const { startDate, endDate, createBy } = req.query as {
+  const { startDate, endDate, createBy, userName } = req.query as {
     startDate?: string;
     endDate?: string;
     createBy?: string;
+    userName?: string;
   };
 
-  const result = await getTransactionsService({ startDate, endDate, createBy });
+  const result = await getTransactionsService({ startDate, endDate, createBy, userName });
 
   if (result instanceof AppError) {
     next(result);

@@ -35,9 +35,14 @@ const TransactionDetailsPage = () => {
 
   const date = params.date as string
 
-  // Fetch all transactions from API
+  // Fetch transactions from API with date and user filtering
   const { data: transactionsResponse, isLoading: isFetching } =
-    useGetTransactionsQuery()
+    useGetTransactionsQuery({
+      startDate: date,
+      endDate: date,
+      // Pass userName for non-admin users so backend filters by employee
+      userName: user?.role !== 'admin' ? user?.name : undefined,
+    })
 
   const displayDate = useMemo(() => {
     if (!date) return ''
@@ -93,32 +98,14 @@ const TransactionDetailsPage = () => {
     )
   }, [filteredTransactions])
 
-  // Process API response and filter by date
+  // Process API response
   useEffect(() => {
     if (isFetching || !transactionsResponse) return
 
     setIsLoading(true)
     try {
-      // Define the business day range based on the date parameter
-      // Starts at 05:00 on the given date
-      const startDate = new Date(`${date}T05:00:00`)
-
-      // Ends at 04:59:59 on the next day
-      const endDate = new Date(startDate)
-      endDate.setDate(startDate.getDate() + 1)
-
-      // Filter transactions by date range
-      let filteredTransactions = transactionsResponse.data.filter((tx) => {
-        const txDate = new Date(tx.createdAt)
-        return txDate >= startDate && txDate < endDate
-      })
-
-      // If user is not admin, filter by cashier name
-      if (user?.role !== 'admin') {
-        filteredTransactions = filteredTransactions.filter(
-          (tx) => tx.cashierName === user?.name
-        )
-      }
+      // API already filters by date and userName, so we just need to process the response
+      let filteredTransactions = [...transactionsResponse.data]
 
       // Sort by createdAt descending
       filteredTransactions.sort(
@@ -141,7 +128,7 @@ const TransactionDetailsPage = () => {
     } finally {
       setIsLoading(false)
     }
-  }, [transactionsResponse, isFetching, date, user])
+  }, [transactionsResponse, isFetching])
 
   const formatCurrency = (amount: number) => {
     return `Rp ${amount.toLocaleString('id-ID')}`

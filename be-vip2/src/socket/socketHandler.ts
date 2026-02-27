@@ -1,13 +1,8 @@
 import { ControlRelay } from "@shared-types/index";
 import { getSafeDate } from "../../../shared/utils/getSafeDate";
-
 import { Server, Socket } from "socket.io";
-import {
-  MIN_BILLABLE_MINUTES,
-  MIN_TRANSACTION_AMOUNT
-} from "../config/constants";
 import { logger } from "../services/logger";
-import { calculateFinalPayment } from "../services/priceCalculator";
+import { controlPsRelay } from "../services/psRelayApi";
 import {
   handleRelayTimeout,
   saveStateToFile,
@@ -19,9 +14,9 @@ import {
   resetRelay,
   updateRelayState,
 } from "../services/relayState";
-import { saveTransaction, getTableById } from "../services/vip1ApiService";
+import { handleRelayOff } from "../services/transactionHelper";
+import { getTableById } from "../services/vip1ApiService";
 import { controlVip1Relay } from "../services/vip1RelayApi";
-import { controlPsRelay } from "../services/psRelayApi";
 import { getPublicStateWithPayment } from "../utils/stateHelpers";
 
 export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
@@ -68,7 +63,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
         // Ensure selectedPromoId and promos are properly stored
         const stateUpdate = {
           ...data,
-          tableId: undefined, // avoid circular reference
+          tableId, // avoid circular reference
           // Explicitly ensure promo-related fields are stored
           selectedPromoId: data.selectedPromoId || undefined,
           promoId: data.selectedPromoId || undefined, // Also set promoId for easier access
@@ -108,9 +103,9 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
             }
 
             const delay = Math.max(0, targetEndTime.getTime() - Date.now());
-            const timer = setTimeout(() => {
-              // On timeout, just reset state (no transaction save for VIP-1, handled by VIP-1 backend)
-              resetRelay(tableId);
+            const timer = setTimeout(async () => {
+              // On timeout, save transaction and reset state for ALL locations
+              await handleRelayOff(tableId, relay, location || 'vip2');
               saveStateToFile();
               broadcastFn();
             }, delay);
@@ -121,8 +116,8 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
             });
           }
         } else {
-          // Relay turned off
-          resetRelay(tableId);
+          // Relay turned off - use helper to calculate and save transaction
+          await handleRelayOff(tableId, relay, location || 'vip1');
         }
 
         saveStateToFile();
@@ -189,77 +184,8 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
           startTime: newStartTime,
         });
       } else {
-        // Relay dimatikan manual - hitung dan simpan transaction
-        const relayData = allRelayState[key];
-
-        if (relayData && relayData.startTime) {
-          // Backend membuat endTime saat OFF diterima
-          const endTime = new Date();
-
-          // Helper to get timestamp from startTime (handles Date, string, or number)
-          let startTimeMs: number;
-          if (typeof relayData.startTime === 'number') {
-            startTimeMs = relayData.startTime;
-          } else if (typeof relayData.startTime === 'string') {
-            startTimeMs = Date.parse(relayData.startTime);
-          } else if (relayData.startTime instanceof Date) {
-            startTimeMs = relayData.startTime.getTime();
-          } else {
-            logger.warn(`[Warning] Unknown startTime type for relay ${key}, using current time`);
-            startTimeMs = Date.now();
-          }
-
-          const runningTimeSeconds = Math.round(
-            (endTime.getTime() - startTimeMs) / 1000,
-          );
-          const paymentDetails = calculateFinalPayment(
-            relayData,
-            runningTimeSeconds,
-          );
-
-          // Get promoId from either selectedPromoId (from frontend) or promoId
-          const activePromoId = (relayData as any).selectedPromoId || relayData.promoId || null;
-          const promos = relayData.promos || [];
-
-          // Find the promo to get its price
-          const selectedPromo = activePromoId ? promos.find((p: any) => p.id === activePromoId) : null;
-          const promoPrice = selectedPromo ? selectedPromo.price : 0;
-
-          // Ensure computed amount is valid and not zero
-          const computedAmount = Number.isFinite(Number(paymentDetails.amount))
-            ? Number(paymentDetails.amount)
-            : 0;
-
-          // Use promo price if selected, otherwise use calculated price
-          const finalAmount = selectedPromo ? promoPrice : (
-            runningTimeSeconds >= MIN_BILLABLE_MINUTES * 60
-              ? Math.max(computedAmount, MIN_TRANSACTION_AMOUNT)
-              : computedAmount
-          );
-
-          const dataToSave = {
-            cashierName: relayData.cashierName || '',
-            customerName: relayData.customerName,
-            switch: relayData.relay,
-            startTime: relayData.startTime,
-            endTime: endTime,
-            durationSeconds: runningTimeSeconds,
-            paymentType: relayData.paymentType,
-            paymentOption: relayData.paymentOption,
-            pricingType: activePromoId ? 'promo' : 'hourly',
-            location: relayData.location,
-            promoId: activePromoId,
-            tableId: relayData.tableId,
-            totalAmount: finalAmount,
-          }
-
-          await saveTransaction(dataToSave);
-        } else {
-          logger.warn(
-            `   [Warning] Relay ${relay} off event but no startTime in state. Skipping transaction.`,
-          );
-        }
-        resetRelay(key);
+        // Relay dimatikan manual - use helper to calculate and save transaction
+        await handleRelayOff(key, relay, location || 'vip2');
       }
 
       // 3. Jika ON dan ada durasi, set timer baru
@@ -445,120 +371,6 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       }
     });
 
-    // Interval untuk mengecek reservasi setiap 10 detik - fetch dari backend-vip-1
-    // setInterval(async () => {
-    //   try {
-    //     const reservations = await getActiveReservations();
-    //     const relayState = getRelayState();
-    //     const currentHour = new Date().getHours();
-    //     const currentMinutes = new Date().getMinutes();
 
-    //     for (const res of reservations) {
-    //       // Check if auto-on is enabled and current time matches start time
-    //       if (
-    //         res.autoTurnOn &&
-    //         Number(res.startTime) === currentHour &&
-    //         currentMinutes < 10
-    //       ) {
-    //         const tableFromVip1 = await getTableById(res.);
-    //         if (!tableFromVip1) continue;
-
-    //         // Cek apakah relay valid dan sedang mati
-    //         if (!relayState[tableFromVip1.tableId] || !relayState[tableFromVip1.tableId].on) {
-    //           logger.info(
-    //             `[Timer] Auto turning on table ${tableFromVip1.tableId} for reservation: ${res.customerName}`,
-    //           );
-
-    //           // Mark reservation as active in backend-vip-1
-    //           await markReservationAsActive(res.id);
-
-    //           controlRelay({
-    //             customerName: res.customerName,
-    //             location: res.location as any,
-    //             relay: res.tableNumber,
-    //             on: true,
-    //             duration: res.totalHours * 3600 * 1000,
-    //             paymentType: "bb",
-    //             createBy: res.createBy,
-    //             paymentOption: "later",
-    //             pricingTiers: tableFromVip1.pricingTiers,
-    //             promos: [],
-    //             selectedPromoId: null,
-    //             tableId: tableFromVip1.tableId,
-    //             isExtension: false,
-    //           });
-    //         }
-    //       }
-    //     }
-    //   } catch (error) {
-    //     logger.error("Error in reservation timer check:", error);
-    //   }
-    // }, 10000);
-
-    // listen to sync_reservations and save to backend-vip-1 via API
-    // socket.on("sync_reservations", async (reservations: Reservation[]) => {
-    //   try {
-    //     const relayState = getRelayState();
-    //     const currentHour = new Date().getHours();
-    //     const currentMinutes = new Date().getMinutes();
-
-    //     // For each reservation, create or update in backend-vip-1
-    //     for (const res of reservations) {
-    //       const tableFromVip1 = await getTableById(res.tableId);
-
-    //       if (!tableFromVip1) continue;
-
-    //       // Prepare data for API call (exclude id untuk create, include untuk update)
-    //       const reservationData = {
-    //         autoTurnOn: res.autoTurnOn,
-    //         createBy: res.createBy,
-    //         customerName: res.customerName,
-    //         phoneNumber: String(res.phoneNumber),
-    //         startTime: Number(res.startTime),
-    //         totalHours: res.totalHours,
-
-    //       };
-
-    //       // Create reservation in backend-vip-1
-    //       // await createReservation(reservationData);
-
-    //       // Check if should auto-on immediately
-    //       if (
-    //         res.autoTurnOn &&
-    //         Number(res.startTime) === currentHour &&
-    //         currentMinutes < 10
-    //       ) {
-    //         // Cek apakah relay valid dan sedang mati
-    //         if (!relayState[tableFromVip1.tableId] || !relayState[tableFromVip1.tableId].on) {
-    //           logger.info(
-    //             `Auto turning on table ${tableFromVip1.tableId} for reservation: ${res.customerName}`,
-    //           );
-
-    //           controlRelay({
-    //             customerName: res.customerName,
-    //             location: res.location as any,
-    //             relay: res.tableNumber,
-    //             on: true,
-    //             duration: res.totalHours * 3600 * 1000,
-    //             paymentType: "bb",
-    //             createBy: res.createBy,
-    //             paymentOption: "later",
-    //             pricingTiers: tableFromVip1.pricingTiers,
-    //             promos: [],
-    //             selectedPromoId: null,
-    //             tableId: tableFromVip1.tableId,
-    //             isExtension: false,
-    //           });
-    //         }
-    //       }
-    //     }
-
-    //     logger.info(
-    //       `Synced ${reservations.length} reservations to backend-vip-1`,
-    //     );
-    //   } catch (error) {
-    //     logger.error("Error handling sync_reservations:", error);
-    //   }
-    // });
   });
 };

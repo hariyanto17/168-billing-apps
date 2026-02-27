@@ -24,7 +24,7 @@ export const transactionApi = createApi({
     // Get all transactions with optional query params
     getTransactions: builder.query<
       ApiResponseSuccess<Transaction[]>,
-      { startDate?: string; endDate?: string; createBy?: string } | void
+      { startDate?: string; endDate?: string; createBy?: string; userName?: string } | void
     >({
       query: (params) => {
         if (!params) return '/transaction'
@@ -32,6 +32,7 @@ export const transactionApi = createApi({
         if (params.startDate) queryParams.append('startDate', params.startDate)
         if (params.endDate) queryParams.append('endDate', params.endDate)
         if (params.createBy) queryParams.append('createBy', params.createBy)
+        if (params.userName) queryParams.append('userName', params.userName)
         const queryString = queryParams.toString()
         return `/transaction${queryString ? `?${queryString}` : ''}`
       },

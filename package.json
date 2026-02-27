@@ -7,10 +7,10 @@
     "dev:vip1": "cd be-vip1 && npm run dev",
     "dev:vip2": "cd be-vip2 && npm run dev",
     "dev:ps": "cd be-ps && npm run dev",
-    "dev:frontend": "cd frontend && npm run dev",
+    "dev:frontend": "cd frontend-employee && npm run dev",
     "dev:backend": "concurrently -k -p \"[{name}]\" -n \"VIP1,VIP2,PS\" -c \"yellow.bold,cyan.bold,magenta.bold\" \"npm run dev:vip1\" \"npm run dev:vip2\" \"npm run dev:ps\"",
-    "install:all": "npm install && cd be-vip1 && npm install && cd ../be-vip2 && npm install && cd ../be-ps && npm install && cd ../frontend && npm install",
-    "build:all": "cd be-vip1 && npm run build && cd ../be-vip2 && npm run build && cd ../be-ps && npm run build && cd ../frontend && npm run build",
+    "install:all": "npm install && cd be-vip1 && npm install && cd ../be-vip2 && npm install && cd ../be-ps && npm install && cd ../frontend-employee && npm install",
+    "build:all": "cd be-vip1 && npm run build && cd ../be-vip2 && npm run build && cd ../be-ps && npm run build && cd ../frontend-employee && npm run build",
     "prisma:generate": "cd be-vip1 && npx prisma generate",
     "prisma:migrate": "cd be-vip1 && npx prisma migrate dev",
     "prisma:studio": "cd be-vip1 && npx prisma studio"
