@@ -68,6 +68,7 @@ const RelayCard = ({
       setRunningTimeSeconds(Math.floor(data.running / 1000))
       setHourlyRate(data.hourlyRate || 0)
       setCurrentPayment(data.currentPayment || 0)
+      setPaymentOption(data.paymentOption || 'now')
     }
 
     socket.on(id, handleSocketData)
