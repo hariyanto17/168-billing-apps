@@ -13,7 +13,6 @@ import {
 import { initializeSerialPort } from "./config/serial";
 
 // Service imports
-import { startReservationCleanupCron } from "./services/cronService";
 import { checkPrinterAvailable, initializePrinter } from "./services/printer";
 import { loadStateFromFile, saveStateToFile } from "./services/relayService";
 import { checkAndAutoTurnOnReservations, fetchAndStoreReservations } from "./services/reservationState";
@@ -61,9 +60,6 @@ const io = new Server(httpServer, {
 
   // Initialize Relay State
   // initializeRelayState();
-
-  // Initialize Cron Jobs
-  startReservationCleanupCron();
 
   // Fetch reservations from VIP-1 on startup
   console.log("\n=== Fetching reservations from VIP-1 ===\n");

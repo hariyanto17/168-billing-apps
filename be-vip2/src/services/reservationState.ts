@@ -8,7 +8,7 @@ import { getTableById, deleteReservationById } from "./vip1ApiService";
 import { controlVip1Relay } from "./vip1RelayApi";
 import { controlPsRelay } from "./psRelayApi";
 import { getRelayState, updateRelayState } from "./relayState";
-import { sendRelay } from "./relayService";
+import { sendRelay } from "./relayHardware";
 
 interface ReservationState {
     id: string;

@@ -63,18 +63,11 @@ const RelayCard = ({
     socket.onAny(handleAllEvents)
 
     const handleSocketData = (data: RelaySocketData) => {
-      if (data.on && data.metadata && data.metadata.transactionType !== type) {
-        return
-      }
       setStatus(data.on ? 'on' : 'off')
       setRemainingTimeSeconds(Math.floor(data.remaining / 1000))
       setRunningTimeSeconds(Math.floor(data.running / 1000))
       setHourlyRate(data.hourlyRate || 0)
       setCurrentPayment(data.currentPayment || 0)
-
-      if (data.on && data.metadata && data.metadata.paymentOption === 'later') {
-        setPaymentOption('later')
-      }
     }
 
     socket.on(id, handleSocketData)

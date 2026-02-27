@@ -56,8 +56,4 @@ export interface RelaySocketData {
     running: number;
     hourlyRate: number;
     currentPayment: number;
-    metadata?: {
-        transactionType?: string;
-        paymentOption?: string;
-    };
 }
