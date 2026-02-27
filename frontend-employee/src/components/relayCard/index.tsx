@@ -9,7 +9,12 @@ import { RelayCardProps } from './interfce'
 import { getValidTransferTargets } from '@shared-types/table'
 import PaymentForm from './paymentForm'
 import RelayCardDisplay from './RelayCardDisplay'
-import { PaymentOption, PaymentType, ControlRelay } from '@shared-types/index'
+import {
+  PaymentOption,
+  PaymentType,
+  ControlRelay,
+  RelaySocketData,
+} from '@shared-types/index'
 
 const RelayCard = ({
   tableData,
@@ -57,7 +62,7 @@ const RelayCard = ({
 
     socket.onAny(handleAllEvents)
 
-    const handleSocketData = (data: any) => {
+    const handleSocketData = (data: RelaySocketData) => {
       if (data.on && data.metadata && data.metadata.transactionType !== type) {
         return
       }

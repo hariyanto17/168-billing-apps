@@ -48,3 +48,16 @@ export interface ControlRelay {
     isExtension: boolean;
     previousTransactionId?: string;
 }
+
+/** Socket data received for relay state updates */
+export interface RelaySocketData {
+    on: boolean;
+    remaining: number;
+    running: number;
+    hourlyRate: number;
+    currentPayment: number;
+    metadata?: {
+        transactionType?: string;
+        paymentOption?: string;
+    };
+}

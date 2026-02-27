@@ -113,7 +113,27 @@ export interface TransactionDoc {
   // Alias for compatibility (Firebase used tableNumber)
   tableNumber?: number
   // For chart compatibility
-  items?: any[]
+  items?: ChartItem[]
+}
+
+/** Chart item for transaction charts */
+export interface ChartItem {
+  name: string;
+  price: number;
+  quantity: number;
+}
+
+/** Socket data received for relay state updates */
+export interface RelaySocketData {
+  on: boolean;
+  remaining: number;
+  running: number;
+  hourlyRate: number;
+  currentPayment: number;
+  metadata?: {
+    transactionType?: string;
+    paymentOption?: string;
+  };
 }
 
 // Helper function to get Date from various formats
