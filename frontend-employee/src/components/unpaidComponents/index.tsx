@@ -10,6 +10,7 @@ import { useAppDispatch } from '@/hooks/useAppDispatch'
 import {
   useGetUnpaidTransactionsQuery,
   useUpdateTransactionPaymentMutation,
+  useProcessSplitPaymentMutation,
 } from '@/lib/redux/api/transactionApi'
 import { Transaction } from '@shared-types/transaction'
 
@@ -36,6 +37,8 @@ const UnpaidCard = ({
 
   const [updatePayment, { isLoading: isUpdating }] =
     useUpdateTransactionPaymentMutation()
+  const [processSplitPayment, { isLoading: isProcessingSplit }] =
+    useProcessSplitPaymentMutation()
 
   const addSplitRow = () => {
     setSplitPayments([...splitPayments, { amount: '', method: 'tunai' }])
@@ -63,8 +66,47 @@ const UnpaidCard = ({
 
   const handlePay = async () => {
     if (isSplitPayment) {
-      // Split payment - for now just show error since it's complex
-      showErrorAlert('Pembayaran split belum didukung')
+      // Calculate total
+      const totalPaid = splitPayments.reduce(
+        (sum, p) => sum + (Number(p.amount) || 0),
+        0
+      )
+
+      // Validate total matches
+      if (totalPaid !== transaction.totalAmount) {
+        showErrorAlert(
+          `Total pembayaran (${totalPaid}) tidak sama dengan tagihan (${transaction.totalAmount})`
+        )
+        return
+      }
+
+      // Filter out empty amounts
+      const validPayments = splitPayments.filter(
+        (p) => p.amount && Number(p.amount) > 0
+      )
+
+      if (validPayments.length === 0) {
+        showErrorAlert('Masukkan jumlah pembayaran')
+        return
+      }
+
+      try {
+        await processSplitPayment({
+          id: transaction.id,
+          data: {
+            payments: validPayments.map((p) => ({
+              paymentType: p.method as 'tunai' | 'qris',
+              amount: Number(p.amount),
+            })),
+            customerName: customerName,
+          },
+        }).unwrap()
+        showSuccessAlert('Berhasil memproses pembayaran split')
+        onSuccess(transaction.id)
+      } catch (error) {
+        showErrorAlert('Gagal memproses pembayaran split')
+        console.error('Error processing split payment:', error)
+      }
       return
     }
 
@@ -280,8 +322,11 @@ const UnpaidCard = ({
               type={transaction.location}
             />
           )}
-          <Button onClick={handlePay} disabled={isUpdating}>
-            {isUpdating ? 'Memproses...' : 'Bayar'}
+          <Button
+            onClick={handlePay}
+            disabled={isUpdating || isProcessingSplit}
+          >
+            {isUpdating || isProcessingSplit ? 'Memproses...' : 'Bayar'}
           </Button>
         </div>
       </div>

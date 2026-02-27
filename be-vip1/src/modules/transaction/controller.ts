@@ -8,6 +8,7 @@ import {
   getTransactionsService,
   getUnpaidTransactionsService,
   updateTransactionPaymentService,
+  processSplitPaymentService,
 } from "./services";
 
 export const createTransaction = async (
@@ -127,5 +128,28 @@ export const updateTransactionPayment = async (
     );
   } catch (error) {
     next(new AppError("INTERNAL_SERVER_ERROR", "Gagal mengupdate transaction"));
+  }
+};
+
+/**
+ * Process split payment for a transaction
+ */
+export const processSplitPayment = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const { id } = req.params as { id: string };
+    const result = await processSplitPaymentService(id, req.body);
+
+    return responseHandler.ok(
+      res,
+      result,
+      "Berhasil memproses pembayaran split",
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Gagal memproses pembayaran split";
+    next(new AppError("INTERNAL_SERVER_ERROR", message));
   }
 };

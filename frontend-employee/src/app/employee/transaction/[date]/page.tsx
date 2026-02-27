@@ -227,9 +227,27 @@ const TransactionDetailsPage = () => {
                   </div>
                   <div className="flex justify-between">
                     <span className="text-gray-400">Metode Bayar:</span>
-                    <span className="font-medium text-gray-200 uppercase">
-                      {trx.paymentType}
-                    </span>
+                    {trx.payments && trx.payments.length > 0 ? (
+                      <div className="text-right">
+                        {trx.payments.map((payment, idx) => (
+                          <div
+                            key={payment.id}
+                            className="font-medium text-gray-200 uppercase"
+                          >
+                            {payment.paymentType}:{' '}
+                            {new Intl.NumberFormat('id-ID', {
+                              style: 'currency',
+                              currency: 'IDR',
+                              minimumFractionDigits: 0,
+                            }).format(payment.amount)}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="font-medium text-gray-200 uppercase">
+                        {trx.paymentType}
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>

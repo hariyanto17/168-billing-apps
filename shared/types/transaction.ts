@@ -2,6 +2,14 @@
 
 import { PaymentOption, PaymentType, PlayInLocation } from "./common";
 
+// Payment for split payments
+export interface Payment {
+    id: string;
+    paymentType: PaymentType;
+    amount: number;
+    createdAt: Date;
+    transactionId: string;
+}
 
 export interface Transaction {
     id: string;
@@ -21,6 +29,7 @@ export interface Transaction {
     note?: string;
     createdAt: Date;
     updatedAt: Date;
+    payments?: Payment[];
 }
 
 export type NewTransaction = Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>;

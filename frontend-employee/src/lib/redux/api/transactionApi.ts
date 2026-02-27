@@ -12,6 +12,14 @@ export interface UpdateTransactionPaymentRequest {
   customerName?: string
 }
 
+export interface SplitPaymentRequest {
+  payments: {
+    paymentType: 'tunai' | 'qris'
+    amount: number
+  }[]
+  customerName?: string
+}
+
 export const transactionApi = createApi({
   reducerPath: 'transactionApi',
   baseQuery: fetchBaseQuery({
@@ -73,6 +81,22 @@ export const transactionApi = createApi({
       ],
     }),
 
+    // Process split payment
+    processSplitPayment: builder.mutation<
+      ApiResponse<{ success: boolean }>,
+      { id: string; data: SplitPaymentRequest }
+    >({
+      query: ({ id, data }) => ({
+        url: `/transaction/${id}/split-payment`,
+        method: 'POST',
+        body: data,
+      }),
+      invalidatesTags: (result, error, { id }) => [
+        { type: 'Transaction', id },
+        'Transaction',
+      ],
+    }),
+
     // Sync transaction
     syncTransaction: builder.mutation<ApiResponse<Transaction>, string>({
       query: (id) => ({
@@ -93,5 +117,6 @@ export const {
   useGetUnpaidTransactionsQuery,
   useGetUnsyncedTransactionsQuery,
   useUpdateTransactionPaymentMutation,
+  useProcessSplitPaymentMutation,
   useSyncTransactionMutation,
 } = transactionApi

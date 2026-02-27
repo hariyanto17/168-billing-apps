@@ -70,6 +70,9 @@ export const getTransactionsService = async (params?: GetTransactionsParams) => 
 
   return prisma.transaction.findMany({
     where,
+    include: {
+      payments: true,
+    },
     orderBy: {
       createdAt: 'desc',
     },
@@ -84,6 +87,9 @@ export const getUnpaidTransactionsService = async () => {
   return prisma.transaction.findMany({
     where: {
       paymentType: "bb",
+    },
+    include: {
+      payments: true,
     },
     orderBy: {
       createdAt: "desc",
@@ -111,10 +117,77 @@ export const updateTransactionPaymentService = async (
 };
 
 /**
+ * Process split payment for a transaction
+ */
+export const processSplitPaymentService = async (
+  id: string,
+  data: {
+    payments: {
+      paymentType: "tunai" | "qris";
+      amount: number;
+    }[];
+    customerName?: string;
+  },
+) => {
+  const { payments, customerName } = data;
+
+  // Calculate total paid amount
+  const totalPaid = payments.reduce((sum, p) => sum + p.amount, 0);
+
+  // Get the transaction to verify
+  const transaction = await prisma.transaction.findUnique({
+    where: { id },
+  });
+
+  if (!transaction) {
+    throw new Error("Transaction not found");
+  }
+
+  // Verify total matches
+  if (totalPaid !== transaction.totalAmount) {
+    throw new Error(
+      `Total payment (${totalPaid}) does not match transaction amount (${transaction.totalAmount})`
+    );
+  }
+
+  // Determine primary payment type (use the first one with highest amount)
+  const primaryPayment = payments.reduce((max, p) =>
+    p.amount > max.amount ? p : max
+    , payments[0]);
+
+  // Use transaction in a batch
+  return prisma.$transaction(async (tx) => {
+    // Create payment records
+    await tx.payment.createMany({
+      data: payments.map((p) => ({
+        paymentType: p.paymentType,
+        amount: p.amount,
+        transactionId: id,
+      })),
+    });
+
+    // Update transaction with primary payment type
+    await tx.transaction.update({
+      where: { id },
+      data: {
+        paymentType: primaryPayment.paymentType,
+        customerName: customerName,
+        updatedAt: new Date(),
+      },
+    });
+
+    return { success: true };
+  });
+};
+
+/**
  * Get transaction by ID
  */
 export const getTransactionByIdService = async (id: string) => {
   return prisma.transaction.findUnique({
     where: { id },
+    include: {
+      payments: true,
+    },
   });
 };
