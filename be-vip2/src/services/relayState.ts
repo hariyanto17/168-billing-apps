@@ -58,7 +58,6 @@ export const clearRelayTimer = (key: string): void => {
 };
 
 export const resetRelay = (key: string): void => {
-  console.log('resetRelay', key)
   if (relayState[key]) {
     relayState[key].on = false;
     relayState[key].endTime = null;

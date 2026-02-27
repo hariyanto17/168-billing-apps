@@ -224,7 +224,6 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       saveStateToFile();
 
       // 5. Broadcast perubahan status ke semua client
-      console.log("   Broadcasting changes now...");
       broadcastFn();
     } catch (err: any) {
       logger.error("!!! Error in 'control_relay' handler:", err.message || err);
@@ -331,7 +330,6 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
           });
 
           // Matikan relay asal tanpa menyimpan transaksi
-          console.log('fromData', fromData)
           clearRelayTimer(fromTableId); // gunakan tableId asal terakhir
           sendRelay(fromData.relay, false);
           resetRelay(fromTableId);

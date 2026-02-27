@@ -38,14 +38,10 @@ export const saveStateToFile = (): void => {
     }
 
     const relayState = getRelayState();
-    // relayState is already serializable and does not contain 'timer', so no destructure needed
     const serializableState = relayState;
-    // Atomic write: use temp file + rename to prevent corruption on power loss
     const tempFile = STATE_FILE + ".tmp";
     fs.writeFileSync(tempFile, JSON.stringify(serializableState, null, 2));
     fs.renameSync(tempFile, STATE_FILE);
-
-    // console.log("[State] Tersimpan ke file (atomic):", STATE_FILE);
   } catch (err) {
     logger.error("[State] Gagal simpan file state:", (err as Error).message);
   }
@@ -61,7 +57,6 @@ export const loadStateFromFile = (
     }
 
     const savedState = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
-    console.log("   [State] File state ditemukan, melakukan recovery...");
 
     for (const key in savedState) {
       if (savedState[key]) {
@@ -87,27 +82,18 @@ export const loadStateFromFile = (
         // Recovery: jika ada relay yang masih ON setelah crash
         if (savedState[key].on && savedState[key].endTime) {
           const now = Date.now();
-          console.log('savedState[key].endTime', savedState[key].endTime)
           const remaining = new Date(savedState[key].endTime).getTime() - now;
 
           if (remaining > 0) {
-            console.log(
-              `   [State] Relay ${key} masih aktif. Sisa waktu: ${Math.round(
-                remaining / 1000,
-              )}s`,
-            );
+            logger.info(`[State] Relay ${key} masih aktif. Sisa waktu: ${Math.round(remaining / 1000)}s`);
 
             // Nyalakan relay hardware secara fisik
             sendRelay(relayNumber, true)
               .then(() => {
-                console.log(
-                  `   [State] ✅ Relay ${key} berhasil dinyalakan kembali setelah mati lampu`
-                );
+                logger.info(`[State] Relay ${key} berhasil dinyalakan kembali setelah recovery`);
               })
               .catch((err) => {
-                logger.error(
-                  `   [State] ❌ Gagal menyalakan relay ${key} setelah recovery: ${err.message}`
-                );
+                logger.error(`[State] Gagal menyalakan relay ${key} setelah recovery: ${err.message}`);
               });
 
             // Set timer kembali dengan sisa waktu
@@ -118,21 +104,15 @@ export const loadStateFromFile = (
             setRelayTimer(key, timer);
           } else {
             // Waktu sudah habis, matikan relay
-            console.log(
-              `   [State] Relay ${key} waktu habis setelah crash, matikan.`,
-            );
+            logger.info(`[State] Relay ${key} waktu habis setelah crash, matikan.`);
 
             // Pastikan relay hardware mati
             sendRelay(relayNumber, false)
               .then(() => {
-                console.log(
-                  `   [State] ✅ Relay ${key} berhasil dimatikan (waktu habis)`
-                );
+                logger.info(`[State] Relay ${key} berhasil dimatikan (waktu habis)`);
               })
               .catch((err) => {
-                logger.error(
-                  `   [State] ❌ Gagal mematikan relay ${key}: ${err.message}`
-                );
+                logger.error(`[State] Gagal mematikan relay ${key}: ${err.message}`);
               });
 
             resetRelay(key);
@@ -140,12 +120,11 @@ export const loadStateFromFile = (
         }
       }
     }
-    console.log("   [State] Recovery selesai.");
 
     // Broadcast state setelah recovery untuk update frontend
     broadcastFn();
   } catch (err) {
-    logger.error("   [State] Gagal load file state:", (err as Error).message);
+    logger.error("[State] Gagal load file state:", (err as Error).message);
   }
 };
 
@@ -196,9 +175,7 @@ export const handleRelayTimeout = async (
           logger.info(`[Timeout] Relay ${key} berhasil dimatikan`);
         } catch (err: any) {
           retryCount++;
-          logger.error(
-            `[Timeout] Retry ${retryCount}/3 - Gagal mematikan relay ${key}: ${err.message || err}`
-          );
+          logger.error(`[Timeout] Retry ${retryCount}/3 - Gagal mematikan relay ${key}: ${err.message || err}`);
           if (retryCount < 3) {
             await new Promise(resolve => setTimeout(resolve, 500));
           }
@@ -211,41 +188,30 @@ export const handleRelayTimeout = async (
     }
 
     if (relay && relay.startTime) {
-      console.log('[Timeout] Full relay data:', JSON.stringify(relay));
       let startTimeNum: number;
-      console.log('[Timeout] startTime type:', typeof relay.startTime, 'value:', relay.startTime);
       if (typeof relay.startTime === 'number') {
         startTimeNum = relay.startTime;
       } else if (typeof relay.startTime === 'string') {
-        // Try to parse as int, fallback to Date.parse
         startTimeNum = Number.isNaN(Number(relay.startTime)) ? Date.parse(relay.startTime) : Number(relay.startTime);
       } else if (relay.startTime instanceof Date) {
-        // Handle Date object
         startTimeNum = relay.startTime.getTime();
       } else {
         logger.warn(`[Timeout] Unknown startTime type for relay ${key}:`, typeof relay.startTime);
-        startTimeNum = Date.now(); // fallback to now, will result in 0 seconds
+        startTimeNum = Date.now();
       }
-      console.log('[Timeout] startTimeNum:', startTimeNum, 'Date.now():', Date.now());
-      const runningTimeSeconds = Math.round(
-        (Date.now() - startTimeNum) / 1000,
-      );
+
+      const runningTimeSeconds = Math.round((Date.now() - startTimeNum) / 1000);
       const paymentDetails = calculateFinalPayment(relay, runningTimeSeconds);
 
-      // Ensure amount is a valid number
       const computedAmount = Number.isFinite(Number(paymentDetails.amount))
         ? Number(paymentDetails.amount)
         : 0;
 
-      // Get promoId from either selectedPromoId or promoId
       const activePromoId = (relay as any).selectedPromoId || relay.promoId || null;
       const promos = relay.promos || [];
-
-      // Find the promo to get its price
       const selectedPromo = activePromoId ? promos.find((p: any) => p.id === activePromoId) : null;
       const promoPrice = selectedPromo ? selectedPromo.price : 0;
 
-      // Use promo price if selected, otherwise use calculated price
       const finalAmount = selectedPromo ? promoPrice : (
         runningTimeSeconds >= MIN_BILLABLE_MINUTES * 60
           ? Math.max(computedAmount, MIN_TRANSACTION_AMOUNT)
@@ -266,29 +232,24 @@ export const handleRelayTimeout = async (
         cashierName: relay.cashierName,
         durationSeconds: runningTimeSeconds,
         location: relay.location,
-      }
-      console.log('dataToSave relay service', dataToSave)
-      await saveTransaction(dataToSave);
+      };
 
+      await saveTransaction(dataToSave);
       resetRelay(key);
     }
 
     saveStateToFile();
     broadcastFn();
   } catch (err) {
-    logger.error(
-      `!!! Error handling relay ${key} timeout:`,
-      (err as Error).message,
-    );
+    logger.error(`!!! Error handling relay ${key} timeout:`, (err as Error).message);
   }
 };
 
 export const sendRelay = (relayNumber: number, on: boolean): Promise<void> => {
-  console.log("relayNumber", relayNumber);
   return new Promise((resolve, reject) => {
     // Skip hardware commands in development mode
     if (mode === "development") {
-      console.log(`[Relay] 🔧 Development mode - mock relay ${relayNumber} ${on ? 'ON' : 'OFF'}`);
+      logger.info(`[Relay] 🔧 Development mode - mock relay ${relayNumber} ${on ? 'ON' : 'OFF'}`);
       return resolve();
     }
 
@@ -317,20 +278,18 @@ export const sendRelay = (relayNumber: number, on: boolean): Promise<void> => {
     let targetRelay = relayNumber;
     if (brokenRelays[relayNumber - 1]) {
       targetRelay = relayNumber + RELAY_COUNT;
-      console.log(
-        `   [Hardware] Relay ${relayNumber} rusak, switch ke ${targetRelay}`,
-      );
+      logger.info(`[Hardware] Relay ${relayNumber} rusak, switch ke ${targetRelay}`);
     }
 
     const cmd = `R${targetRelay}_${on ? "ON" : "OFF"}\n`;
-    console.log(`   Mengirim perintah: ${cmd.trim()}`);
+    logger.info(`[Hardware] Mengirim perintah: ${cmd.trim()}`);
 
     port.write(cmd, (err) => {
       if (err) {
-        console.error("   port.write callback error:", err);
+        logger.error("[Hardware] port.write callback error:", err);
         return reject(err);
       }
-      console.log("   port.write berhasil.");
+      logger.info("[Hardware] port.write berhasil.");
       resolve();
     });
   });
