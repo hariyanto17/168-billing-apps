@@ -2,8 +2,6 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useDispatch } from 'react-redux'
-
 import Button from '@/components/button'
 import Input from '@/components/input'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
@@ -16,7 +14,6 @@ import { validateSignIn } from './validation'
 
 const SignIn = () => {
   const router = useRouter()
-  const dispatch = useDispatch()
   const { showErrorAlert } = useAppDispatch()
   const [login, { isError, error }] = useLoginMutation()
   useErrorHandler(isError, error)
@@ -48,10 +45,7 @@ const SignIn = () => {
       const userData = loginResponse.data.user
 
       resetForm()
-      // Redirect based on role
-      if (userData.role === 'employee') {
-        router.push('/employee/home')
-      } else if (userData.role === 'admin') {
+      if (userData.role === 'admin') {
         router.push('/admin/finance')
       }
     } catch (error: any) {

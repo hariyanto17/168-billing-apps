@@ -27,14 +27,6 @@ const PaymentOption = ({
         >
           <span className="text-xs font-semibold">QRIS</span>
         </div>
-        {type !== 'ps' && (
-          <div
-            className={`border-accent-silver text-accent-silver cursor-pointer rounded-xl border px-2 py-1 ${paymentType === 'bb' ? 'bg-purple-500 text-white' : ''}`}
-            onClick={() => setPaymentType('bb')}
-          >
-            <span className="text-xs font-semibold">BB</span>
-          </div>
-        )}
       </div>
     </>
   )

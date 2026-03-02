@@ -64,11 +64,13 @@ const RelayCard = ({
 
     const handleSocketData = (data: RelaySocketData) => {
       setStatus(data.on ? 'on' : 'off')
-      setRemainingTimeSeconds(Math.floor(data.remaining / 1000))
-      setRunningTimeSeconds(Math.floor(data.running / 1000))
-      setHourlyRate(data.hourlyRate || 0)
-      setCurrentPayment(data.currentPayment || 0)
-      setPaymentOption(data.paymentOption || 'now')
+      if (data.on) {
+        setRemainingTimeSeconds(Math.floor(data.remaining / 1000))
+        setRunningTimeSeconds(Math.floor(data.running / 1000))
+        setHourlyRate(data.hourlyRate || 0)
+        setCurrentPayment(data.currentPayment || 0)
+        setPaymentOption(data.paymentOption || 'now')
+      }
     }
 
     socket.on(id, handleSocketData)
