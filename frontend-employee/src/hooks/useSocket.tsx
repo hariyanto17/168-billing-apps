@@ -14,13 +14,14 @@ const useSocket = (socketUrl: string) => {
     }
 
     const socketInstance = io(socketUrl, {
-      transports: ['websocket', 'polling'],
+      transports: ['polling', 'websocket'],  // Prioritize polling for stability
       reconnection: true,
       reconnectionDelay: 1000,
-      reconnectionDelayMax: 10000,
-      reconnectionAttempts: Infinity, // ✅ Unlimited reconnect attempts
-      timeout: 20000,
+      reconnectionDelayMax: 5000,
+      reconnectionAttempts: Infinity,
+      timeout: 10000,                 // 10s connection timeout
       autoConnect: true,
+      forceNew: false,
     })
 
     socketInstance.on('connect', () => {
