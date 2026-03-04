@@ -1,5 +1,5 @@
 import Joi from "joi";
-import { validateRequest } from "src/utils/validateRequest";
+import { validateRequest } from "../../utils/validateRequest";
 
 const createReservationSchema = Joi.object({
   autoTurnOn: Joi.boolean().required(),
