@@ -17,6 +17,7 @@ export const initializeSerialPort = (): SerialPort | null => {
     port = new SerialPort({
       path: portPath,
       baudRate: SERIAL_BAUD_RATE,
+      autoOpen: true,
     });
 
     console.log(`Mencoba membuka serial port: ${portPath}`);

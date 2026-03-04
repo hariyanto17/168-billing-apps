@@ -1,5 +1,5 @@
 import { prisma } from "../../utils/prisma";
-import { startOfMakassarDay, endOfMakassarDay } from "@shared-utils/timezone";
+import { startOfMakassarDay, endOfMakassarDay } from "../../../../shared/utils/timezone";
 import {
   CreateReservationDto,
   UpdateReservationDto,

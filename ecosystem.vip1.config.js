@@ -9,6 +9,6 @@ module.exports = {
         },
         exp_backoff_restart_delay: 100,
         max_restarts: 10,
-        cwd: "/Users/hari/Documents/168-billing-apps/be-vip1"
+        cwd: "/home/server/apps/api-relay/be-vip1"
     }]
 }
