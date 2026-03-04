@@ -68,12 +68,13 @@ const Home = () => {
   return (
     <div className="container mx-auto py-2">
       {/* Connection Status Indicator */}
-      <ConnectionStatus
-        isConnected={currentSocketData.isConnected}
-        serverName={currentSocketData.name}
-        reconnectAttempt={currentSocketData.reconnectAttempt}
-      />
-
+      {currentSocketData.name === 'VIP 2' && (
+        <ConnectionStatus
+          isConnected={currentSocketData.isConnected}
+          serverName={currentSocketData.name}
+          reconnectAttempt={currentSocketData.reconnectAttempt}
+        />
+      )}
       <div className="flex justify-between">
         <h1 className="text-accent-silver mb-8 text-center text-xl font-bold">
           Daftar Meja Biliar

@@ -19,6 +19,13 @@ export type PaymentOptionType = "now" | "later";
 
 import { PricingTier } from '@shared-types/pricingTier'
 
+export interface Product {
+  id: string;
+  name: string;
+  price: number;
+  stock: number;
+  image?: string;
+}
 
 export interface Table {
   id: string

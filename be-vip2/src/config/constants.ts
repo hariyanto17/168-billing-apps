@@ -15,7 +15,7 @@ export const BROADCAST_INTERVAL =
   Number(process.env.BROADCAST_INTERVAL) || 1000;
 export const DEFAULT_PORT = process.env.DEFAULT_PORT || "/dev/ttyRelay";
 export const SERIAL_BAUD_RATE = Number(process.env.SERIAL_BAUD_RATE) || 115200;
-export const SERVER_PORT = Number(process.env.SERVER_PORT) || 30002;
+export const SERVER_PORT = Number(process.env.SERVER_PORT) || 3002;
 export const SERVER_HOST = (process.env.SERVER_HOST || "0.0.0.0").replace(
   /['";]/g,
   ""
