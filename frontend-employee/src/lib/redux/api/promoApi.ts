@@ -3,7 +3,7 @@ import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
 import { Promo } from '@shared-types/index';
 
 const VIP_BASE_URL =
-    process.env.NEXT_PUBLIC_VIP_BACKEND_URL || 'http://localhost:3001'
+    process.env.NEXT_PUBLIC_VIP1_BACKEND_URL || 'http://localhost:3001'
 
 
 

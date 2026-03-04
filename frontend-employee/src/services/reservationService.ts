@@ -3,7 +3,7 @@ import axios from 'axios'
 import { Reservation, CreateReservationDto, UpdateReservationDto, ReservationQuery } from '@shared-types/reservation';
 
 const VIP_BASE_URL =
-    process.env.NEXT_PUBLIC_VIP_BACKEND_URL || 'http://192.168.1.57:1168'
+    process.env.NEXT_PUBLIC_VIP1_BACKEND_URL || 'http://192.168.1.57:1168'
 
 const apiClient = axios.create({
     baseURL: VIP_BASE_URL,

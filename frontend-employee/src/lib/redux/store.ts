@@ -2,7 +2,6 @@ import { combineReducers, configureStore } from '@reduxjs/toolkit'
 import { persistReducer, persistStore } from 'redux-persist'
 import storage from 'redux-persist/lib/storage'
 import alertReducer from './slice/alertSlice'
-import cartReducer from './slice/cartSlice'
 import userReducer from './slice/userSlice'
 
 import { authApi } from './api/auth'
@@ -16,7 +15,6 @@ import { tablePriceApi } from './api/tablePrice'
 
 const rootReducer = combineReducers({
   alert: alertReducer,
-  cart: cartReducer,
   user: userReducer,
   [authApi.reducerPath]: authApi.reducer,
   [transactionApi.reducerPath]: transactionApi.reducer,

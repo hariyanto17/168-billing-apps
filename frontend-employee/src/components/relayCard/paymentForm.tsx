@@ -71,7 +71,10 @@ const PaymentForm = ({
       <div className="flex gap-2">
         <div
           className={`border-accent-silver text-accent-silver cursor-pointer rounded-xl border px-2 py-1 ${paymentOption === 'now' ? 'bg-purple-500 text-white' : ''}`}
-          onClick={() => setPaymentOption('now')}
+          onClick={() => {
+            setPaymentOption('now')
+            setPaymentType('tunai') // Set default payment type to 'tunai' when 'now' is selected
+          }}
         >
           <span className="text-xs font-semibold">Sekarang</span>
         </div>

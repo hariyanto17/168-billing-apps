@@ -134,6 +134,11 @@ const RelayCard = ({
       return showErrorAlert('Durasi sewa harus dipilih.')
     }
 
+    // add validation here: if PaymentOption is "now", paymentType should not be "bb"
+    if (paymentOption === 'now' && paymentType === 'bb') {
+      return showErrorAlert('Metode pembayaran harus dipilih untuk Pay Now.')
+    }
+
     const BOOT_TIME_MS = 8 * 60 * 1000 // 8 menit untuk booting PlayStation
     const durationInMs =
       selectedDuration === 'open'
