@@ -54,9 +54,11 @@ const SignIn = () => {
       try {
         const userDocRef = doc(firestoreDb, 'users', firebaseUser.uid)
         const userDocSnap = await getDoc(userDocRef)
+        console.log('userDocSnap', userDocSnap)
 
         if (userDocSnap.exists()) {
           const firestoreData = userDocSnap.data()
+          console.log('userDocSnap', firestoreData)
           userName = firestoreData.name || userName
         }
       } catch (firestoreError) {
