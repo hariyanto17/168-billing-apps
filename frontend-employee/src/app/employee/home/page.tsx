@@ -34,14 +34,8 @@ const Home = () => {
       reconnectAttempt,
     }
 
-    if (filterType === 'ps') {
-      return { ...baseData, name: 'PlayStation' }
-    }
-    if (filterType === 'vip2') {
-      return { ...baseData, name: 'VIP 2' }
-    }
-    // VIP-1 also uses VIP-2 socket (routing handled by backend)
-    return { ...baseData, name: 'VIP 1' }
+    return baseData
+
   }, [filterType, socket, isSocketConnected, reconnectAttempt])
 
   const handleRefreshData = () => {
@@ -68,13 +62,10 @@ const Home = () => {
   return (
     <div className="container mx-auto py-2">
       {/* Connection Status Indicator */}
-      {currentSocketData.name === 'VIP 2' && (
         <ConnectionStatus
           isConnected={currentSocketData.isConnected}
-          serverName={currentSocketData.name}
           reconnectAttempt={currentSocketData.reconnectAttempt}
         />
-      )}
       <div className="flex justify-between">
         <h1 className="text-accent-silver mb-8 text-center text-xl font-bold">
           Daftar Meja Biliar
