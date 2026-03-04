@@ -1,32 +1,25 @@
 'use client'
 
 import Button from '@/components/button'
-import { firestoreDb } from '@/config/firebase'
+import { useGetTransactionsQuery } from '@/lib/redux/api/transactionApi'
 import { RootState } from '@/lib/redux/store'
-import {
-  ProductItem,
-  ProductManagement,
-  TransactionDoc,
-} from '@/utils/interface'
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getDocs,
-  orderBy,
-  query,
-  where,
-} from 'firebase/firestore'
 import { useParams, useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
 import FilterButton from './filterButton'
 import Modal from '@/components/modal'
-import { getSafeDate } from '@/utils/getSafeDate'
+import { getSafeDate } from '@shared-utils/getSafeDate'
+import { Transaction } from '@shared-types/index'
 
-interface TransactionDetail extends TransactionDoc {
+interface TransactionDetail extends Transaction {
   id: string
   items: ProductItem[]
+}
+
+interface ProductItem {
+  name: string
+  price: number
+  quantity: number
 }
 
 const TransactionDetailsPage = () => {
@@ -37,12 +30,14 @@ const TransactionDetailsPage = () => {
   const [filterPaymentType, setFilterPaymentType] = useState<string>('')
   const [transactions, setTransactions] = useState<TransactionDetail[]>([])
   const [isLoading, setIsLoading] = useState(true)
-  const [filterType, setFilterType] = useState<
-    'all' | ProductManagement['type']
-  >('all')
+  const [filterType, setFilterType] = useState<'all' | string>('all')
   const [filterCreator, setFilterCreator] = useState<string>('all')
 
   const date = params.date as string
+
+  // Fetch all transactions from API
+  const { data: transactionsResponse, isLoading: isFetching } =
+    useGetTransactionsQuery()
 
   const displayDate = useMemo(() => {
     if (!date) return ''
@@ -59,23 +54,23 @@ const TransactionDetailsPage = () => {
   }, [date])
 
   const creators = useMemo(() => {
-    const uniqueCreators = new Set(transactions.map((trx) => trx.createBy))
+    const uniqueCreators = new Set(transactions.map((trx) => trx.cashierName))
     return Array.from(uniqueCreators).filter(Boolean).sort()
   }, [transactions])
 
   const filteredTransactions = useMemo(() => {
     let result = transactions
     if (filterType !== 'all') {
-      result = result.filter((trx) => trx.transactionType === filterType)
+      result = result.filter((trx) => trx.location === filterType)
     }
     if (filterCreator !== 'all') {
-      result = result.filter((trx) => trx.createBy === filterCreator)
+      result = result.filter((trx) => trx.cashierName === filterCreator)
     }
 
     if (filterPaymentType) {
       result = result.filter((trx) => trx.paymentType === filterPaymentType)
     }
-    return result.filter((trx) => trx.relatedTransactionId === undefined)
+    return result
   }, [transactions, filterType, filterCreator, filterPaymentType])
 
   const totalAmount = useMemo(() => {
@@ -98,84 +93,61 @@ const TransactionDetailsPage = () => {
     )
   }, [filteredTransactions])
 
+  // Process API response and filter by date
   useEffect(() => {
-    if (!user || !date) return
+    if (isFetching || !transactionsResponse) return
 
-    const fetchTransactions = async () => {
-      setIsLoading(true)
-      try {
-        // Define the business day range based on the date parameter
-        // Starts at 05:00 on the given date
-        const startDate = new Date(`${date}T05:00:00`)
-
-        // Ends at 04:59:59 on the next day (which is the same as < 05:00 on the next day)
-        const endDate = new Date(startDate)
-        endDate.setDate(startDate.getDate() + 1)
-
-        const transactionsCollection = collection(firestoreDb, 'transactions')
-        let transactionsQuery
-
-        // Base query with date range and ordering
-        const baseQueryConstraints = [
-          where('createdAt', '>=', startDate),
-          where('createdAt', '<', endDate),
-          orderBy('createdAt', 'desc'),
-        ]
-
-        // If user is admin, fetch all data. Otherwise, filter by user ID.
-        if (user.role === 'admin') {
-          transactionsQuery = query(
-            transactionsCollection,
-            ...baseQueryConstraints
-          )
-        } else {
-          transactionsQuery = query(
-            transactionsCollection,
-            where('createBy', '==', user.name),
-            ...baseQueryConstraints
-          )
-        }
-
-        const querySnapshot = await getDocs(transactionsQuery)
-        const fetchedTransactions = querySnapshot.docs.map((doc) => ({
-          id: doc.id,
-          ...(doc.data() as TransactionDoc),
-        })) as TransactionDetail[]
-        setTransactions(fetchedTransactions)
-      } catch (error) {
-        console.error('Error fetching transaction details: ', error)
-      } finally {
-        setIsLoading(false)
-      }
-    }
-
-    fetchTransactions()
-  }, [user, date])
-
-  const handleDeleteTransaction = async (transactionId: string) => {
-    if (
-      !window.confirm(
-        'Apakah Anda yakin ingin menghapus transaksi ini? Tindakan ini tidak dapat dibatalkan.'
-      )
-    ) {
-      return
-    }
-
+    setIsLoading(true)
     try {
-      const transactionRef = doc(firestoreDb, 'transactions', transactionId)
-      await deleteDoc(transactionRef)
-      // Remove the transaction from the local state to update the UI instantly
-      setTransactions((prev) => prev.filter((trx) => trx.id !== transactionId))
+      // Define the business day range based on the date parameter
+      // Starts at 05:00 on the given date
+      const startDate = new Date(`${date}T05:00:00`)
+
+      // Ends at 04:59:59 on the next day
+      const endDate = new Date(startDate)
+      endDate.setDate(startDate.getDate() + 1)
+
+      // Filter transactions by date range
+      let filteredTransactions = transactionsResponse.data.filter((tx) => {
+        const txDate = new Date(tx.createdAt)
+        return txDate >= startDate && txDate < endDate
+      })
+
+      // If user is not admin, filter by cashier name
+      if (user?.role !== 'admin') {
+        filteredTransactions = filteredTransactions.filter(
+          (tx) => tx.cashierName === user?.name
+        )
+      }
+
+      // Sort by createdAt descending
+      filteredTransactions.sort(
+        (a, b) =>
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      )
+
+      const fetchedTransactions = filteredTransactions.map(
+        (tx) =>
+          ({
+            id: tx.id,
+            ...tx,
+            items: [],
+          }) as unknown as TransactionDetail
+      )
+
+      setTransactions(fetchedTransactions)
     } catch (error) {
-      console.error('Error deleting transaction: ', error)
+      console.error('Error processing transactions: ', error)
+    } finally {
+      setIsLoading(false)
     }
-  }
+  }, [transactionsResponse, isFetching, date, user])
 
   const formatCurrency = (amount: number) => {
     return `Rp ${amount.toLocaleString('id-ID')}`
   }
 
-  if (isLoading) {
+  if (isLoading || isFetching) {
     return (
       <div className="container mx-auto flex h-screen items-center justify-center py-8">
         <h1 className="text-accent-silver text-4xl font-bold">
@@ -237,9 +209,9 @@ const TransactionDetailsPage = () => {
                   <div className="flex justify-between">
                     <span className="text-gray-400">Nomor Meja:</span>
                     <span className="font-medium text-gray-200">
-                      {trx.transactionType === 'PS'
-                        ? `${trx.transactionType} ${trx.tableNumber}`
-                        : `${trx.transactionType} Meja ${trx.switch}`}
+                      {trx.location === 'ps'
+                        ? `${trx.location} ${trx.switch}`
+                        : `${trx.location === 'vip1' ? 'VIP 1' : 'VIP 2'} Meja ${trx.switch}`}
                     </span>
                   </div>
                   <div className="flex justify-between">
@@ -272,36 +244,15 @@ const TransactionDetailsPage = () => {
                       {trx.paymentType}
                     </span>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-400">Split Payment:</span>
-                    <span className="font-medium text-gray-200 uppercase">
-                      {transactions
-                        .filter((t) => t.relatedTransactionId === trx.id)
-                        .map((transaction) => (
-                          <span key={transaction.id}>
-                            {transaction.paymentType} -{' '}
-                            {formatCurrency(transaction.totalAmount)}
-                          </span>
-                        ))}
-                    </span>
-                  </div>
                 </div>
               </div>
               <div className="mt-4 flex items-center justify-between border-t border-gray-700 pt-3">
                 <div>
                   <span className="text-xs text-gray-400">Kasir: </span>
                   <span className="text-sm font-semibold text-gray-300">
-                    {trx.createBy}
+                    {trx.cashierName}
                   </span>
                 </div>
-                {user?.role === 'admin' && (
-                  <button
-                    onClick={() => handleDeleteTransaction(trx.id)}
-                    className="rounded bg-red-600/20 px-2 py-1 text-xs font-semibold text-red-400 transition-colors hover:bg-red-600/40"
-                  >
-                    Delete
-                  </button>
-                )}
               </div>
             </div>
           ))}
@@ -331,7 +282,7 @@ const TransactionDetailsPage = () => {
         </h2>
 
         <h3 className="text-accent-silver mb-4 text-sm font-medium">
-          FIlter berdasarkan tempat
+          Filter berdasarkan tempat
         </h3>
 
         <div className="mb-4 flex space-x-4">
@@ -342,8 +293,8 @@ const TransactionDetailsPage = () => {
             Semua
           </FilterButton>
           <FilterButton
-            onClick={() => setFilterType('PS')}
-            active={filterType === 'PS'}
+            onClick={() => setFilterType('ps')}
+            active={filterType === 'ps'}
           >
             PS
           </FilterButton>
@@ -364,7 +315,7 @@ const TransactionDetailsPage = () => {
         {user?.role === 'admin' && (
           <>
             <h3 className="text-accent-silver mb-4 text-sm font-medium">
-              FIlter berdasarkan Kasir
+              Filter berdasarkan Kasir
             </h3>
 
             {creators.length > 0 && (
@@ -390,7 +341,7 @@ const TransactionDetailsPage = () => {
         )}
 
         <h3 className="text-accent-silver mb-4 text-sm font-medium">
-          FIlter berdasarkan transaction type
+          Filter berdasarkan metode pembayaran
         </h3>
         <div className="mb-4 flex space-x-4">
           <FilterButton

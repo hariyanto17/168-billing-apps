@@ -105,7 +105,6 @@ const Contract = () => {
             onChange={handleChange}
             error={errors.dob}
             onFocus={() => {
-              console.log('focus')
               setFocusDatepicker('createdAt')
             }}
             readOnly
@@ -173,7 +172,6 @@ const Contract = () => {
             onChange={handleChange}
             error={errors.dob}
             onFocus={() => {
-              console.log('focus')
               setFocusDatepicker('dob')
             }}
             readOnly
@@ -199,7 +197,6 @@ const Contract = () => {
             onChange={handleChange}
             error={errors.dob}
             onFocus={() => {
-              console.log('focus')
               setFocusDatepicker('effectiveDate')
             }}
             readOnly
@@ -211,7 +208,6 @@ const Contract = () => {
             onChange={handleChange}
             error={errors.dob}
             onFocus={() => {
-              console.log('focus')
               setFocusDatepicker('endDate')
             }}
             readOnly

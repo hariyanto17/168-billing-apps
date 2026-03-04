@@ -12,12 +12,11 @@ const firebaseConfig = {
   measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID,
 }
 
-// Validasi untuk memastikan semua variabel env ada
+// Firebase still used for authentication only (not for data storage)
+// Silently skip validation - auth pages will handle missing config
 const requiredConfig = Object.values(firebaseConfig)
 if (requiredConfig.some((value) => value === undefined)) {
-  console.error('Firebase config is missing environment variables.')
-  // Anda bisa melempar error di sini jika mau
-  // throw new Error('Firebase config is missing environment variables.');
+  console.warn('Firebase config missing - Authentication features may not work')
 }
 
 // Mencegah inisialisasi ulang di Next.js

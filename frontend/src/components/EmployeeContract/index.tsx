@@ -1,9 +1,9 @@
-import { getSafeDate } from '@/utils/getSafeDate'
 import { FormEmployeeContract } from '@/utils/interface'
 import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
 import Footer from './Footer'
 import Header from './Header'
 import Watermarks from './Watermark'
+import { getSafeDate } from '@shared-utils/getSafeDate'
 
 const styles = StyleSheet.create({
   page: {

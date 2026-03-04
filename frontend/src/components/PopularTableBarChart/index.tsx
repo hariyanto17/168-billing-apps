@@ -1,11 +1,12 @@
 'use client'
 
-import { TransactionDoc } from '@/utils/interface'
+import { TransactionDoc, getSafeDate } from '@/utils/interface'
 import React, { useEffect, useRef, useState } from 'react'
 import * as d3 from 'd3'
 
 interface TransactionDetail extends TransactionDoc {
   id: string
+  items?: any[]
 }
 
 interface PopularTableBarChartProps {
@@ -70,6 +71,19 @@ const PopularTableBarChart = ({
     return () => resizeObserver.disconnect()
   }, [])
 
+  // Helper to get Date from transaction (handles both Firebase Timestamp and regular Date)
+  const getTrxDate = (dateValue: Date | string | undefined): Date => {
+    if (!dateValue) return new Date()
+    // If it's a Firebase Timestamp (has toDate method)
+    if (typeof dateValue === 'object' && 'toDate' in dateValue) {
+      return (dateValue as any).toDate()
+    }
+    // If it's already a Date object
+    if (dateValue instanceof Date) return dateValue
+    // If it's a string or number
+    return new Date(dateValue)
+  }
+
   useEffect(() => {
     if (
       !transactions ||
@@ -86,7 +100,7 @@ const PopularTableBarChart = ({
     // Filter berdasarkan transaction type jika ada
     if (transactionType) {
       filteredTransactions = transactions.filter(
-        (trx) => trx.transactionType === transactionType
+        (trx) => (trx.transactionType || trx.location) === transactionType
       )
     }
 
@@ -106,9 +120,10 @@ const PopularTableBarChart = ({
 
     const tableCounts: Record<string, number> = {}
     filteredTransactions.forEach((trx) => {
-      if (trx.tableNumber) {
-        const tableStr = trx.tableNumber.toString().split('-').pop()
-        console.log('tableStr', tableStr)
+      // Use switch for PostgreSQL, fallback to tableNumber for Firebase
+      const tableNum = trx.switch || trx.tableNumber
+      if (tableNum) {
+        const tableStr = tableNum.toString().split('-').pop()
         tableCounts[tableStr] = (tableCounts[tableStr] || 0) + 1
       }
     })

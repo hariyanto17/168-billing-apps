@@ -1,0 +1,152 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-primary-dark: #0a1128;
+  --color-secondary-dark: #121e3d;
+  --color-accent-silver: #e0e0e0;
+}
+
+input,
+textarea {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  background-color: transparent;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  padding: 0;
+}
+
+.text-gradient {
+  background-image: linear-gradient(to right, #6a0572, #8e2de2);
+  -webkit-background-clip: text;
+  background-clip: '';
+  -webkit-text-fill-color: transparent;
+}
+.card {
+  background-color: var(--color-secondary-dark);
+  box-shadow:
+    0 10px 15px -3px rgba(0, 0, 0, 0.1),
+    0 4px 6px -2px rgba(0, 0, 0, 0.05);
+  border-radius: 0.75rem;
+}
+
+.bg-primary-cta,
+.hover\:bg-primary-cta:hover {
+  background-image: linear-gradient(to right, #6a0572, #8e2de2);
+}
+
+.btn-primary {
+  background-image: linear-gradient(to right, #6a0572, #8e2de2);
+  color: white;
+  padding: 0.75rem 1.5rem;
+  border-radius: 0.5rem;
+  font-weight: 600;
+  transition: transform 0.2s ease-in-out;
+}
+.btn-primary:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 4px 6px -1px rgba(142, 45, 226, 0.3),
+    0 2px 4px -1px rgba(106, 5, 114, 0.2);
+}
+/* 
+.home-section {
+  background-image: url('https://placehold.co/1920x1080/2f3640/ffffff?text=Rental+PlayStation+Background');
+} */
+
+/* Toast Styles */
+.custom-toast {
+  position: fixed;
+  top: 24px;
+  right: 24px;
+  width: 100%;
+  max-width: 384px;
+  padding: 16px;
+  border-radius: 8px;
+  box-shadow:
+    0 10px 15px -3px rgba(0, 0, 0, 0.2),
+    0 4px 6px -2px rgba(0, 0, 0, 0.05);
+  z-index: 100;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  transform: translateX(100%);
+  border-left: 4px solid;
+  max-height: 38rem;
+  overflow-y: auto;
+}
+
+.message-wrapper {
+  flex: 1;
+}
+
+.title {
+  font-weight: 500;
+  margin: 0;
+  font-size: 1rem;
+}
+
+.description {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: #535862;
+}
+
+.toast-success {
+  background-color: #e7f8f0;
+  color: #1f2937;
+  border-left-color: #0d804a;
+}
+
+.toast-info {
+  background-color: #eef8ff;
+  color: #1e40af;
+  border-left-color: #1e40af;
+}
+
+.toast-warning {
+  background-color: #fef3c7;
+  color: #92400e;
+  border-left-color: #92400e;
+}
+
+.toast-error {
+  background-color: #fef2f2;
+  color: #b91c1c;
+  border-left-color: #b91c1c;
+}
+
+.toast-icon {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+}
+
+@keyframes slide-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes slide-out {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.alert-in {
+  animation: slide-in 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+}
+
+.alert-out {
+  animation: slide-out 0.5s cubic-bezier(0.55, 0.085, 0.68, 0.53) forwards;
+}

@@ -1,73 +1,36 @@
 'use client'
 
 import Button from '@/components/button'
-import { firestoreDb } from '@/config/firebase'
-import { collection, getDocs, query, doc, updateDoc } from 'firebase/firestore'
-import { useState, useCallback, useEffect, useMemo } from 'react'
-
-interface User {
-  id: string
-  name: string
-  email: string
-  role: 'admin' | 'employee'
-  isActive: boolean
-  createdAt: number
-}
+import { useState, useCallback } from 'react'
+import {
+  useGetAllUsersQuery,
+  useUpsertUserMutation,
+  type User,
+} from '@/lib/redux/api/usersApi'
 
 const Users = () => {
   const [showUserForm, setShowUserForm] = useState(false)
-  const [isLoading, setIsLoading] = useState(true)
-  const [currentUser, setCurrentUser] = useState<User | null>(null) // For editing
-  const [users, setUsers] = useState<User[]>([])
-
-  const fetchUsers = useCallback(async () => {
-    setIsLoading(true)
-    try {
-      const usersCollection = collection(firestoreDb, 'users')
-      const usersQuery = query(usersCollection)
-      const querySnapshot = await getDocs(usersQuery)
-      const fetchedUsers = querySnapshot.docs.map((doc) => ({
-        id: doc.id,
-        ...doc.data(),
-      })) as User[]
-      setUsers(fetchedUsers)
-    } catch (error) {
-      console.error('Error fetching users: ', error)
-      // Handle error display to the user, e.g., via a toast notification
-    } finally {
-      setIsLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    fetchUsers()
-  }, [fetchUsers])
-
-  const onEditUser = useCallback((updatedUser: User) => {
-    setUsers((prevUsers) =>
-      prevUsers.map((user) => (user.id === updatedUser.id ? updatedUser : user))
-    )
-  }, [])
-
-  const onDeleteUser = useCallback((id: string) => {
-    setUsers((prevUsers) => prevUsers.filter((user) => user.id !== id))
-  }, [])
+  const [currentUser, setCurrentUser] = useState<User | null>(null)
+  const { data: users = [], isLoading } = useGetAllUsersQuery()
+  const [upsertUser] = useUpsertUserMutation()
 
   const handleEditClick = (user: User) => {
-    setCurrentUser(user) // Set current user for edit mode
+    setCurrentUser(user)
     setShowUserForm(true)
   }
 
   const handleFormSubmit = async (user: User) => {
-    if (!user.id) {
-      console.error('User ID is missing. Cannot update.')
+    if (!user.uid) {
+      console.error('User UID is missing. Cannot update.')
       return
     }
     try {
-      const userRef = doc(firestoreDb, 'users', user.id)
-      const { id, ...userData } = user
-      await updateDoc(userRef, userData) // Update data di Firestore
-      onEditUser(user) // Update state lokal
+      await upsertUser({
+        uid: user.uid,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+      }).unwrap()
     } catch (error) {
       console.error('Error updating user: ', error)
     } finally {

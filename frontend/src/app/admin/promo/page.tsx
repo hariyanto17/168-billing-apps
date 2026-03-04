@@ -1,63 +1,30 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
-import {
-  collection,
-  getDocs,
-  addDoc,
-  deleteDoc,
-  updateDoc,
-  doc,
-} from 'firebase/firestore'
-import { firestoreDb } from '@/config/firebase'
+import React, { useMemo, useState } from 'react'
 import Input from '@/components/input'
 import Button from '@/components/button'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
-
-interface Promo {
-  id: string
-  name: string
-  totalHour: number
-  price: number
-  promoCode?: string
-}
+import {
+  useGetPromosQuery,
+  useUpsertPromoMutation,
+  useUpdatePromoMutation,
+  useDeletePromoMutation,
+} from '@/lib/redux/api/promoApi'
+import { CreatePromoDto, Promo } from '@shared-types/promo'
 
 const PromoManagement = () => {
-  const [promos, setPromos] = useState<Promo[]>([])
-  const [loading, setLoading] = useState(true)
-  const [newPromo, setNewPromo] = useState({
-    promoCode: '',
+  const { data: promosResponse, isLoading: loading } = useGetPromosQuery()
+  const [upsertPromo] = useUpsertPromoMutation()
+  const [updatePromo] = useUpdatePromoMutation()
+  const [deletePromo] = useDeletePromoMutation()
+
+  const [newPromo, setNewPromo] = useState<CreatePromoDto>({
     name: '',
-    totalHour: '',
-    price: '',
+    totalHour: 0,
+    price: 0,
   })
   const [editingPromo, setEditingPromo] = useState<Promo | null>(null)
   const { showSuccessAlert, showErrorAlert } = useAppDispatch()
-
-  useEffect(() => {
-    setLoading(true)
-    const fetchPromos = async () => {
-      try {
-        const promosRef = collection(firestoreDb, 'promos')
-        const snapshot = await getDocs(promosRef)
-        if (!snapshot.empty) {
-          const promosArray = snapshot.docs.map((doc) => ({
-            id: doc.id,
-            ...(doc.data() as Omit<Promo, 'id'>),
-          }))
-          setPromos(promosArray)
-        } else {
-          setPromos([]) // Handle case where there are no promos
-        }
-      } catch (error) {
-        console.error('Error fetching promos:', error)
-        showErrorAlert('Gagal memuat data promo.')
-      } finally {
-        setLoading(false)
-      }
-    }
-    fetchPromos()
-  }, [])
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target
@@ -72,14 +39,12 @@ const PromoManagement = () => {
     }
 
     try {
-      const promoData = {
+      await upsertPromo({
         name: newPromo.name,
         totalHour: Number(newPromo.totalHour),
         price: Number(newPromo.price),
-      }
-      const promosRef = collection(firestoreDb, 'promos')
-      await addDoc(promosRef, promoData)
-      setNewPromo({ name: '', totalHour: '', price: '', promoCode: '' })
+      }).unwrap()
+      setNewPromo({ name: '', totalHour: 0, price: 0 })
       showSuccessAlert('Promo berhasil ditambahkan!')
     } catch (error) {
       console.error('Error creating promo:', error)
@@ -91,8 +56,7 @@ const PromoManagement = () => {
     if (!window.confirm('Apakah Anda yakin ingin menghapus promo ini?')) return
 
     try {
-      const promoRef = doc(firestoreDb, 'promos', promoId)
-      await deleteDoc(promoRef)
+      await deletePromo(promoId).unwrap()
       showSuccessAlert('Promo berhasil dihapus.')
     } catch (error) {
       console.error('Error deleting promo:', error)
@@ -102,9 +66,8 @@ const PromoManagement = () => {
 
   const handleUpdatePromo = async (promo: Promo) => {
     try {
-      const promoRef = doc(firestoreDb, 'promos', promo.id)
-      const { id, ...promoData } = promo
-      await updateDoc(promoRef, promoData)
+      const { id, createdAt, updatedAt, ...promoData } = promo
+      await updatePromo({ id, data: promoData }).unwrap()
       setEditingPromo(null)
       showSuccessAlert('Promo berhasil diperbarui.')
     } catch (error) {
@@ -112,6 +75,8 @@ const PromoManagement = () => {
       showErrorAlert('Gagal memperbarui promo.')
     }
   }
+
+  const promos = useMemo(() => promosResponse?.data || [], [promosResponse])
 
   if (loading) {
     return <div>Loading promos...</div>
@@ -130,7 +95,7 @@ const PromoManagement = () => {
         </h2>
         <div className="mb-6">
           <p className="text-accent-silver text-sm">Promo untuk :</p>
-          <div className="flex gap-2">
+          {/* <div className="flex gap-2">
             <div
               className={`border-accent-silver text-accent-silver cursor-pointer rounded-xl border px-2 py-1 ${newPromo.promoCode === 'PS' ? 'bg-purple-500 text-white' : ''}`}
               onClick={() =>
@@ -142,7 +107,7 @@ const PromoManagement = () => {
             <div
               className={`border-accent-silver text-accent-silver cursor-pointer rounded-xl border px-2 py-1 ${newPromo.promoCode === 'standard' ? 'bg-purple-500 text-white' : ''}`}
               onClick={() =>
-                setNewPromo((prev) => ({ ...prev, promoCode: 'PS' }))
+                setNewPromo((prev) => ({ ...prev, promoCode: 'standard' }))
               }
             >
               <span className="text-xs font-semibold">standard</span>
@@ -150,12 +115,12 @@ const PromoManagement = () => {
             <div
               className={`border-accent-silver text-accent-silver cursor-pointer rounded-xl border px-2 py-1 ${newPromo.promoCode === 'vip' ? 'bg-purple-500 text-white' : ''}`}
               onClick={() =>
-                setNewPromo((prev) => ({ ...prev, promoCode: 'PS' }))
+                setNewPromo((prev) => ({ ...prev, promoCode: 'vip ' }))
               }
             >
               <span className="text-xs font-semibold">VIP</span>
             </div>
-          </div>
+          </div> */}
         </div>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <Input

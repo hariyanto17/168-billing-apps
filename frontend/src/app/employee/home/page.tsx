@@ -1,93 +1,48 @@
 'use client'
 
-import { firestoreDb } from '@/config/firebase'
-import useSocket from '@/hooks/useSocket'
-import useReservations from '@/hooks/useReservations'
-import { RootState } from '@/lib/redux/store'
-import { ProductManagement, Promo } from '@/utils/interface'
-import { collection, getDocs } from 'firebase/firestore'
-import { useEffect, useMemo, useState } from 'react'
-import { useSelector } from 'react-redux'
-import { useAppDispatch } from '@/hooks/useAppDispatch'
+import ConnectionStatus from '@/components/ConnectionStatus'
 import RelayCard from '@/components/relayCard'
+import { useAppDispatch } from '@/hooks/useAppDispatch'
+import useSocket from '@/hooks/useSocket'
+import { useGetPromosQuery } from '@/lib/redux/api/promoApi'
+import { useGetTablesQuery } from '@/lib/redux/api/tablesApi'
+import { RootState } from '@/lib/redux/store'
+import { PlayInLocation, Promo, Table } from '@shared-types/index'
+import { useMemo, useState } from 'react'
+import { useSelector } from 'react-redux'
 
 const Home = () => {
-  const [filterType, setFilterType] = useState<'PS' | 'vip2' | 'vip1'>('vip1')
-  const [tables, setTables] = useState<ProductManagement[]>([])
-  const [promos, setPromos] = useState<Promo[]>([])
+  const [filterType, setFilterType] = useState<PlayInLocation>('vip1')
 
-  const [loading, setLoading] = useState(true)
   const { currentUser } = useSelector((state: RootState) => state.user)
   const { showWarningAlert } = useAppDispatch()
 
-  // Sync reservations on mount (login)
-  useReservations()
+  // RTK Query hooks for fetching data
+  const { data: tablesData, isLoading: loadingTables } = useGetTablesQuery()
+  const { data: promosData, isLoading: loadingPromos } = useGetPromosQuery()
 
-  // Inisialisasi 3 koneksi socket untuk masing-masing tipe
-  // Pastikan Anda mengupdate hook useSocket agar menerima parameter URL
-  const { socket: socketVip1, isSocketConnected: isConnectedVip1 } = useSocket(
-    process.env.NEXT_PUBLIC_SOCKET_VIP1_URL
-  )
-  const { socket: socketVip2, isSocketConnected: isConnectedVip2 } = useSocket(
+  // WebSocket connection for VIP-2 (also used for VIP-1)
+  const { socket, isSocketConnected, reconnectAttempt } = useSocket(
     process.env.NEXT_PUBLIC_SOCKET_VIP2_URL
   )
-  const { socket: socketPS, isSocketConnected: isConnectedPS } = useSocket(
-    process.env.NEXT_PUBLIC_SOCKET_PS_URL
-  )
 
-  // Tentukan socket mana yang akan digunakan berdasarkan filterType yang aktif
+  // Connection status display based on filter type
   const currentSocketData = useMemo(() => {
-    if (filterType === 'PS')
-      return { socket: socketPS, isConnected: isConnectedPS }
-    if (filterType === 'vip2')
-      return { socket: socketVip2, isConnected: isConnectedVip2 }
-    // Default ke vip1
-    return { socket: socketVip1, isConnected: isConnectedVip1 }
-  }, [
-    filterType,
-    socketPS,
-    isConnectedPS,
-    socketVip2,
-    isConnectedVip2,
-    socketVip1,
-    isConnectedVip1,
-  ])
-
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        // Fetch tables
-        const tablesRef = collection(firestoreDb, 'tables')
-        const tablesSnapshot = await getDocs(tablesRef)
-        if (!tablesSnapshot.empty) {
-          const tablesArray = tablesSnapshot.docs
-            .map((doc) => ({
-              id: doc.id,
-              ...(doc.data() as Omit<ProductManagement, 'id'>),
-            }))
-            .sort((a, b) => a.name.localeCompare(b.name))
-          setTables(tablesArray as ProductManagement[])
-        }
-
-        // Fetch promos
-        const promosRef = collection(firestoreDb, 'promos')
-        const promosSnapshot = await getDocs(promosRef)
-        if (!promosSnapshot.empty) {
-          const promosArray = promosSnapshot.docs.map((doc) => ({
-            id: doc.id,
-            ...(doc.data() as Omit<Promo, 'id'>),
-          }))
-          setPromos(promosArray)
-        }
-      } catch (error) {
-        console.error('Error fetching data:', error)
-      } finally {
-        setLoading(false)
-      }
+    const baseData = {
+      socket,
+      isConnected: isSocketConnected,
+      reconnectAttempt,
     }
 
-    fetchData()
-  }, [])
+    if (filterType === 'ps') {
+      return { ...baseData, name: 'PlayStation' }
+    }
+    if (filterType === 'vip2') {
+      return { ...baseData, name: 'VIP 2' }
+    }
+    // VIP-1 also uses VIP-2 socket (routing handled by backend)
+    return { ...baseData, name: 'VIP 1' }
+  }, [filterType, socket, isSocketConnected, reconnectAttempt])
 
   const handleRefreshData = () => {
     if (currentSocketData.socket && currentSocketData.isConnected) {
@@ -98,10 +53,11 @@ const Home = () => {
   }
 
   const filteredTables = useMemo(() => {
-    return tables.filter((table) => table.type === filterType)
-  }, [tables, filterType])
+    const data = tablesData?.data || []
+    return data.filter((table) => table.type === filterType) || []
+  }, [tablesData, filterType])
 
-  if (loading) {
+  if (loadingTables || loadingPromos) {
     return (
       <div className="container mx-auto py-2 text-center text-white">
         Memuat data meja...
@@ -111,6 +67,13 @@ const Home = () => {
 
   return (
     <div className="container mx-auto py-2">
+      {/* Connection Status Indicator */}
+      <ConnectionStatus
+        isConnected={currentSocketData.isConnected}
+        serverName={currentSocketData.name}
+        reconnectAttempt={currentSocketData.reconnectAttempt}
+      />
+
       <div className="flex justify-between">
         <h1 className="text-accent-silver mb-8 text-center text-xl font-bold">
           Daftar Meja Biliar
@@ -121,7 +84,7 @@ const Home = () => {
       </div>
       <div className="mb-6 flex">
         <div className="flex flex-1 gap-4">
-          {(['vip1', 'vip2', 'PS'] as const).map((type) => (
+          {(['vip1', 'vip2', 'ps'] as const).map((type) => (
             <button
               key={type}
               onClick={() => setFilterType(type)}
@@ -131,7 +94,7 @@ const Home = () => {
                   : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
               }`}
             >
-              {type === 'PS'
+              {type === 'ps'
                 ? 'PlayStation'
                 : type === 'vip1'
                   ? 'VIP 1'
@@ -154,10 +117,11 @@ const Home = () => {
         {filteredTables.map((table) => (
           <RelayCard
             key={table.id}
-            tableData={table as ProductManagement}
+            tableData={table as Table}
             socket={currentSocketData.socket}
             isConnected={currentSocketData.isConnected}
-            promos={promos}
+            promos={promosData.data as Promo[]}
+            allTables={tablesData?.data as Table[]}
           />
         ))}
       </div>

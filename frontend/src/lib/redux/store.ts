@@ -5,15 +5,27 @@ import alertReducer from './slice/alertSlice'
 import cartReducer from './slice/cartSlice'
 import userReducer from './slice/userSlice'
 
-import { tuyaApi } from './api/tuyaApi'
-import { downloadPdf } from './api/downloadPdf'
+import { authApi } from './api/auth'
+import { transactionApi } from './api/transactionApi'
+import { tablesApi } from './api/tablesApi'
+import { usersApi } from './api/usersApi'
+import { promoApi } from './api/promoApi'
+import { reservationApi } from './api/reservationApi'
+import { pricingTierApi } from './api/pricingTierApi'
+import { tablePriceApi } from './api/tablePrice'
 
 const rootReducer = combineReducers({
   alert: alertReducer,
   cart: cartReducer,
   user: userReducer,
-  [tuyaApi.reducerPath]: tuyaApi.reducer,
-  [downloadPdf.reducerPath]: downloadPdf.reducer,
+  [authApi.reducerPath]: authApi.reducer,
+  [transactionApi.reducerPath]: transactionApi.reducer,
+  [tablesApi.reducerPath]: tablesApi.reducer,
+  [usersApi.reducerPath]: usersApi.reducer,
+  [promoApi.reducerPath]: promoApi.reducer,
+  [reservationApi.reducerPath]: reservationApi.reducer,
+  [pricingTierApi.reducerPath]: pricingTierApi.reducer,
+  [tablePriceApi.reducerPath]: tablePriceApi.reducer,
 })
 
 const persistConfig = {
@@ -27,11 +39,22 @@ const persistedReducer = persistReducer(persistConfig, rootReducer)
 export const store = configureStore({
   reducer: persistedReducer,
   middleware: (getDefaultMiddleware) =>
-    getDefaultMiddleware({
-      serializableCheck: false,
-    })
-      .concat(tuyaApi.middleware as any)
-      .concat(downloadPdf.middleware as any),
+    (
+      getDefaultMiddleware({
+        serializableCheck: {
+          ignoredActions: ['persist/PERSIST'],
+          ignoredPaths: ['_persist'],
+        },
+      }) as any
+    )
+      .concat(authApi.middleware)
+      .concat(transactionApi.middleware)
+      .concat(tablesApi.middleware)
+      .concat(usersApi.middleware)
+      .concat(promoApi.middleware)
+      .concat(reservationApi.middleware)
+      .concat(pricingTierApi.middleware)
+      .concat(tablePriceApi.middleware),
 })
 
 export type RootState = ReturnType<typeof store.getState>

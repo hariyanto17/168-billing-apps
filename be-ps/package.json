@@ -1,0 +1,28 @@
+{
+  "name": "be-ps",
+  "version": "1.0.0",
+  "main": "dist/app.js",
+  "author": "Hari",
+  "license": "MIT",
+  "scripts": {
+    "build": "rm -rf dist && tsc",
+    "start": "node dist/app.js",
+    "dev": "ts-node src/app.ts",
+    "postinstall": "mkdir -p node_modules/@shared-types && ln -sf ../../shared/types node_modules/@shared-types"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.3",
+    "express": "^5.2.1",
+    "joi": "^18.0.2",
+    "serialport": "^13.0.0",
+    "winston": "^3.19.0"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.7",
+    "@types/node": "^25.0.9",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.9.3"
+  }
+}

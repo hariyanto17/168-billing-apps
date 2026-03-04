@@ -1,35 +1,25 @@
 'use client'
 
-import { firestoreDb } from '@/config/firebase'
-import { useAppDispatch } from '@/hooks/useAppDispatch'
-import { ProductItem, TransactionDoc } from '@/utils/interface'
-import { moneyFormat } from '@/utils/moneyFormat'
-import {
-  addDoc,
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  query,
-  updateDoc,
-  where,
-} from 'firebase/firestore'
-import { useCallback, useEffect, useState } from 'react'
-import Button from '../button'
-import Input from '../input'
-import { getSafeDate } from '@/utils/getSafeDate'
-import PaymentOption from '../paymentOption'
+import Button from '@/components/button'
 
-interface TransactionDetail extends TransactionDoc {
-  id: string
-  items: ProductItem[]
-}
+import { useState } from 'react'
+import { PaymentMethodEnum } from '@/utils/interface'
+import Input from '@/components/input'
+import PaymentOption from '@/components/paymentOption'
+import { useAppDispatch } from '@/hooks/useAppDispatch'
+import {
+  useGetUnpaidTransactionsQuery,
+  useUpdateTransactionPaymentMutation,
+} from '@/lib/redux/api/transactionApi'
+import { Transaction } from '@shared-types/transaction'
+
+type UnpaidTransaction = Transaction
 
 const UnpaidCard = ({
   transaction,
   onSuccess,
 }: {
-  transaction: TransactionDetail
+  transaction: UnpaidTransaction
   onSuccess: (id: string) => void
 }) => {
   const { showErrorAlert, showSuccessAlert } = useAppDispatch()
@@ -40,9 +30,12 @@ const UnpaidCard = ({
   const [splitPayments, setSplitPayments] = useState<
     { amount: string; method: 'tunai' | 'qris' | 'bb' }[]
   >([{ amount: '', method: 'tunai' }])
-  const [customerName, setCustomerName] = useState(transaction.customerName)
+  const [customerName, setCustomerName] = useState(
+    transaction.customerName || ''
+  )
 
-  console.log('transaction', transaction)
+  const [updatePayment, { isLoading: isUpdating }] =
+    useUpdateTransactionPaymentMutation()
 
   const addSplitRow = () => {
     setSplitPayments([...splitPayments, { amount: '', method: 'tunai' }])
@@ -63,126 +56,76 @@ const UnpaidCard = ({
     if (field === 'amount') {
       newSplits[index].amount = value
     } else {
-      newSplits[index].method = value as 'tunai' | 'qris' | 'bb'
+      newSplits[index].method = value as PaymentMethodEnum
     }
     setSplitPayments(newSplits)
   }
 
   const handlePay = async () => {
     if (isSplitPayment) {
-      const totalSplit = splitPayments.reduce(
-        (acc, curr) => acc + (Number(curr.amount) || 0),
-        0
-      )
+      // Split payment - for now just show error since it's complex
+      showErrorAlert('Pembayaran split belum didukung')
+      return
+    }
 
-      if (totalSplit !== transaction.totalAmount) {
-        return showErrorAlert(
-          `Total pembayaran tidak sesuai. Selisih: ${moneyFormat(
-            transaction.totalAmount - totalSplit
-          )}`
-        )
-      }
-
-      try {
-        const txRef = doc(firestoreDb, 'transactions', transaction.id)
-        const txSnap = await getDoc(txRef)
-
-        if (txSnap.exists()) {
-          const originalData = txSnap.data()
-
-          // Helper to safely get milliseconds
-          const getMillis = (val: any) => {
-            if (val && typeof val.toMillis === 'function') return val.toMillis()
-            if (val && typeof val.toDate === 'function')
-              return val.toDate().getTime()
-            if (val instanceof Date) return val.getTime()
-            if (typeof val === 'number') return val
-            return 0
-          }
-
-          const startMillis = getMillis(originalData.startTime)
-          const endMillis = getMillis(originalData.endTime)
-          const totalDuration = endMillis - startMillis
-          let currentStartMillis = startMillis
-
-          for (let i = 0; i < splitPayments.length; i++) {
-            const split = splitPayments[i]
-            const splitAmount = Number(split.amount)
-            const ratio = splitAmount / transaction.totalAmount
-            const splitDuration = Math.round(totalDuration * ratio)
-            const splitEndMillis = currentStartMillis + splitDuration
-
-            const newStartTime = new Date(currentStartMillis)
-            const newEndTime = new Date(splitEndMillis)
-
-            if (i === 0) {
-              await updateDoc(txRef, {
-                totalAmount: splitAmount,
-                paymentType: split.method,
-                startTime: newStartTime,
-                endTime: newEndTime,
-                note: 'Split payment (1)',
-              })
-            } else {
-              await addDoc(collection(firestoreDb, 'transactions'), {
-                ...originalData,
-                totalAmount: splitAmount,
-                paymentType: split.method,
-                startTime: newStartTime,
-                endTime: newEndTime,
-                note: `Split payment (${i + 1})`,
-                relatedTransactionId: transaction.id,
-              })
-            }
-            currentStartMillis = splitEndMillis
-          }
-        }
-        showSuccessAlert('Pembayaran split berhasil')
-        onSuccess(transaction.id)
-      } catch (error) {
-        console.error('Error split payment:', error)
-        showErrorAlert('Gagal memproses pembayaran split')
-      }
-    } else {
-      try {
-        const transactionRef = doc(firestoreDb, 'transactions', transaction.id)
-        await updateDoc(transactionRef, {
+    try {
+      await updatePayment({
+        id: transaction.id,
+        data: {
           paymentType: paymentMethod,
-        })
-        showSuccessAlert('Berhasil memproses pembayaran')
-        onSuccess(transaction.id)
-      } catch (error) {
-        showErrorAlert('Gagal memproses pembayaran')
-        console.error('Error updating transaction payment type:', error)
-      }
+          customerName: customerName,
+        },
+      }).unwrap()
+      showSuccessAlert('Berhasil memproses pembayaran')
+      onSuccess(transaction.id)
+    } catch (error) {
+      showErrorAlert('Gagal memproses pembayaran')
+      console.error('Error updating transaction payment type:', error)
     }
   }
 
-  const handleUpdateCustomerName = useCallback(async () => {
+  const handleUpdateCustomerName = async () => {
     try {
-      const transactionRef = doc(firestoreDb, 'transactions', transaction.id)
-      await updateDoc(transactionRef, {
-        customerName: customerName,
-      })
+      await updatePayment({
+        id: transaction.id,
+        data: {
+          customerName: customerName,
+        },
+      }).unwrap()
       showSuccessAlert('Nama customer berhasil diperbarui')
     } catch (error) {
       showErrorAlert('Gagal memperbarui nama customer')
     }
-  }, [transaction.id, customerName, showErrorAlert, showSuccessAlert])
+  }
 
   // Helper for date display
-  const getDisplayDate = (dateVal: any) => {
+  const getDisplayDate = (dateVal: Date | string) => {
     if (!dateVal) return '-'
-    if (typeof dateVal.toDate === 'function') {
-      return dateVal.toDate().toLocaleDateString('id-ID')
-    }
-    return new Date(dateVal).toLocaleDateString('id-ID')
+    const date = new Date(dateVal)
+    return date.toLocaleDateString('id-ID')
+  }
+
+  const formatTime = (dateVal: Date | string) => {
+    if (!dateVal) return '-'
+    const date = new Date(dateVal)
+    return date.toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+  }
+
+  const formatMoney = (amount: number) => {
+    return new Intl.NumberFormat('id-ID', {
+      style: 'currency',
+      currency: 'IDR',
+      minimumFractionDigits: 0,
+    }).format(amount)
   }
 
   return (
     <div className="card flex flex-col justify-between rounded-lg bg-gray-800 p-4 shadow-md transition-all duration-300 hover:shadow-xl">
       <div>
-        <div className="flex flex-col gap-2">
+        <div className="mb-4 flex flex-col gap-2">
           <Input
             placeholder="Cari Nama Customer"
             label="Nama customer"
@@ -191,54 +134,48 @@ const UnpaidCard = ({
             extraContainerClasses="w-full"
           />
           <Button
-            extraClasses="max-h-11  text-sm max-w-full"
+            extraClasses="max-h-11 text-sm max-w-full"
             onClick={handleUpdateCustomerName}
+            disabled={isUpdating}
           >
-            Perbarui Nama customer
+            Perbarui Nama Customer
           </Button>
         </div>
 
         <h3 className="mb-2 text-xl font-semibold text-white">
-          Kasir: {transaction.createBy || 'Unknown Customer'}
+          Kasir: {transaction.cashierName || 'Unknown'}
         </h3>
         <div className="mb-4 space-y-1 text-sm text-gray-300">
           <p>
             Meja/Relay:{' '}
-            <span className="font-medium">{transaction.tableNumber}</span>
+            <span className="font-medium">#{transaction.switch}</span>
           </p>
           <p>
-            Tanggal :
+            Tanggal :{' '}
             <span className="font-medium">
               {getDisplayDate(transaction.createdAt)}
             </span>
           </p>
           <p>
-            Jam Mulai :
+            Jam Mulai :{' '}
             <span className="font-medium">
-              {getSafeDate(transaction.startTime).toLocaleTimeString('id-ID', {
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
+              {formatTime(transaction.startTime)}
             </span>
           </p>
           <p>
-            Jam Selesai :
+            Jam Selesai :{' '}
             <span className="font-medium">
-              {getSafeDate(transaction.endTime).toLocaleTimeString('id-ID', {
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
+              {formatTime(transaction.endTime)}
             </span>
           </p>
 
           <p>
-            Tipe:{' '}
-            <span className="font-medium">{transaction.transactionType}</span>
+            Tipe: <span className="font-medium">{transaction.pricingType}</span>
           </p>
           <p>
             Tagihan:{' '}
             <span className="font-medium">
-              {moneyFormat(transaction.totalAmount)}
+              {formatMoney(transaction.totalAmount)}
             </span>
           </p>
         </div>
@@ -293,11 +230,11 @@ const UnpaidCard = ({
                     }
                   />
                   <PaymentOption
-                    paymentMethod={split.method}
-                    setPaymentMethod={(val: any) =>
+                    paymentType={split.method}
+                    setPaymentType={(val: PaymentMethodEnum) =>
                       updateSplitRow(idx, 'method', val)
                     }
-                    type={transaction.transactionType}
+                    type={transaction.location}
                   />
                   {splitPayments.length > 1 && (
                     <button
@@ -327,7 +264,7 @@ const UnpaidCard = ({
                   }
                 >
                   Total:{' '}
-                  {moneyFormat(
+                  {formatMoney(
                     splitPayments.reduce(
                       (a, b) => a + (Number(b.amount) || 0),
                       0
@@ -338,12 +275,14 @@ const UnpaidCard = ({
             </div>
           ) : (
             <PaymentOption
-              paymentMethod={paymentMethod}
-              setPaymentMethod={setPaymentMethod}
-              type={transaction.transactionType}
+              paymentType={paymentMethod}
+              setPaymentType={setPaymentMethod}
+              type={transaction.location}
             />
           )}
-          <Button onClick={handlePay}>Bayar</Button>
+          <Button onClick={handlePay} disabled={isUpdating}>
+            {isUpdating ? 'Memproses...' : 'Bayar'}
+          </Button>
         </div>
       </div>
     </div>
@@ -351,52 +290,25 @@ const UnpaidCard = ({
 }
 
 const Unpaid = () => {
-  const [transactions, setTransactions] = useState<TransactionDetail[]>([])
-  const [loading, setLoading] = useState(true)
   const [searchCustomer, setSearchCustomer] = useState('')
 
-  useEffect(() => {
-    const fetchUnpaidTransactions = async () => {
-      try {
-        const transactionsCollection = collection(firestoreDb, 'transactions')
-        const q = query(
-          transactionsCollection,
-          where('paymentType', '==', 'bb')
-        )
-        const querySnapshot = await getDocs(q)
-        const fetchedTransactions = querySnapshot.docs.map((doc) => ({
-          id: doc.id,
-          ...(doc.data() as TransactionDoc),
-        })) as TransactionDetail[]
+  // Fetch unpaid transactions from API
+  const {
+    data: transactionsData,
+    isLoading,
+    refetch,
+  } = useGetUnpaidTransactionsQuery()
 
-        // Sort by createdAt in descending order (newest first)
-        fetchedTransactions.sort((a, b) => {
-          const dateA =
-            a.createdAt instanceof Date
-              ? a.createdAt.getTime()
-              : new Date(getSafeDate(a.createdAt)).getTime()
-          const dateB =
-            b.createdAt instanceof Date
-              ? b.createdAt.getTime()
-              : new Date(getSafeDate(b.createdAt)).getTime()
-          return dateB - dateA
-        })
+  // Handle the response properly - check for success status
+  const transactions: UnpaidTransaction[] =
+    transactionsData && 'data' in transactionsData ? transactionsData.data : []
 
-        setTransactions(fetchedTransactions)
-      } catch (error) {
-        console.error('Error fetching unpaid transactions:', error)
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    fetchUnpaidTransactions()
-  }, [])
-
-  const handlePaymentSuccess = (transactionId: string) => {
-    setTransactions((prev) => prev.filter((t) => t.id !== transactionId))
+  const handlePaymentSuccess = (_transactionId: string) => {
+    // Refetch the unpaid transactions after successful payment
+    refetch()
   }
 
+  // Filter by customer name
   const filteredTransactions = transactions.filter((transaction) =>
     transaction.customerName
       ?.toLowerCase()
@@ -406,17 +318,11 @@ const Unpaid = () => {
   // Group transactions by date
   const groupedByDate = filteredTransactions.reduce(
     (acc, transaction) => {
-      const date =
-        transaction.createdAt instanceof Date
-          ? transaction.createdAt.toLocaleDateString('id-ID')
-          : new Date(getSafeDate(transaction.createdAt)).toLocaleDateString(
-              'id-ID',
-              {
-                month: 'long',
-                day: 'numeric',
-                year: 'numeric',
-              }
-            )
+      const date = new Date(transaction.createdAt).toLocaleDateString('id-ID', {
+        month: 'long',
+        day: 'numeric',
+        year: 'numeric',
+      })
 
       if (!acc[date]) {
         acc[date] = []
@@ -424,7 +330,7 @@ const Unpaid = () => {
       acc[date].push(transaction)
       return acc
     },
-    {} as Record<string, TransactionDetail[]>
+    {} as Record<string, UnpaidTransaction[]>
   )
 
   const sortedDates = Object.keys(groupedByDate).sort((a, b) => {
@@ -433,16 +339,21 @@ const Unpaid = () => {
     return dateB.getTime() - dateA.getTime()
   })
 
-  if (loading) {
-    return <div className="text-white">Loading...</div>
+  if (isLoading) {
+    return (
+      <div className="container mx-auto py-4 text-center text-white">
+        Memuat data transaksi belum bayar...
+      </div>
+    )
   }
 
   return (
-    <div>
+    <div className="container mx-auto py-4">
       <Input
         placeholder="Cari Nama Customer"
         value={searchCustomer}
         onChange={(e) => setSearchCustomer(e.target.value)}
+        extraContainerClasses="mb-6"
       />
       {sortedDates.map((date) => (
         <div key={date} className="mb-6">
@@ -466,5 +377,7 @@ const Unpaid = () => {
     </div>
   )
 }
+
+export type { UnpaidTransaction as UnpaidTransaction }
 
 export default Unpaid

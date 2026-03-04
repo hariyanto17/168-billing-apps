@@ -3,143 +3,74 @@
 import DailyIncomeBarChart from '@/components/DailyIncomeBarChart'
 import HourlyVisitsChart from '@/components/HourlyVisitsChart'
 import PopularTableBarChart from '@/components/PopularTableBarChart'
-import { firestoreDb } from '@/config/firebase'
-import { RootState } from '@/lib/redux/store'
-import { getSafeDate } from '@/utils/getSafeDate'
-import { ProductItem, TransactionDoc } from '@/utils/interface'
-import { collection, getDocs, query, where } from 'firebase/firestore'
-import { useCallback, useEffect, useState } from 'react'
-import { useSelector } from 'react-redux'
-
-interface TransactionDetail extends TransactionDoc {
-  id: string
-  items: ProductItem[]
-}
+import DayOfWeekVisitsChart from '@/components/DayOfWeekVisitsChart'
+import { useGetTransactionsQuery } from '@/lib/redux/api/transactionApi'
+import { TransactionDoc } from '@/utils/interface'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 const Analysis = () => {
-  const [transactions, setTransactions] = useState<TransactionDetail[]>([])
-  const [isLoading, setIsLoading] = useState(false)
-  const [averageDailyIncome, setAverageDailyIncome] = useState(0)
-  const { currentUser: user } = useSelector((state: RootState) => state.user)
   const [showLanscapeAllert, setShowLanscapeAllert] = useState(false)
 
+  // Calculate date range (1 month ago)
+  const oneMonthAgo = useMemo(() => {
+    const date = new Date()
+    date.setMonth(date.getMonth() - 1)
+    date.setHours(0, 0, 0, 0)
+    return date.toISOString().split('T')[0]
+  }, [])
+
+  const today = useMemo(() => {
+    return new Date().toISOString().split('T')[0]
+  }, [])
+
+  // Fetch transactions from PostgreSQL API
+  const { data, isLoading } = useGetTransactionsQuery({
+    startDate: oneMonthAgo,
+    endDate: today,
+  })
+
+  // Transform PostgreSQL data to chart-compatible format
+  const transactions = useMemo(() => {
+    if (!data?.data) return []
+
+    return data.data.map(
+      (trx): TransactionDoc => ({
+        ...trx,
+        // Map PostgreSQL fields to Firebase-compatible fields for charts
+        transactionType: trx.location,
+        createBy: trx.cashierName,
+        tableNumber: trx.switch,
+        // Ensure dates are Date objects
+        createdAt: trx.createdAt ? new Date(trx.createdAt) : new Date(),
+        startTime: trx.startTime ? new Date(trx.startTime) : new Date(),
+        endTime: trx.endTime ? new Date(trx.endTime) : new Date(),
+      })
+    )
+  }, [data])
+
   useEffect(() => {
-    if (setShowLanscapeAllert) {
-      setTimeout(() => {
+    const checkOrientation = () => {
+      if (window.innerHeight > window.innerWidth && window.innerWidth < 768) {
+        setShowLanscapeAllert(true)
+      } else {
+        setShowLanscapeAllert(false)
+      }
+    }
+
+    checkOrientation()
+    window.addEventListener('resize', checkOrientation)
+
+    return () => window.removeEventListener('resize', checkOrientation)
+  }, [])
+
+  useEffect(() => {
+    if (showLanscapeAllert) {
+      const timer = setTimeout(() => {
         setShowLanscapeAllert(false)
       }, 3000)
+      return () => clearTimeout(timer)
     }
   }, [showLanscapeAllert])
-
-  const fetchTransactions = useCallback(async () => {
-    if (!user) return
-
-    setIsLoading(true)
-    try {
-      const transactionsCollection = collection(firestoreDb, 'transactions')
-
-      const oneMonthAgo = new Date()
-      oneMonthAgo.setMonth(oneMonthAgo.getMonth() - 1)
-      oneMonthAgo.setHours(0, 0, 0, 0)
-
-      let transactionsQuery
-
-      if (user.role === 'admin') {
-        transactionsQuery = query(
-          transactionsCollection,
-          where('createdAt', '>=', oneMonthAgo)
-        )
-      } else {
-        transactionsQuery = query(
-          transactionsCollection,
-          where('createBy', '==', user.name),
-          where('createdAt', '>=', oneMonthAgo)
-        )
-      }
-
-      const querySnapshot = await getDocs(transactionsQuery)
-      let fetchedTransactions = querySnapshot.docs
-        .map((doc) => ({
-          id: doc.id,
-          ...(doc.data() as TransactionDoc),
-        }))
-        // membersihkan data yang totalAmount null, undefined atau 0
-        .filter(
-          (trx) =>
-            trx.totalAmount !== null &&
-            trx.totalAmount !== undefined &&
-            trx.totalAmount !== 0
-        )
-        // Membersihkan data yang tidak memiliki startTime atau endTime
-        .filter((trx) => trx.startTime && trx.endTime) as TransactionDetail[]
-
-      // Filter berdasarkan jumlah transaksi harian
-      // Hitung rata-rata transaksi per hari
-      const transactionsByDate: Record<string, TransactionDetail[]> = {}
-      fetchedTransactions.forEach((trx) => {
-        const dateKey =
-          trx.createdAt instanceof Date
-            ? trx.createdAt.toLocaleDateString('id-ID')
-            : new Date(getSafeDate(trx.createdAt)).toLocaleDateString('id-ID')
-
-        if (!transactionsByDate[dateKey]) {
-          transactionsByDate[dateKey] = []
-        }
-        transactionsByDate[dateKey].push(trx)
-      })
-
-      const dailyTransactionCounts = Object.values(transactionsByDate).map(
-        (txs) => txs.length
-      )
-      const averageTransactionsPerDay =
-        dailyTransactionCounts.length > 0
-          ? dailyTransactionCounts.reduce((a, b) => a + b, 0) /
-            dailyTransactionCounts.length
-          : 0
-
-      const threshold = averageTransactionsPerDay * 0.5
-
-      // Filter transaksi berdasarkan threshold
-      const validDates = Object.entries(transactionsByDate)
-        .filter(([, txs]) => txs.length >= threshold)
-        .map(([date]) => date)
-
-      fetchedTransactions = fetchedTransactions.filter((trx) => {
-        const dateKey =
-          trx.createdAt instanceof Date
-            ? trx.createdAt.toLocaleDateString('id-ID')
-            : new Date(getSafeDate(trx.createdAt)).toLocaleDateString('id-ID')
-        return validDates.includes(dateKey)
-      })
-
-      // Hitung rata-rata pendapatan harian
-      const incomeByDate: Record<string, number> = {}
-      fetchedTransactions.forEach((trx) => {
-        const dateKey =
-          trx.createdAt instanceof Date
-            ? trx.createdAt.toLocaleDateString('id-ID')
-            : new Date(getSafeDate(trx.createdAt)).toLocaleDateString('id-ID')
-        incomeByDate[dateKey] = (incomeByDate[dateKey] || 0) + trx.totalAmount
-      })
-
-      const dailyIncomes = Object.values(incomeByDate)
-      const avgIncome =
-        dailyIncomes.length > 0
-          ? dailyIncomes.reduce((a, b) => a + b, 0) / dailyIncomes.length
-          : 0
-
-      setAverageDailyIncome(avgIncome)
-      setTransactions(fetchedTransactions)
-    } catch (error) {
-      console.error('Error fetching transactions: ', error)
-    } finally {
-      setIsLoading(false)
-    }
-  }, [user])
-
-  useEffect(() => {
-    fetchTransactions()
-  }, [fetchTransactions])
 
   if (isLoading) {
     return <div className="text-center text-xl">Loading analysis...</div>
@@ -167,6 +98,7 @@ const Analysis = () => {
       <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
         <DailyIncomeBarChart transactions={transactions} />
         <HourlyVisitsChart transactions={transactions} />
+        <DayOfWeekVisitsChart transactions={transactions} />
         <PopularTableBarChart
           transactions={transactions}
           transactionType="PS"

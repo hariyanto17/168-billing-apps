@@ -5,15 +5,18 @@ import { RootState } from '@/lib/redux/store'
 import { useEffect, useState } from 'react'
 import { useSelector } from 'react-redux'
 import ActionButtons from './ActionButtons'
-import { PaymentOptionType, RelayCardProps } from './interfce'
+import { RelayCardProps } from './interfce'
+import { getValidTransferTargets } from '@shared-types/table'
 import PaymentForm from './paymentForm'
 import RelayCardDisplay from './RelayCardDisplay'
+import { PaymentOption, PaymentType, ControlRelay } from '@shared-types/index'
 
 const RelayCard = ({
   tableData,
   socket,
   isConnected,
   promos,
+  allTables,
 }: RelayCardProps) => {
   const { name, pricingTiers, type, id, switch: relaySwitch } = tableData
   const { currentUser: user } = useSelector((state: RootState) => state.user)
@@ -25,13 +28,11 @@ const RelayCard = ({
   const [showPaymentForm, setShowPaymentForm] = useState(false)
   const [isAddingTime, setIsAddingTime] = useState(false)
   const [isTransferring, setIsTransferring] = useState(false)
-  const [paymentMethod, setPaymentMethod] = useState<'tunai' | 'qris' | 'bb'>(
-    'tunai'
-  )
-  const [paymentOption, setPaymentOption] = useState<PaymentOptionType>('now')
+  const [paymentType, setPaymentType] = useState<PaymentType>('bb')
+  const [paymentOption, setPaymentOption] = useState<PaymentOption>('now')
   const [selectedPromoId, setSelectedPromoId] = useState<string | null>(null)
   const [selectedDuration, setSelectedDuration] = useState<number | 'open'>(0)
-  const [targetRelay, setTargetRelay] = useState<number | ''>('')
+  const [targetTableId, setTargetTableId] = useState<string | ''>('')
   const [status, setStatus] = useState<'off' | 'on'>('off')
   const [hourlyRate, setHourlyRate] = useState(0)
   const [currentPayment, setCurrentPayment] = useState(0)
@@ -42,8 +43,6 @@ const RelayCard = ({
     if (!socket) {
       return
     }
-
-    const key = `relay${relaySwitch}Update`
 
     // Add universal wildcard listener for debugging
     const handleAllEvents = (event: any, ...args: any[]) => {
@@ -73,13 +72,13 @@ const RelayCard = ({
       }
     }
 
-    socket.on(key, handleSocketData)
+    socket.on(id, handleSocketData)
 
     return () => {
-      socket.off(key, handleSocketData)
+      socket.off(id, handleSocketData)
       socket.offAny(handleAllEvents)
     }
-  }, [socket, relaySwitch, type])
+  }, [socket, id, type])
 
   // Request initial state setelah listeners siap
   useEffect(() => {
@@ -95,30 +94,35 @@ const RelayCard = ({
   const emitSocketEvent = (
     targetStatus: boolean,
     duration: number,
-    isExtension = false
+    isExtension: boolean = false
   ) => {
-    if (socket && isConnected) {
-      const data = {
-        customerName,
-        relay: relaySwitch,
-        on: targetStatus,
-        duration: duration,
-        paymentType: paymentMethod,
-        transactionType: type,
-        createBy: user.name,
-        paymentOption,
-        pricingTiers,
-        promos,
-        selectedPromoId,
-        tableId: id,
-        isExtension,
-        previousTransactionId: undefined,
-      }
-
-      socket.emit('control_relay', data)
-    } else {
-      showWarningAlert('Koneksi ke server terputus.')
+    if (!socket) {
+      showWarningAlert('Socket belum diinisialisasi. Silakan refresh halaman.')
+      return
     }
+
+    if (!isConnected) {
+      showWarningAlert('Koneksi ke server terputus. Menunggu reconnect...')
+      return
+    }
+
+    const data: ControlRelay = {
+      on: targetStatus,
+      cashierName: user.name,
+      customerName,
+      relay: relaySwitch,
+      duration: duration,
+      paymentType,
+      location: type,
+      paymentOption,
+      selectedPromoId,
+      tableId: id,
+      isExtension,
+      promos,
+      pricingTiers,
+    }
+
+    socket.emit('control_relay', data)
   }
 
   const handleStartPayNow = () => {
@@ -133,7 +137,7 @@ const RelayCard = ({
     const durationInMs =
       selectedDuration === 'open'
         ? Infinity
-        : selectedDuration * 3600 * 1000 + (type === 'PS' ? BOOT_TIME_MS : 0)
+        : selectedDuration * 3600 * 1000 + (type === 'ps' ? BOOT_TIME_MS : 0)
 
     setShowPaymentForm(false)
     emitSocketEvent(true, durationInMs)
@@ -170,22 +174,24 @@ const RelayCard = ({
   }
 
   const handleTransfer = () => {
-    if (!targetRelay) {
+    if (!targetTableId) {
       return showErrorAlert('Pilih meja tujuan.')
     }
-
-    console.log('targetRelay', socket , isConnected)
-
-    if (socket && isConnected) {
-      socket.emit('transfer_relay', {
-        fromRelay: relaySwitch,
-        toRelay: Number(targetRelay),
-      })
-      setIsTransferring(false)
-      setTargetRelay('')
-    } else {
-      showWarningAlert('Koneksi ke server terputus.')
+    if (!socket) {
+      showWarningAlert('Socket belum diinisialisasi. Silakan refresh halaman.')
+      return
     }
+    if (!isConnected) {
+      showWarningAlert('Koneksi ke server terputus. Menunggu reconnect...')
+      return
+    }
+
+    socket.emit('transfer_table', {
+      fromTableId: id,
+      toTableId: targetTableId,
+    })
+    setIsTransferring(false)
+    setTargetTableId('')
   }
 
   return (
@@ -218,8 +224,8 @@ const RelayCard = ({
               setSelectedDuration={setSelectedDuration}
               paymentOption={paymentOption}
               setPaymentOption={setPaymentOption}
-              paymentMethod={paymentMethod}
-              setPaymentMethod={setPaymentMethod}
+              paymentType={paymentType}
+              setPaymentType={setPaymentType}
               promos={promos}
               handleTurnOn={handleStartPayNow}
               type={type}
@@ -246,13 +252,17 @@ const RelayCard = ({
               setSelectedDuration={setSelectedDuration}
               setSelectedPromoId={setSelectedPromoId}
               handleAddTime={handleAddTime}
-              targetRelay={targetRelay}
-              setTargetRelay={setTargetRelay}
+              targetTableId={targetTableId}
+              setTargetTableId={setTargetTableId}
+              validTransferTargets={getValidTransferTargets(
+                tableData,
+                allTables
+              )}
               handleTransfer={handleTransfer}
               relayNumber={relaySwitch}
               paymentOption={paymentOption}
-              paymentMethod={paymentMethod}
-              setPaymentMethod={setPaymentMethod}
+              paymentType={paymentType}
+              setPaymentType={setPaymentType}
               type={type}
               handleTurnOff={handleTurnOff}
             />

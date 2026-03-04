@@ -1,12 +1,12 @@
 'use client'
 
-import { ProductItem, TransactionDoc } from '@/utils/interface'
+import { TransactionDoc, getSafeDate } from '@/utils/interface'
 import * as d3 from 'd3'
 import { useEffect, useRef, useState } from 'react'
 
 interface TransactionDetail extends TransactionDoc {
   id: string
-  items: ProductItem[]
+  items?: any[]
 }
 
 interface HourlyVisitsChartProps {
@@ -46,6 +46,19 @@ const HourlyVisitsChart = ({ transactions }: HourlyVisitsChartProps) => {
     return () => resizeObserver.disconnect()
   }, [])
 
+  // Helper to get Date from transaction (handles both Firebase Timestamp and regular Date)
+  const getTrxDate = (dateValue: Date | string | undefined): Date => {
+    if (!dateValue) return new Date()
+    // If it's a Firebase Timestamp (has toDate method)
+    if (typeof dateValue === 'object' && 'toDate' in dateValue) {
+      return (dateValue as any).toDate()
+    }
+    // If it's already a Date object
+    if (dateValue instanceof Date) return dateValue
+    // If it's a string or number
+    return new Date(dateValue)
+  }
+
   useEffect(() => {
     if (
       !transactions ||
@@ -73,9 +86,12 @@ const HourlyVisitsChart = ({ transactions }: HourlyVisitsChartProps) => {
     })
 
     transactions.forEach((trx) => {
-      const startHour = trx.startTime.toDate().getHours()
-      const endHour = trx.endTime.toDate().getHours()
-      const type = trx.transactionType as 'PS' | 'vip1' | 'vip2'
+      const startHour = getTrxDate(trx.startTime).getHours()
+      const endHour = getTrxDate(trx.endTime).getHours()
+      const type = (trx.transactionType || trx.location) as
+        | 'PS'
+        | 'vip1'
+        | 'vip2'
 
       for (let hour = startHour; hour <= endHour; hour++) {
         if (hourCounts[type] && hourCounts[type].hasOwnProperty(hour)) {

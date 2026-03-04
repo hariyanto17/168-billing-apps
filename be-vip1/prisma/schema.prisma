@@ -1,0 +1,197 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  admin
+  employee
+}
+
+// transaction enum
+enum PlayInLocation {
+  ps
+  vip1
+  vip2
+}
+
+enum PaymentType {
+  tunai
+  qris
+  bb // belum bayah
+}
+
+enum PaymentOption {
+  now
+  later
+}
+
+enum pricingType {
+  hourly
+  promo
+}
+
+model Transaction {
+  id              String         @id @default(uuid())
+  cashierName     String
+  customerName    String
+  switch          Int
+  startTime       DateTime
+  endTime         DateTime
+  durationSeconds Int
+  paymentType     PaymentType    @default(bb)
+  paymentOption   PaymentOption  @default(later)
+  pricingType     pricingType    @default(hourly)
+  location        PlayInLocation
+  promoId         String?
+  tableId         String
+  totalAmount     Int
+  note            String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  promo    Promo?    @relation(fields: [promoId], references: [id])
+  table    Tables    @relation(fields: [tableId], references: [id])
+  payments Payment[]
+
+  @@index([paymentType])
+  @@index([cashierName])
+}
+
+model Payment {
+  id          String      @id @default(uuid())
+  paymentType PaymentType
+  amount      Int
+  createdAt   DateTime    @default(now())
+
+  transactionId String
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+}
+
+model User {
+  id        String   @id @default(uuid())
+  uid       String?  @unique // Optional for backward compatibility
+  email     String   @unique
+  password  String // Hashed password
+  name      String
+  role      Role
+  isActive  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Tables {
+  id                String             @id @default(uuid())
+  name              String
+  switch            Int
+  type              PlayInLocation
+  tablePricingTiers TablePricingTier[]
+  tablePromos       TablePromo[]
+  transactions      Transaction[]
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  reservations      Reservations[]
+}
+
+model PricingTier {
+  id                String             @id @default(uuid())
+  name              String
+  fromHour          Int
+  toHour            Int
+  price             Int
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  tablePricingTiers TablePricingTier[]
+}
+
+model TablePricingTier {
+  id            String      @id @default(uuid())
+  tableId       String
+  pricingTierId String
+  table         Tables      @relation(fields: [tableId], references: [id])
+  pricingTier   PricingTier @relation(fields: [pricingTierId], references: [id])
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
+
+model Promo {
+  id           String        @id @default(uuid())
+  name         String
+  totalHour    Int
+  price        Int
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  tablePromos  TablePromo[]
+  transactions Transaction[]
+}
+
+model TablePromo {
+  id        String   @id @default(uuid())
+  tableId   String
+  promoId   String
+  table     Tables   @relation(fields: [tableId], references: [id])
+  promo     Promo    @relation(fields: [promoId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum ReservationStatus {
+  pending
+  active
+  completed
+  cancelled
+}
+
+model Reservations {
+  id           String            @id @default(uuid())
+  autoTurnOn   Boolean           @default(false)
+  createBy     String
+  createdAt    DateTime          @default(now())
+  customerName String
+  phoneNumber  String
+  startTime    Int // Hour of day (0-23)
+  totalHours   Int
+  status       ReservationStatus @default(pending)
+  notes        String?
+  location     String            @default("vip1") // ps, vip1, vip2
+  updatedAt    DateTime          @updatedAt
+
+  tableId String
+  table   Tables @relation(fields: [tableId], references: [id])
+
+  @@index([startTime])
+  @@index([status])
+  @@index([createBy])
+}
+
+enum SuggestionStatus {
+  I // Belum ditinjau
+  G // Saran positif & perlu ditindaklanjuti
+  B // Kritik tidak konstruktif & tidak perlu ditindaklanjuti
+  D // Saran positif & sudah ditindaklanjuti
+}
+
+model Suggestion {
+  id         String           @id @default(uuid())
+  name       String
+  suggestion String
+  createIn   String           @default("umum") // umum, admin, employee
+  status     SuggestionStatus @default(I)
+  reviewBy   String?
+  reviewAt   DateTime?
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  @@index([status])
+  @@index([createIn])
+}

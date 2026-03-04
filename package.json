@@ -1,0 +1,24 @@
+{
+  "name": "168-billing-apps-root",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently -k -p \"[{name}]\" -n \"VIP1,VIP2,PS,FRONTEND\" -c \"yellow.bold,cyan.bold,magenta.bold,green.bold\" \"npm run dev:vip1\" \"npm run dev:vip2\" \"npm run dev:ps\" \"npm run dev:frontend\"",
+    "dev:vip1": "cd be-vip1 && npm run dev",
+    "dev:vip2": "cd be-vip2 && npm run dev",
+    "dev:ps": "cd be-ps && npm run dev",
+    "dev:frontend": "cd frontend-employee && npm run dev",
+    "dev:backend": "concurrently -k -p \"[{name}]\" -n \"VIP1,VIP2,PS\" -c \"yellow.bold,cyan.bold,magenta.bold\" \"npm run dev:vip1\" \"npm run dev:vip2\" \"npm run dev:ps\"",
+    "install:all": "npm install && cd be-vip1 && npm install && cd ../be-vip2 && npm install && cd ../be-ps && npm install && cd ../frontend-employee && npm install",
+    "build:all": "cd be-vip1 && npm run build && cd ../be-vip2 && npm run build && cd ../be-ps && npm run build && cd ../frontend-employee && npm run build",
+    "prisma:generate": "cd be-vip1 && npx prisma generate",
+    "prisma:migrate": "cd be-vip1 && npx prisma migrate dev",
+    "prisma:studio": "cd be-vip1 && npx prisma studio"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  },
+  "description": "Billing application for VIP-1, VIP-2 and PS billiard rooms",
+  "author": "Hari",
+  "license": "MIT"
+}

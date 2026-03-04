@@ -1,45 +1,56 @@
-import { FieldValue, Timestamp } from 'firebase/firestore'
-
-export interface UserDocs {
-  uid: string
-  name: string
-  email: string
-  role: 'admin' | 'employee'
-  isActive: boolean
+export interface ApiResponseSuccess<T, M = null> {
+  status: "success";
+  message: string;
+  data: T;
+  meta?: M;
 }
 
-export interface Product {
+export interface ApiResponseError {
+  status: "error";
+  code: string;
+  message: string;
+}
+
+export type ApiResponse<T, M = null> = ApiResponseSuccess<T, M> | ApiResponseError;
+
+export type PaymentMethodEnum = "tunai" | "qris" | "bb";
+export type TransactionType = 'ps' | 'vip1' | 'vip2'
+export type PaymentOptionType = "now" | "later";
+
+import { PricingTier } from '@shared-types/pricingTier'
+
+
+export interface Table {
   id: string
   name: string
-  description?: string
-  image?: string
-  price: number
-  stock: number
-  createdAt: number
-  updatedAt: number
-}
-
-export type newProduct = Omit<Product, 'id' | 'createdAt' | 'updatedAt'>
-
-export interface TransactionDoc {
-  createdAt: Timestamp
-  totalAmount: number
-  paymentType: 'tunai' | 'qris'
-  createBy: string
-  transactionType: ProductManagement['type']
-  tableNumber?: number
-  startTime: Timestamp
-  endTime: Timestamp
-  customerName?: string
   switch: number
-  relatedTransactionId?: string
+  type: TransactionType
+  createdAt: string
+  updatedAt: string
+  pricingTiers: PricingTier[]
 }
 
-export interface ProductItem {
-  productName: string
-  quantity: number
-  price: number
+export interface ControlRelay {
+  customerName: string;
+  relay: number;
+  on: boolean;
+  duration: number;
+  paymentType: PaymentMethodEnum;
+  location: TransactionType; // Location for routing (vip1, vip2, PS)
+  createBy: string;
+  paymentOption: PaymentOptionType;
+  pricingTiers: PricingTier[];
+  promos: Promo[];
+  selectedPromoId: string | null;
+  tableId: string;
+  isExtension: boolean;
+  previousTransactionId?: string;
 }
+import { FieldValue, Timestamp } from 'firebase/firestore'
+import { Promo } from '@shared-types/promo'
+
+
+
 
 export interface ActiveSession {
   id: string
@@ -55,7 +66,6 @@ export interface ActiveSession {
 export interface PaymentData {
   customerName: string
   paymentType: 'tunai' | 'qris'
-  transactionType: 'table'
   createBy: string
   totalAmount: number
   tableNumber: number
@@ -64,35 +74,18 @@ export interface PaymentData {
   endTime?: Timestamp | FieldValue | Date
 }
 
-export interface PriceTier {
-  from: string
-  to: string
-  price: number
-}
 
-export interface ProductManagement {
-  type: 'PS' | 'vip1' | 'vip2'
-  switch: number
-  id: string
-  name: string
-  pricingTiers: PriceTier[]
-}
 
 export interface TableManagement {
   type: 'standard'
   id: string
   name: string
-  pricingTiers: PriceTier[]
+  pricingTiers: PricingTier[]
   deviceId: string
   switch: number
 }
 
-export interface Promo {
-  id: string
-  name: string
-  totalHour: number
-  price: number
-}
+
 
 export interface RelayCardProps {
   id: number
@@ -102,16 +95,15 @@ export interface RelayCardProps {
   activeSession: ActiveSession | null // Pass active session data
 }
 
-export type PaymentMethodEnum = 'tunai' | 'qris' | 'bb'
 
 export interface Reservations {
   createBy: string
   customerName: string
-  phoneNumber: number
+  phoneNumber: string
   location: string
   tableNumber: number
-  totalHour: number
-  startTime: number
+  totalHours: number
+  startTime: string // ISO string
   autoTurnOn: boolean
   id: string
 }
@@ -131,4 +123,53 @@ export interface FormEmployeeContract {
   effectiveDate: Date
   endDate: Date
   salary: number
+}
+
+// Transaction interface for PostgreSQL (from be-vip1)
+export interface TransactionDoc {
+  id: string
+  cashierName: string
+  customerName: string
+  switch: number
+  startTime: Date | string
+  endTime: Date | string
+  durationSeconds?: number
+  paymentType: PaymentMethodEnum
+  paymentOption: PaymentOptionType
+  pricingType: string
+  location: TransactionType
+  promoId?: string
+  tableId: string
+  totalAmount: number
+  note?: string
+  createdAt: Date | string
+  updatedAt: Date | string
+  // Alias for compatibility
+  transactionType?: TransactionType
+  createBy?: string
+  // Alias for compatibility (Firebase used tableNumber)
+  tableNumber?: number
+  // For chart compatibility
+  items?: any[]
+}
+
+// Helper function to get Date from various formats
+export const getSafeDate = (dateValue: Date | string | undefined): Date => {
+  if (!dateValue) return new Date()
+  if (dateValue instanceof Date) return dateValue
+  return new Date(dateValue)
+}
+
+// Helper function to convert PostgreSQL transaction to chart-compatible format
+export const toChartTransaction = (trx: TransactionDoc): TransactionDoc => {
+  return {
+    ...trx,
+    // Ensure createdAt is a Date object
+    createdAt: getSafeDate(trx.createdAt),
+    startTime: getSafeDate(trx.startTime),
+    endTime: getSafeDate(trx.endTime),
+    // Map location to transactionType for chart compatibility
+    transactionType: trx.location || trx.transactionType,
+    createBy: trx.cashierName,
+  }
 }
