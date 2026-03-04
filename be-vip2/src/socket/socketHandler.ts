@@ -103,11 +103,9 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
             }
 
             const delay = Math.max(0, targetEndTime.getTime() - Date.now());
-            const timer = setTimeout(async () => {
-              // On timeout, save transaction and reset state for ALL locations
-              await handleRelayOff(tableId, relay, location || 'vip2');
-              saveStateToFile();
-              broadcastFn();
+            const timer = setTimeout(() => {
+              // Use handleRelayTimeout to properly turn off VIP-1/PS relay when timer fires
+              handleRelayTimeout(tableId, broadcastFn, io);
             }, delay);
 
             updateRelayState(tableId, {
