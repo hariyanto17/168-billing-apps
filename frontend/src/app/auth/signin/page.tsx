@@ -7,15 +7,19 @@ import Input from '@/components/input'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { useForm } from '@/hooks/useForm'
-import { useLoginMutation } from '@/lib/redux/api/auth'
+import { useLoginMutation, useRegisterMutation } from '@/lib/redux/api/auth'
 import { errorMessage } from '@/utils/errorMessage'
 import { SignInFormValues } from './inteface'
 import { validateSignIn } from './validation'
+import { signInWithEmailAndPassword } from 'firebase/auth'
+import { firebaseAuth, firestoreDb } from '@/config/firebase'
+import { doc, getDoc } from 'firebase/firestore'
 
 const SignIn = () => {
   const router = useRouter()
   const { showErrorAlert } = useAppDispatch()
   const [login, { isError, error }] = useLoginMutation()
+  const [register] = useRegisterMutation()
   useErrorHandler(isError, error)
 
   const {
@@ -36,11 +40,62 @@ const SignIn = () => {
 
   const onSubmit = async (values: SignInFormValues) => {
     try {
-      // Login via VIP-1 PostgreSQL API
-      const loginResponse = await login({
-        email: values.email,
-        password: values.password,
-      }).unwrap()
+      // Step 1: Sign in with Firebase for authentication
+      const userCredential = await signInWithEmailAndPassword(
+        firebaseAuth,
+        values.email,
+        values.password
+      )
+      const firebaseUser = userCredential.user
+
+      // Step 2: Get user name from Firestore (if exists) or use Firebase displayName
+      let userName = firebaseUser.displayName || values.email.split('@')[0]
+
+      try {
+        const userDocRef = doc(firestoreDb, 'users', firebaseUser.uid)
+        const userDocSnap = await getDoc(userDocRef)
+
+        if (userDocSnap.exists()) {
+          const firestoreData = userDocSnap.data()
+          userName = firestoreData.name || userName
+        }
+      } catch (firestoreError) {
+        // Ignore Firestore errors, use fallback name
+        console.log('Firestore check skipped:', firestoreError)
+      }
+
+      // Step 3: Try to login to Postgre backend
+      let loginResponse
+      try {
+        loginResponse = await login({
+          email: values.email,
+          password: values.password,
+        }).unwrap()
+      } catch (loginError: any) {
+        // Step 4: If backend login fails, try to register the user
+        try {
+          await register({
+            name: userName,
+            email: values.email,
+            password: values.password,
+            role: 'admin', // Default role, adjust as needed
+          }).unwrap()
+
+          // Registration successful, try login again
+          loginResponse = await login({
+            email: values.email,
+            password: values.password,
+          }).unwrap()
+        } catch (registerError: any) {
+          const message = errorMessage(registerError)
+          showErrorAlert(message)
+          setErrors((prev) => ({
+            ...prev,
+            form: message,
+          }))
+          return
+        }
+      }
 
       const userData = loginResponse.data.user
 

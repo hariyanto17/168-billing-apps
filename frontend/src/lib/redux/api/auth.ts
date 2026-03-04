@@ -25,6 +25,7 @@ interface RegisterRequest {
   name: string
   email: string
   password: string
+  role?: 'admin' | 'employee'
 }
 
 interface RegisterResponse {
