@@ -43,9 +43,10 @@ const FinanceComponent = () => {
 
   useEffect(() => {
     // Adjust "today" to match the business day logic
+    // Business day runs from 10:00 AM to 4:00 AM the following day
+    // If it's before 10:00 AM, the business day is still "yesterday"
     const now = new Date()
-    if (now.getHours() < 2) {
-      // If it's between 00:00 and 02:00, the business day is still "yesterday"
+    if (now.getHours() < 10) {
       now.setDate(now.getDate() - 1)
     }
     const today = now
@@ -100,8 +101,9 @@ const FinanceComponent = () => {
             ? new Date(tx.endTime)
             : new Date(tx.endTime)
 
-        // Business day adjustment (before 2 AM = previous day)
-        if (transactionDate.getHours() < 2) {
+        // Business day adjustment (before 4 AM = previous day)
+        // Business day runs from 10:00 AM to 4:00 AM the following day
+        if (transactionDate.getHours() < 4) {
           transactionDate.setDate(transactionDate.getDate() - 1)
         }
         const dateString = toYYYYMMDD(transactionDate)
