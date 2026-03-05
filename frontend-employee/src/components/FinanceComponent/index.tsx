@@ -13,8 +13,9 @@ const FinanceComponent = () => {
   const router = useRouter()
 
   // Use RTK Query directly for transactions
-  const { data: paymentsResponse, isLoading, error } = useGetTransactionsQuery()
-  console.log('paymentsResponse', paymentsResponse)
+  const { data: paymentsResponse, isLoading, error } = useGetTransactionsQuery({
+    userName: user?.name,
+  })
 
   useErrorHandler(isLoading, error)
 

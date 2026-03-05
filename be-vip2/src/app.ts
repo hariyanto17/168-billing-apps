@@ -109,7 +109,7 @@ loadStateFromFile(broadcast, io);
 // Broadcast setiap X interval jika ada relay yang aktif
 setInterval(async () => {
   // Check for auto turn-on reservations FIRST (this may turn on relays)
-  await checkAndAutoTurnOnReservations();
+  await checkAndAutoTurnOnReservations(broadcast, io);
 
   // THEN broadcast the updated state to all clients
   broadcast();
