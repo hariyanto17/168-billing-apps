@@ -14,7 +14,6 @@ const FinanceComponent = () => {
 
   // Use RTK Query directly for transactions
   const { data: paymentsResponse, isLoading, error } = useGetTransactionsQuery()
-  console.log('paymentsResponse', paymentsResponse)
 
   useErrorHandler(isLoading, error)
 
@@ -95,11 +94,11 @@ const FinanceComponent = () => {
     if (paymentsResponse && paymentsResponse.status === 'success') {
       const payments = paymentsResponse.data
       payments.forEach((tx) => {
-        // Convert createdAt to JS Date - API returns ISO string
+        // Convert endTime to JS Date - API returns ISO string
         const transactionDate =
-          tx.createdAt instanceof Date
-            ? new Date(tx.createdAt)
-            : new Date(tx.createdAt)
+          tx.endTime instanceof Date
+            ? new Date(tx.endTime)
+            : new Date(tx.endTime)
 
         // Business day adjustment (before 2 AM = previous day)
         if (transactionDate.getHours() < 2) {
