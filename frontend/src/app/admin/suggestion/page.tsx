@@ -156,6 +156,32 @@ const Suggestion = () => {
 
               <p className="text-sm text-gray-300">{item.suggestion}</p>
 
+              {item.rating && (
+                <div className="mt-3 flex items-center gap-2">
+                  <span className="text-xs text-gray-400">Kepuasan:</span>
+                  <span
+                    className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                      item.rating >= 4
+                        ? 'bg-green-900/30 text-green-500'
+                        : item.rating >= 3
+                          ? 'bg-yellow-900/30 text-yellow-500'
+                          : 'bg-red-900/30 text-red-500'
+                    }`}
+                  >
+                    {item.rating}/5 -
+                    {item.rating === 5
+                      ? 'Sangat Puas'
+                      : item.rating === 4
+                        ? 'Puas'
+                        : item.rating === 3
+                          ? 'Netral'
+                          : item.rating === 2
+                            ? 'Tidak Puas'
+                            : 'Sangat Tidak Puas'}
+                  </span>
+                </div>
+              )}
+
               <span
                 className={`mt-4 inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
                   item.status === 'I'
@@ -223,6 +249,32 @@ const Suggestion = () => {
               <p className="mb-6 text-sm text-gray-300">
                 {suggestionDetail.suggestion}
               </p>
+
+              {suggestionDetail.rating && (
+                <div className="mb-6 flex items-center gap-2">
+                  <span className="text-sm text-gray-400">Kepuasan:</span>
+                  <span
+                    className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                      suggestionDetail.rating >= 4
+                        ? 'bg-green-900/30 text-green-500'
+                        : suggestionDetail.rating >= 3
+                          ? 'bg-yellow-900/30 text-yellow-500'
+                          : 'bg-red-900/30 text-red-500'
+                    }`}
+                  >
+                    {suggestionDetail.rating}/5 -
+                    {suggestionDetail.rating === 5
+                      ? 'Sangat Puas'
+                      : suggestionDetail.rating === 4
+                        ? 'Puas'
+                        : suggestionDetail.rating === 3
+                          ? 'Netral'
+                          : suggestionDetail.rating === 2
+                            ? 'Tidak Puas'
+                            : 'Sangat Tidak Puas'}
+                  </span>
+                </div>
+              )}
             </div>
 
             {suggestionDetail.status === 'I' && (
