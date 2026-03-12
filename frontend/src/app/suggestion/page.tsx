@@ -58,6 +58,14 @@ const Suggestion = () => {
         placeholder="Masukkan nama Anda (opsional)"
       />
 
+      <Input
+        label="Saran"
+        value={suggestion}
+        onChange={(e) => setSuggestion(e.target.value)}
+        description="Silakan tuliskan saran atau kritik Anda di sini. Setiap masukan akan kami baca dan pertimbangkan dengan serius."
+        placeholder="Tulis saran Anda di sini..."
+      />
+
       <div className="mb-4">
         <label className="text-accent-silver mb-2 block font-medium">
           Seberapapuas Anda dengan layanan kami?
@@ -70,7 +78,7 @@ const Suggestion = () => {
               onClick={() => setRating(value)}
               className={`h-12 w-12 rounded-lg text-sm font-bold transition-all ${
                 rating === value
-                  ? 'bg-accent-gold text-white'
+                  ? 'bg-primary text-white'
                   : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
               }`}
             >
@@ -83,14 +91,6 @@ const Suggestion = () => {
           <span>Sangat Puas</span>
         </div>
       </div>
-
-      <Input
-        label="Saran"
-        value={suggestion}
-        onChange={(e) => setSuggestion(e.target.value)}
-        description="Silakan tuliskan saran atau kritik Anda di sini. Setiap masukan akan kami baca dan pertimbangkan dengan serius."
-        placeholder="Tulis saran Anda di sini..."
-      />
 
       <Button onClick={handleSubmit} disabled={loading}>
         {loading ? 'Mengirim...' : 'Kirim Saran'}
