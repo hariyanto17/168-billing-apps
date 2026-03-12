@@ -1,36 +1,45 @@
-import { getTables } from '@/services/tableService'
 import { useEffect, useState } from 'react'
 import {
-  getPricingTiers,
-  updatePricingTier,
-} from '../../../services/pricingTierService'
-
-interface PricingTier {
-  id: string
-  name: string
-  fromHour: number
-  toHour: number
-  price: number
-  tablePricingTiers: { table: { id: string; name: string } }[]
-}
+  useGetPricingTiersQuery,
+  useUpdatePricingTierMutation,
+} from '@/lib/redux/api/pricingTierApi'
+import { useGetTablesQuery } from '@/lib/redux/api/tablesApi'
 
 interface Table {
   id: string
   name: string
 }
 
+interface PricingTierWithTables {
+  id: string
+  name: string
+  fromHour: number
+  toHour: number
+  price: number
+  tablePricingTiers?: { table: { id: string; name: string } }[]
+}
+
 const PricingTierTableConnectPage = () => {
-  const [tiers, setTiers] = useState<PricingTier[]>([])
+  const [tiers, setTiers] = useState<PricingTierWithTables[]>([])
   const [tables, setTables] = useState<Table[]>([])
-  const [selectedTier, setSelectedTier] = useState<PricingTier | null>(null)
+  const [selectedTier, setSelectedTier] =
+    useState<PricingTierWithTables | null>(null)
   const [selectedTableIds, setSelectedTableIds] = useState<string[]>([])
 
-  useEffect(() => {
-    getPricingTiers().then(setTiers)
-    getTables().then(setTables)
-  }, [])
+  const { data: tiersData } = useGetPricingTiersQuery()
+  const { data: tablesData } = useGetTablesQuery()
+  const [updatePricingTier] = useUpdatePricingTierMutation()
 
-  const handleSelectTier = (tier: PricingTier) => {
+  useEffect(() => {
+    if (tiersData?.data) {
+      setTiers(tiersData.data as PricingTierWithTables[])
+    }
+    if (tablesData?.data) {
+      setTables(tablesData.data)
+    }
+  }, [tiersData, tablesData])
+
+  const handleSelectTier = (tier: PricingTierWithTables) => {
     setSelectedTier(tier)
     setSelectedTableIds(tier.tablePricingTiers.map((tp) => tp.table.id))
   }
@@ -45,11 +54,13 @@ const PricingTierTableConnectPage = () => {
 
   const handleSave = async () => {
     if (!selectedTier) return
-    await updatePricingTier(selectedTier.id, {
-      ...selectedTier,
-      tableIds: selectedTableIds,
-    })
-    getPricingTiers().then(setTiers)
+    await updatePricingTier({
+      id: selectedTier.id,
+      data: {
+        ...selectedTier,
+        tableIds: selectedTableIds,
+      },
+    }).unwrap()
   }
 
   return (
