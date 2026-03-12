@@ -4,49 +4,42 @@ import Modal from '@/components/modal'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
 import { RootState } from '@/lib/redux/store'
 import {
-  suggestionService,
-  Suggestion as SuggestionData,
-} from '@/services/suggestionService'
+  type Suggestion,
+  useGetSuggestionsQuery,
+  useUpdateSuggestionMutation,
+} from '@/lib/redux/api/suggestionApi'
 import { useCallback, useEffect, useState } from 'react'
 import { useSelector } from 'react-redux'
 
 const Suggestion = () => {
-  const [suggestions, setSuggestions] = useState<SuggestionData[]>([])
   const [suggestionDetail, setSuggestionDetail] = useState<
-    SuggestionData | undefined
+    Suggestion | undefined
   >()
-  const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<'ALL' | 'I' | 'G' | 'B' | 'D'>('ALL')
 
   const { showSuccessAlert, showErrorAlert } = useAppDispatch()
   const { currentUser } = useSelector((state: RootState) => state.user)
 
-  const fetchSuggestions = useCallback(async () => {
-    try {
-      const data = await suggestionService.getAllSuggestions()
-      setSuggestions(data)
-    } catch (error) {
-      console.error(error)
-      showErrorAlert('Gagal memuat data saran')
-    } finally {
-      setLoading(false)
-    }
-  }, [showErrorAlert])
+  const {
+    data: suggestionsData,
+    isLoading: loading,
+    refetch,
+  } = useGetSuggestionsQuery()
+  const [updateSuggestion] = useUpdateSuggestionMutation()
 
-  useEffect(() => {
-    fetchSuggestions()
-  }, [fetchSuggestions])
+  const suggestions = suggestionsData?.data || []
 
   const handleReview = useCallback(
-    async (value: SuggestionData['status']) => {
+    async (value: Suggestion['status']) => {
       if (!suggestionDetail || !currentUser) return
 
       try {
-        await suggestionService.updateSuggestion(suggestionDetail.id, {
-          status: value,
-        })
+        await updateSuggestion({
+          id: suggestionDetail.id,
+          data: { status: value },
+        }).unwrap()
 
-        fetchSuggestions()
+        refetch()
 
         setSuggestionDetail(undefined)
         showSuccessAlert('Saran berhasil ditinjau dan diperbarui.')
@@ -55,13 +48,7 @@ const Suggestion = () => {
         showErrorAlert('Gagal memperbarui status saran. Silakan coba lagi.')
       }
     },
-    [
-      suggestionDetail,
-      currentUser,
-      fetchSuggestions,
-      showSuccessAlert,
-      showErrorAlert,
-    ]
+    [suggestionDetail, currentUser, refetch, showSuccessAlert, showErrorAlert]
   )
 
   const filteredSuggestions = suggestions.filter((item) => {
