@@ -9,6 +9,7 @@ import { useState } from 'react'
 const Suggestion = () => {
   const [name, setName] = useState('')
   const [suggestion, setSuggestion] = useState('')
+  const [rating, setRating] = useState<number>(0)
   const [loading, setLoading] = useState(false)
   const { showSuccessAlert, showErrorAlert } = useAppDispatch()
 
@@ -23,11 +24,13 @@ const Suggestion = () => {
       await suggestionService.createSuggestion({
         name: name.trim() || 'Anonymous',
         suggestion: suggestion.trim(),
+        rating: rating || undefined,
         createIn: 'umum',
       })
       showSuccessAlert('Terima kasih atas saran Anda!')
       setName('')
       setSuggestion('')
+      setRating(0)
     } catch (error: any) {
       console.error('Error adding suggestion: ', error)
       showErrorAlert('Gagal mengirim saran. Silakan coba lagi.', error.message)
@@ -54,6 +57,32 @@ const Suggestion = () => {
         description="Opsional. Anda dapat mengosongkan kolom ini jika ingin menyampaikan saran secara anonim."
         placeholder="Masukkan nama Anda (opsional)"
       />
+
+      <div className="mb-4">
+        <label className="text-accent-silver mb-2 block font-medium">
+          Seberapapuas Anda dengan layanan kami?
+        </label>
+        <div className="flex gap-2">
+          {[1, 2, 3, 4, 5].map((value) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setRating(value)}
+              className={`h-12 w-12 rounded-lg text-sm font-bold transition-all ${
+                rating === value
+                  ? 'bg-accent-gold text-white'
+                  : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+              }`}
+            >
+              {value}
+            </button>
+          ))}
+        </div>
+        <div className="mt-1 flex justify-between text-xs text-gray-400">
+          <span>Sangat Tidak Puas</span>
+          <span>Sangat Puas</span>
+        </div>
+      </div>
 
       <Input
         label="Saran"
