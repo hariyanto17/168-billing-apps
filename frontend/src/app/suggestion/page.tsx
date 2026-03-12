@@ -55,32 +55,6 @@ const Suggestion = () => {
         placeholder="Masukkan nama Anda (opsional)"
       />
 
-      <div className="mb-4">
-        <label className="text-accent-silver mb-2 block font-medium">
-          Seberapapuas Anda dengan layanan kami?
-        </label>
-        <div className="flex gap-2">
-          {[1, 2, 3, 4, 5].map((value) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => setRating(value)}
-              className={`h-12 w-12 rounded-lg text-sm font-bold transition-all ${
-                rating === value
-                  ? 'bg-primary text-white'
-                  : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
-              }`}
-            >
-              {value}
-            </button>
-          ))}
-        </div>
-        <div className="mt-1 flex justify-between text-xs text-gray-400">
-          <span>Sangat Tidak Puas</span>
-          <span>Sangat Puas</span>
-        </div>
-      </div>
-
       <Input
         label="Saran"
         value={suggestion}
