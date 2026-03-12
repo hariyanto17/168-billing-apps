@@ -26,6 +26,7 @@ export interface Suggestion {
     id: string
     name: string
     suggestion: string
+    rating: number | null
     createIn: string
     status: 'I' | 'G' | 'B' | 'D'
     reviewBy: string | null
@@ -37,6 +38,7 @@ export interface Suggestion {
 export interface CreateSuggestionDto {
     name?: string
     suggestion: string
+    rating?: number
     createIn?: string
 }
 
