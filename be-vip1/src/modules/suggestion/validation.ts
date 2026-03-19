@@ -5,6 +5,7 @@ import { validateRequest } from "../../utils/validateRequest";
 const createSuggestionSchema = Joi.object({
     name: Joi.string().allow('').optional().messages(generalJoiMessage),
     suggestion: Joi.string().required().messages(generalJoiMessage),
+    rating: Joi.number().integer().min(1).max(5).optional().messages(generalJoiMessage),
     createIn: Joi.string().valid('umum', 'admin', 'employee').optional().messages(generalJoiMessage),
 });
 

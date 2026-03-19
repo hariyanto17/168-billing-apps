@@ -7,11 +7,13 @@ import {
   updateTableController,
   deleteTableController,
   upsertTableController,
+  getTableBySwitchAndTypeController,
 } from "./controller";
 
 const router = Router();
 
 router.get("/", catchAsync(getAllTablesController));
+router.get("/by-switch", catchAsync(getTableBySwitchAndTypeController)); // For migration
 router.get("/:id", catchAsync(getTableController));
 router.post("/", catchAsync(upsertTableController)); // Uses upsert for Firestore sync
 router.patch("/:id", catchAsync(updateTableController));
