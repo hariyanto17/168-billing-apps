@@ -41,6 +41,82 @@ enum pricingType {
   promo
 }
 
+enum SuggestionStatus {
+  I // Belum ditinjau
+  G // Saran positif & perlu ditindaklanjuti
+  B // Kritik tidak konstruktif & tidak perlu ditindaklanjuti
+  D // Saran positif & sudah ditindaklanjuti
+}
+
+// Product Order Status
+enum ProductOrderStatus {
+  pending // Menunggu konfirmasi
+  confirmed // Dikonfirmasi/kitchen
+  preparing // Sedang disiapkan
+  ready // Siap/selesai
+  completed // Selesai/dibayar
+  cancelled // Dibatalkan
+}
+
+// Product Category
+model ProductCategory {
+  id          String    @id @default(uuid())
+  name        String
+  description String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  products    Product[]
+}
+
+// Product Model
+model Product {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  price       Int // Price in smallest currency unit (e.g., rupiah)
+  imageUrl    String?
+  isAvailable Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  categoryId String?
+  category   ProductCategory? @relation(fields: [categoryId], references: [id])
+
+  orderItems ProductOrderItem[]
+}
+
+// Product Order
+model ProductOrder {
+  id          String             @id @default(uuid())
+  tableId     String
+  table       Tables             @relation(fields: [tableId], references: [id])
+  totalAmount Int
+  note        String?
+  status      ProductOrderStatus @default(pending)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  orderItems ProductOrderItem[]
+
+  @@index([tableId])
+  @@index([status])
+}
+
+// Product Order Item
+model ProductOrderItem {
+  id        String   @id @default(uuid())
+  quantity  Int
+  price     Int // Price per unit at time of order
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  orderId String
+  order   ProductOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+}
+
 model Transaction {
   id              String         @id @default(uuid())
   cashierName     String
@@ -101,6 +177,7 @@ model Tables {
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
   reservations      Reservations[]
+  productOrders     ProductOrder[]
 }
 
 model PricingTier {
@@ -174,17 +251,11 @@ model Reservations {
   @@index([createBy])
 }
 
-enum SuggestionStatus {
-  I // Belum ditinjau
-  G // Saran positif & perlu ditindaklanjuti
-  B // Kritik tidak konstruktif & tidak perlu ditindaklanjuti
-  D // Saran positif & sudah ditindaklanjuti
-}
-
 model Suggestion {
   id         String           @id @default(uuid())
   name       String
   suggestion String
+  rating     Int? // 1-5 rating (1=Sangat Tidak Puas, 5=Sangat Puas)
   createIn   String           @default("umum") // umum, admin, employee
   status     SuggestionStatus @default(I)
   reviewBy   String?
