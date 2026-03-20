@@ -73,10 +73,19 @@ const RelayCard = ({
       }
     }
 
+    // Listen for relay errors from server (e.g., missing customerName)
+    const handleRelayError = (data: { tableId: string; error: string }) => {
+      if (data.tableId === id) {
+        showErrorAlert(data.error)
+      }
+    }
+
     socket.on(id, handleSocketData)
+    socket.on('relay_error', handleRelayError)
 
     return () => {
       socket.off(id, handleSocketData)
+      socket.off('relay_error', handleRelayError)
       socket.offAny(handleAllEvents)
     }
   }, [socket, id, type])

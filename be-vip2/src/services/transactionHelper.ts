@@ -9,7 +9,7 @@ import { saveTransaction } from "./vip1ApiService";
 
 interface RelayData {
     cashierName?: string;
-    customerName: string;
+    customerName: string | null;
     relay: number;
     startTime?: Date | string | number;
     endTime?: Date | null;

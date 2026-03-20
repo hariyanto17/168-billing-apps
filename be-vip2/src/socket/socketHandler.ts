@@ -12,6 +12,7 @@ import {
   clearRelayTimer,
   getRelayState,
   resetRelay,
+  setRelayTimer,
   updateRelayState,
 } from "../services/relayState";
 import { handleRelayOff } from "../services/transactionHelper";
@@ -47,6 +48,16 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       return;
     }
 
+    // Validate customerName when turning relay ON
+    if (on && (!data.customerName || !data.customerName.trim())) {
+      logger.error("[Socket] 'control_relay' event missing 'customerName' when turning relay ON. Aborting.");
+      // Emit error back to client - use io to emit to the specific table room
+      if (io && tableId) {
+        io.to(tableId).emit('relay_error', { tableId, error: 'Nama customer tidak boleh kosong' });
+      }
+      return;
+    }
+
     // Route to VIP-1 if location is vip1, otherwise handle locally
     if (location === "vip1" || location === "ps") {
       const locationName = location === "ps" ? "PS" : "VIP-1";
@@ -58,8 +69,6 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       const allRelayState = getRelayState();
       // We still want to track VIP1 relays locally for the UI
       if (allRelayState) { // Check if state exists
-        clearRelayTimer(tableId);
-
         // Ensure selectedPromoId and promos are properly stored
         const stateUpdate = {
           ...data,
@@ -86,6 +95,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
           });
 
           // Set timer if duration is provided (use promo duration if selected)
+          // Note: Infinity duration means no timer should be set (open-ended)
           if (
             typeof finalDuration === "number" &&
             finalDuration > 0 &&
@@ -108,9 +118,17 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
               handleRelayTimeout(tableId, broadcastFn, io);
             }, delay);
 
+            // Store timer in relayTimers map (not persisted to file)
+            setRelayTimer(tableId, timer);
+
             updateRelayState(tableId, {
               endTime: targetEndTime,
-              timer,
+            });
+          } else if (finalDuration === Infinity) {
+            // Open-ended duration - clear any existing timer and set endTime to null
+            clearRelayTimer(tableId);
+            updateRelayState(tableId, {
+              endTime: null,
             });
           }
         } else {
@@ -212,9 +230,17 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
           handleRelayTimeout(key, broadcastFn, io);
         }, delay);
 
+        // Store timer in relayTimers map (not persisted to file)
+        setRelayTimer(key, timer);
+
         updateRelayState(key, {
           endTime: targetEndTime,
-          timer,
+        });
+      } else if (on && finalDuration === Infinity) {
+        // Open-ended duration for local VIP-2 relays - clear any existing timer and set endTime to null
+        clearRelayTimer(key);
+        updateRelayState(key, {
+          endTime: null,
         });
       }
 
@@ -262,12 +288,12 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
 
     // Listen event kontrol dari client
     socket.on("control_relay", async (data: ControlRelay) => {
-      controlRelay(data);
+      await controlRelay(data);
     });
 
     socket.on(
       "transfer_table",
-      (data: { fromTableId: string; toTableId: string }) => {
+      async (data: { fromTableId: string; toTableId: string }) => {
         const { fromTableId, toTableId } = data;
         const relayState = getRelayState();
 
@@ -275,7 +301,18 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
         let toData = relayState[toTableId];
 
         if (!toData) {
-          getTableById(toTableId).then(table => {
+          // Check if we're in a retry scenario to prevent infinite loops
+          // Use a custom header or check if this is a recursive call
+          const isRetry = (socket as any)._transferRetry;
+
+          if (isRetry) {
+            logger.warn(`[Transfer] Skipping recursive retry for table ${toTableId} to prevent infinite loop`);
+            return;
+          }
+
+          // Fetch table info from API and retry transfer after state is updated
+          try {
+            const table = await getTableById(toTableId);
             if (table) {
               // Mapping hasil API ke relayState
               updateRelayState(toTableId, {
@@ -285,7 +322,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
                 on: false,
                 endTime: null,
                 pricingTiers: table.pricingTiers || [],
-                customerName: '',
+                customerName: null,
                 cashierName: '',
                 paymentType: 'bb',
                 paymentOption: 'now',
@@ -294,13 +331,20 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
               });
               saveStateToFile();
               broadcastFn();
-              // Retry transfer sekali setelah inisialisasi
+
+              // Mark as retry and emit transfer again
+              (socket as any)._transferRetry = true;
               socket.emit('transfer_table', { fromTableId, toTableId });
+              // Reset the flag after a delay to allow future transfers
+              setTimeout(() => {
+                (socket as any)._transferRetry = false;
+              }, 5000);
+              return;
             }
-          }).catch(err => {
+          } catch (err) {
             logger.error(`Error fetching target table ${toTableId} from VIP-1:`, err);
-          });
-          return;
+          }
+          return; // Failed to get table data
         }
         const toRelayNumber = toData?.relay;
 
@@ -313,45 +357,97 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
           // Simpan data dari meja asal sebelum di-reset
           const sourceData = { ...fromData };
           const now = new Date();
+          const fromLocation = fromData.location || 'vip1';
+          const toLocation = toData.location || 'vip1';
 
-          // Nyalakan relay tujuan dengan state yang sama
-          sendRelay(toRelayNumber, true);
-          updateRelayState(toTableId, {
-            ...sourceData,
-            tableId: toTableId, // pastikan tableId tujuan
-            relay: toRelayNumber,
-            on: true,
-            startTime: sourceData.startTime || now,
-            endTime: sourceData.endTime,
-            pricingTiers: sourceData.pricingTiers,
-            promos: sourceData.promos,
-          });
+          // Helper function untuk controlling relay berdasarkan location
+          const controlRelayByLocation = async (relayNum: number, turnOn: boolean, location: string) => {
+            if (location === 'ps') {
+              return await controlPsRelay(relayNum, turnOn);
+            } else if (location === 'vip1') {
+              return await controlVip1Relay(relayNum, turnOn);
+            } else {
+              // vip2 - use local hardware
+              await sendRelay(relayNum, turnOn);
+              return { success: true };
+            }
+          };
 
-          // Matikan relay asal tanpa menyimpan transaksi
-          clearRelayTimer(fromTableId); // gunakan tableId asal terakhir
-          sendRelay(fromData.relay, false);
-          resetRelay(fromTableId);
-
-          // Set timer baru untuk relay tujuan
-          const endTime = getSafeDate(sourceData.endTime);
-          const remainingDuration = endTime
-            ? endTime.getTime() - now.getTime()
-            : 0;
-
-          if (remainingDuration > 0) {
-            const timer = setTimeout(() => {
-              handleRelayTimeout(toTableId, broadcastFn, io);
-            }, remainingDuration);
+          try {
+            // Nyalakan relay tujuan dengan state yang sama (wait for hardware)
+            await controlRelayByLocation(toRelayNumber, true, toLocation);
+            logger.info(`[Transfer] Turned on relay ${toRelayNumber} for table ${toTableId} (location: ${toLocation})`);
 
             updateRelayState(toTableId, {
+              ...sourceData,
+              tableId: toTableId, // pastikan tableId tujuan
+              relay: toRelayNumber,
+              location: toLocation, // update location to destination's location
+              on: true,
+              startTime: sourceData.startTime || now,
               endTime: sourceData.endTime,
-              timer,
+              pricingTiers: sourceData.pricingTiers,
+              promos: sourceData.promos,
             });
-          }
 
-          // Simpan state dan broadcast perubahan
-          saveStateToFile();
-          broadcastFn();
+            // Matikan relay asal (wait for hardware) - don't create transaction
+            await controlRelayByLocation(fromData.relay, false, fromLocation);
+            logger.info(`[Transfer] Turned off relay ${fromData.relay} for table ${fromTableId} (location: ${fromLocation})`);
+
+            // Clear timer untuk meja asal
+            clearRelayTimer(fromTableId);
+
+            // Reset state meja asal (tanpa memicu transaksi baru)
+            resetRelay(fromTableId);
+
+            // Set timer baru untuk relay tujuan
+            const endTime = getSafeDate(sourceData.endTime);
+            const remainingDuration = endTime
+              ? endTime.getTime() - now.getTime()
+              : 0;
+
+            if (remainingDuration > 0) {
+              // Clear existing timer for destination if any
+              clearRelayTimer(toTableId);
+
+              const timer = setTimeout(() => {
+                handleRelayTimeout(toTableId, broadcastFn, io);
+              }, remainingDuration);
+
+              // Use setRelayTimer for proper timer storage (not persisted to file)
+              setRelayTimer(toTableId, timer);
+
+              updateRelayState(toTableId, {
+                endTime: sourceData.endTime,
+              });
+            }
+
+            // Simpan state dan broadcast perubahan
+            saveStateToFile();
+            broadcastFn();
+
+            logger.info(`[Transfer] Successfully transferred table ${fromTableId} to ${toTableId}`);
+          } catch (err: any) {
+            logger.error(`[Transfer] Error during table transfer:`, err.message || err);
+
+            // Attempt to recover - reset both tables to safe state
+            try {
+              // Clear timers to prevent orphaned timers from running
+              clearRelayTimer(fromTableId);
+              clearRelayTimer(toTableId);
+
+              await controlRelayByLocation(toRelayNumber, false, toLocation).catch(() => { });
+              await controlRelayByLocation(fromData.relay, false, fromLocation).catch(() => { });
+              resetRelay(fromTableId);
+              if (toData) {
+                resetRelay(toTableId);
+              }
+              saveStateToFile();
+              broadcastFn();
+            } catch (recoveryErr) {
+              logger.error(`[Transfer] Failed to recover from transfer error:`, recoveryErr);
+            }
+          }
         }
       },
     );
