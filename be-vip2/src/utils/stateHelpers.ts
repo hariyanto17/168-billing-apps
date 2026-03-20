@@ -25,7 +25,7 @@ export const getPublicStateWithPayment = () => {
         endTime: null,
         remaining: 0,
         running: 0,
-        customerName: "Guest",
+        customerName: null,
         hourlyRate: 0,
         currentPayment: 0,
         pendingPayment: null,

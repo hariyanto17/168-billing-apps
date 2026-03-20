@@ -13,7 +13,7 @@ export const controlPsRelay = async (
     on: boolean,
 ): Promise<{ success: boolean; message?: string }> => {
     try {
-        const response = await axios.post(`${PS_BACKEND_URL}/api/relay/control`, {
+        const response = await axios.post(`${PS_BACKEND_URL}/relay/control`, {
             relay: relayNumber,
             on: on,
         });

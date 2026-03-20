@@ -18,5 +18,5 @@ export const errorMessage = (error: unknown) => {
   if (error instanceof Error) {
     return error.message
   }
-  return 'terjadi kesalahan'
+  return { title: 'terjadi kesalahan', message: 'Coba check Lan isolation di ip 192.168.1.1, pastikan LAN isolation dimatikan' }
 }

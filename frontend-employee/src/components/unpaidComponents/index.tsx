@@ -190,7 +190,7 @@ const UnpaidCard = ({
         <div className="mb-4 space-y-1 text-sm text-gray-300">
           <p>
             Meja/Relay:{' '}
-            <span className="font-medium">#{transaction.switch}</span>
+            <span className="font-medium">{transaction.location}/{transaction.switch}</span>
           </p>
           <p>
             Tanggal :{' '}

@@ -7,8 +7,10 @@ import { getActiveReservations } from "./reservationService";
 import { getTableById, deleteReservationById } from "./vip1ApiService";
 import { controlVip1Relay } from "./vip1RelayApi";
 import { controlPsRelay } from "./psRelayApi";
-import { getRelayState, updateRelayState } from "./relayState";
+import { getRelayState, updateRelayState, setRelayTimer } from "./relayState";
 import { sendRelay } from "./relayHardware";
+import { handleRelayTimeout } from "./relayTimeout";
+import { Server } from "socket.io";
 
 interface ReservationState {
     id: string;
@@ -21,6 +23,7 @@ interface ReservationState {
     location: string;
     status: string;
     fetchedAt: number; // timestamp when fetched from VIP-1
+    paymentOption?: 'now' | 'later';
 }
 
 // In-memory reservation state
@@ -70,6 +73,7 @@ export const fetchAndStoreReservations = async (): Promise<void> => {
                 location: resAny.location || 'vip1',
                 status: res.status,
                 fetchedAt: Date.now(),
+                paymentOption: "later", // Default to "later" for now, can be updated when processing payment
             };
 
             reservationState.set(res.id, reservation);
@@ -86,7 +90,10 @@ export const fetchAndStoreReservations = async (): Promise<void> => {
  * Check if any reservation needs auto turn-on
  * Called from broadcast loop
  */
-export const checkAndAutoTurnOnReservations = async (): Promise<void> => {
+export const checkAndAutoTurnOnReservations = async (
+    broadcastFn?: () => void,
+    io?: Server
+): Promise<void> => {
     try {
         const now = new Date();
         const currentHour = now.getHours();
@@ -216,6 +223,16 @@ export const checkAndAutoTurnOnReservations = async (): Promise<void> => {
 
             if (result.success) {
                 logger.info(`[ReservationState] Successfully auto-turned on table ${tableId}`);
+
+                // Set timer to auto-turn off after totalHours
+                if (broadcastFn && io) {
+                    const delay = durationMs;
+                    const timer = setTimeout(() => {
+                        handleRelayTimeout(tableId, broadcastFn, io);
+                    }, delay);
+                    setRelayTimer(tableId, timer);
+                    logger.info(`[ReservationState] Set timer to turn off table ${tableId} after ${res.totalHours} hour(s)`);
+                }
 
                 // Delete reservation from VIP-1
                 try {
