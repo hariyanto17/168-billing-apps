@@ -80,6 +80,13 @@ export const initializeSocket = (server: any): Server => {
             ],
             credentials: true,
         },
+        transports: ["polling", "websocket"],  // Prioritize polling for better compatibility
+        allowEIO3: true,
+        pingInterval: 25000,   // Ping every 25 seconds
+        pingTimeout: 20000,    // Wait 20 seconds for pong
+        httpCompression: {
+            threshold: 1024,     // Compress payloads larger than 1KB
+        },
     });
 
     io.on('connection', async (socket) => {

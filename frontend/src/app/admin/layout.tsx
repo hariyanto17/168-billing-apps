@@ -17,6 +17,8 @@ const navItems = [
   { name: 'Reservation', href: '/admin/reservation' },
   { name: 'Kontrak karyawan', href: '/admin/contract' },
   { name: 'Kotak saran', href: '/admin/suggestion' },
+  { name: 'Kategori Produk', href: '/admin/product-category' },
+  { name: 'Produk', href: '/admin/product' },
   { name: 'Profile', href: '/admin/profile' },
 ]
 
