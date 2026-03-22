@@ -9,6 +9,7 @@ export const createSuggestion = async (data: any) => {
             data: {
                 name: data.name || 'Anonymous',
                 suggestion: data.suggestion,
+                rating: data.rating || null,
                 createIn: data.createIn || 'umum',
                 status: 'I',
             },

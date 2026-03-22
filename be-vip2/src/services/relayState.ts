@@ -1,5 +1,8 @@
 import { RelayData } from "@shared-types/common";
 
+// Constants
+export const DEFAULT_CUSTOMER_NAME = null; // Must be provided when turning on relay
+
 // In-memory relay state (serializable data only)
 let relayState: Record<string, Omit<RelayData, 'timer'> & { timer?: never }> = {};
 // In-memory timers, not persisted
@@ -29,7 +32,7 @@ export const updateRelayState = (
       tableId: tableId, // Assume key is tableId
       relay: 0,
       location: "vip1",
-      customerName: "Guest",
+      customerName: DEFAULT_CUSTOMER_NAME,  // Default to null - must be provided when turning on relay
       cashierName: 'cashier',
       paymentType: "bb",
       paymentOption: 'now',
@@ -47,6 +50,13 @@ export const setRelayTimer = (
   tableId: string,
   timer: NodeJS.Timeout
 ): void => {
+  // Clear any existing timer before setting a new one to prevent
+  // old timers from interfering with new timers (e.g., when manually
+  // turning off relay and turning it back on for a different player)
+  if (relayTimers[tableId]) {
+    clearTimeout(relayTimers[tableId]!);
+    relayTimers[tableId] = null;
+  }
   relayTimers[tableId] = timer;
 };
 
@@ -62,8 +72,12 @@ export const resetRelay = (key: string): void => {
     relayState[key].on = false;
     relayState[key].endTime = null;
     relayState[key].startTime = new Date();
-    relayTimers[key] = null;
-    relayState[key].customerName = '';
+    // Clear any existing timer when resetting the relay
+    if (relayTimers[key]) {
+      clearTimeout(relayTimers[key]!);
+      relayTimers[key] = null;
+    }
+    relayState[key].customerName = null;
     relayState[key].promoId = undefined;
     relayState[key].previousTransactionId = undefined;
     relayState[key].paymentType = "bb";

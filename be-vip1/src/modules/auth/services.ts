@@ -64,7 +64,7 @@ export const registerService = async (data: any) => {
       email: data.email,
       password: hashedPassword,
       role: data.role || "employee",
-      isActive: data.isActive || false,
+      isActive: data.role === "admin" ? true : false,
     },
   });
 

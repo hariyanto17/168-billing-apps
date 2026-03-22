@@ -128,3 +128,22 @@ export const deleteTable = async (id: string) => {
     throw error;
   }
 };
+
+/**
+ * Get table by switch number and location type
+ * Used for Firestore migration to resolve tableId
+ */
+export const getTableBySwitchAndType = async (switchNum: number, type: string) => {
+  try {
+    const table = await prisma.tables.findFirst({
+      where: {
+        switch: switchNum,
+        type: type.toLowerCase() as any,
+      },
+    });
+    return table;
+  } catch (error) {
+    logger.error("Error fetching table by switch and type:", error);
+    throw error;
+  }
+};

@@ -13,6 +13,7 @@ import { reservationApi } from './api/reservationApi'
 import { pricingTierApi } from './api/pricingTierApi'
 import { tablePriceApi } from './api/tablePrice'
 import { suggestionApi } from './api/suggestionApi'
+import { productApi, productCategoryApi, productOrderApi } from './api/productApi'
 
 const rootReducer = combineReducers({
   alert: alertReducer,
@@ -26,6 +27,9 @@ const rootReducer = combineReducers({
   [pricingTierApi.reducerPath]: pricingTierApi.reducer,
   [tablePriceApi.reducerPath]: tablePriceApi.reducer,
   [suggestionApi.reducerPath]: suggestionApi.reducer,
+  [productApi.reducerPath]: productApi.reducer,
+  [productCategoryApi.reducerPath]: productCategoryApi.reducer,
+  [productOrderApi.reducerPath]: productOrderApi.reducer,
 })
 
 const persistConfig = {
@@ -55,7 +59,10 @@ export const store = configureStore({
       .concat(reservationApi.middleware)
       .concat(pricingTierApi.middleware)
       .concat(tablePriceApi.middleware)
-      .concat(suggestionApi.middleware),
+      .concat(suggestionApi.middleware)
+      .concat(productApi.middleware)
+      .concat(productCategoryApi.middleware)
+      .concat(productOrderApi.middleware),
 })
 
 export type RootState = ReturnType<typeof store.getState>

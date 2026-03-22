@@ -6,6 +6,7 @@ import {
   updateTable,
   deleteTable,
   upsertTable,
+  getTableBySwitchAndType,
 } from "./services";
 import { AppError } from "../../utils/errorHandler";
 
@@ -122,5 +123,40 @@ export const upsertTableController = async (
     });
   } catch (error) {
     next(new AppError("INTERNAL_SERVER_ERROR", "Failed to sync table"));
+  }
+};
+
+/**
+ * Get table by switch number and location type
+ * Used for Firestore migration to resolve tableId
+ */
+export const getTableBySwitchAndTypeController = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const { switch: switchNum, type } = req.query as { switch: string; type: string };
+
+    if (!switchNum || !type) {
+      return next(new AppError("BAD_REQUEST", "Missing required query params: switch and type"));
+    }
+
+    const table = await getTableBySwitchAndType(parseInt(switchNum, 10), type);
+
+    if (!table) {
+      return res.status(200).json({
+        success: true,
+        data: null,
+        message: "Table not found",
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      data: table,
+    });
+  } catch (error) {
+    next(new AppError("INTERNAL_SERVER_ERROR", "Failed to fetch table"));
   }
 };

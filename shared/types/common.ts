@@ -20,7 +20,7 @@ export interface RelayData {
     timer: ReturnType<typeof setTimeout> | null;
     pricingTiers: PricingTier[];
     promos: Promo[];
-    customerName: string;
+    customerName: string | null;
     tableId: string;
     relay: number;
     location: PlayInLocation;

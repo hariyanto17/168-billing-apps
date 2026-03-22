@@ -56,7 +56,11 @@ const SignIn = () => {
       }
     } catch (error: any) {
       const message = errorMessage(error)
-      showErrorAlert(message)
+      if(typeof message === 'object' && 'message' in message) {
+        showErrorAlert(message.title, message.message)
+      }else {
+        showErrorAlert(message)
+      }
       setErrors((prev) => ({
         ...prev,
         form: message,

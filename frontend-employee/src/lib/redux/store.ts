@@ -3,6 +3,7 @@ import { persistReducer, persistStore } from 'redux-persist'
 import storage from 'redux-persist/lib/storage'
 import alertReducer from './slice/alertSlice'
 import userReducer from './slice/userSlice'
+import productOrderReducer from './slice/productOrderSlice'
 
 import { authApi } from './api/auth'
 import { transactionApi } from './api/transactionApi'
@@ -12,10 +13,12 @@ import { promoApi } from './api/promoApi'
 import { reservationApi } from './api/reservationApi'
 import { pricingTierApi } from './api/pricingTierApi'
 import { tablePriceApi } from './api/tablePrice'
+import { productOrderApi } from './api/productOrderApi'
 
 const rootReducer = combineReducers({
   alert: alertReducer,
   user: userReducer,
+  productOrder: productOrderReducer,
   [authApi.reducerPath]: authApi.reducer,
   [transactionApi.reducerPath]: transactionApi.reducer,
   [tablesApi.reducerPath]: tablesApi.reducer,
@@ -24,6 +27,7 @@ const rootReducer = combineReducers({
   [reservationApi.reducerPath]: reservationApi.reducer,
   [pricingTierApi.reducerPath]: pricingTierApi.reducer,
   [tablePriceApi.reducerPath]: tablePriceApi.reducer,
+  [productOrderApi.reducerPath]: productOrderApi.reducer,
 })
 
 const persistConfig = {
@@ -52,7 +56,8 @@ export const store = configureStore({
       .concat(promoApi.middleware)
       .concat(reservationApi.middleware)
       .concat(pricingTierApi.middleware)
-      .concat(tablePriceApi.middleware),
+      .concat(tablePriceApi.middleware)
+      .concat(productOrderApi.middleware),
 })
 
 export type RootState = ReturnType<typeof store.getState>
