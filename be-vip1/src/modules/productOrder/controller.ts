@@ -112,6 +112,25 @@ export const updateProductOrderStatus = async (
     );
 };
 
+export const updateProductOrderPaymentType = async (
+    req: Request & { params: { id: string } },
+    res: Response,
+    next: NextFunction,
+) => {
+    const { id } = req.params;
+    const { paymentType } = req.body;
+    const result = await productOrderService.updateProductOrderPaymentType(id, paymentType);
+    if (result instanceof AppError) {
+        next(result);
+        return;
+    }
+    return responseHandler.ok(
+        res,
+        result,
+        "Jenis pembayaran pesanan produk berhasil diubah",
+    );
+};
+
 export const deleteProductOrder = async (
     req: Request & { params: { id: string } },
     res: Response,

@@ -10,7 +10,7 @@ import {
     toggleProductAvailability
 } from './controller';
 import { validateCreateProduct, validateUpdateProduct } from './validation';
-import { catchAsync } from 'src/utils/catchAsyc';
+import { catchAsync } from '../../utils/catchAsyc';
 
 const router = Router();
 
