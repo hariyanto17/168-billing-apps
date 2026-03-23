@@ -16,6 +16,7 @@ datasource db {
 enum Role {
   admin
   employee
+  cashierCafe
 }
 
 // transaction enum
@@ -162,6 +163,7 @@ model User {
   password  String // Hashed password
   name      String
   role      Role
+  fcmToken  String?  // FCM token untuk push notification (cashierCafe)
   isActive  Boolean  @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
