@@ -178,3 +178,27 @@ export const getTodayConfirmedOrders = async (
         "Berhasil mengambil pesanan confirmed hari ini",
     );
 };
+
+export const getTodayOrdersByStatus = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+) => {
+    const status = req.params.status as string;
+    
+    if (!status) {
+        next(new AppError("BAD_REQUEST", "Status parameter is required"));
+        return;
+    }
+    
+    try {
+        const result = await productOrderService.findTodayOrdersByStatus(status);
+        return responseHandler.ok(
+            res,
+            result,
+            `Berhasil mengambil pesanan ${status} hari ini`,
+        );
+    } catch (error: any) {
+        next(new AppError("BAD_REQUEST", error.message));
+    }
+};

@@ -182,3 +182,32 @@ export const findTodayConfirmedOrders = async () => {
         },
     });
 };
+
+export const findTodayOrdersByStatus = async (status: string) => {
+    const startOfToday = getStartOfToday();
+    const validStatuses = ['pending', 'confirmed', 'preparing', 'ready', 'completed', 'cancelled'];
+    
+    if (!validStatuses.includes(status)) {
+        throw new Error(`Invalid status: ${status}. Valid statuses are: ${validStatuses.join(', ')}`);
+    }
+
+    return prisma.productOrder.findMany({
+        where: {
+            createdAt: {
+                gte: startOfToday,
+            },
+            status: status as any,
+        },
+        include: {
+            table: true,
+            orderItems: {
+                include: {
+                    product: true,
+                },
+            },
+        },
+        orderBy: {
+            createdAt: 'desc',
+        },
+    });
+};
