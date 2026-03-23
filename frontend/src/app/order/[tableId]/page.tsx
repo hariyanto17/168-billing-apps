@@ -428,33 +428,34 @@ export default function OrderPage() {
                     Metode Pembayaran
                   </label>
                   <div className="space-y-2">
-                    <label className="flex items-center gap-3 p-3 bg-gray-700 rounded-lg cursor-pointer hover:bg-gray-650 transition">
-                      <input
-                        type="radio"
-                        name="paymentType"
-                        value="tunai"
-                        checked={paymentType === 'tunai'}
-                        onChange={() => setPaymentType('tunai')}
-                        className="w-4 h-4 text-blue-600"
-                      />
-                      <div className="flex-1">
+                    <button
+                      type="button"
+                      onClick={() => setPaymentType('tunai')}
+                      className={`w-full flex items-center gap-3 p-3 rounded-lg cursor-pointer transition ${
+                        paymentType === 'tunai'
+                          ? 'bg-green-900/30 border-2 border-green-500'
+                          : 'bg-gray-700 border-2 border-transparent hover:bg-gray-650'
+                      }`}
+                    >
+                      <div className="flex-1 text-left">
                         <span className="text-white font-medium">Tunai</span>
+                        <p className="text-gray-400 text-xs">Bayar langsung di kasir</p>
                       </div>
-                    </label>
-                    <label className="flex items-center gap-3 p-3 bg-gray-700 rounded-lg cursor-pointer hover:bg-gray-650 transition">
-                      <input
-                        type="radio"
-                        name="paymentType"
-                        value="qris"
-                        checked={paymentType === 'qris'}
-                        onChange={() => setPaymentType('qris')}
-                        className="w-4 h-4 text-blue-600"
-                      />
-                      <div className="flex-1">
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPaymentType('qris')}
+                      className={`w-full flex items-center gap-3 p-3 rounded-lg cursor-pointer transition ${
+                        paymentType === 'qris'
+                          ? 'bg-green-900/30 border-2 border-green-500'
+                          : 'bg-gray-700 border-2 border-transparent hover:bg-gray-650'
+                      }`}
+                    >
+                      <div className="flex-1 text-left">
                         <span className="text-white font-medium">QRIS</span>
                         <p className="text-gray-400 text-xs">Waiters akan membawakan QRIS saat mengantar makanan</p>
                       </div>
-                    </label>
+                    </button>
                   </div>
                 </div>
 
