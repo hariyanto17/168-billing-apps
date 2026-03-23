@@ -156,7 +156,7 @@ export default function OrderPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-900">
+    <div className="min-h-screen bg-gray-900 pb-24">
       {/* Header */}
       <header className="bg-gray-800 sticky top-0 z-10">
         <div className="container mx-auto px-4 py-4">
@@ -165,29 +165,6 @@ export default function OrderPage() {
               <h1 className="text-xl font-bold text-white">168 Billiard Cafe</h1>
               <p className="text-gray-400 text-sm">Meja: {tableId}</p>
             </div>
-            <button
-              onClick={() => setShowCart(true)}
-              className="relative bg-blue-600 hover:bg-blue-700 text-white p-3 rounded-lg"
-            >
-              <svg
-                className="w-6 h-6"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"
-                />
-              </svg>
-              {cart.length > 0 && (
-                <span className="absolute -top-2 -right-2 bg-red-500 text-white text-xs font-bold rounded-full h-6 w-6 flex items-center justify-center">
-                  {cart.reduce((sum, item) => sum + item.quantity, 0)}
-                </span>
-              )}
-            </button>
           </div>
         </div>
       </header>
@@ -226,51 +203,70 @@ export default function OrderPage() {
       {/* Products Grid */}
       <main className="container mx-auto px-4 py-6">
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-          {filteredProducts.map((product) => (
-            <button
-              key={product.id}
-              onClick={() => addToCart(product)}
-              className="bg-gray-800 rounded-xl overflow-hidden hover:bg-gray-750 transition group text-left"
-            >
-              <div className="aspect-square relative bg-gray-700">
-                {product.imageUrl ? (
-                  <Image
-                    src={product.imageUrl}
-                    alt={product.name}
-                    fill
-                    className="object-cover"
-                  />
-                ) : (
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <svg
-                      className="w-12 h-12 text-gray-600"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
+          {filteredProducts.map((product) => {
+            const cartItem = cart.find((item) => item.product.id === product.id)
+            const quantity = cartItem?.quantity || 0
+
+            return (
+              <div
+                key={product.id}
+                className="bg-gray-800 rounded-xl overflow-hidden hover:bg-gray-750 transition"
+              >
+                <div className="aspect-square relative bg-gray-700">
+                  {product.imageUrl ? (
+                    <Image
+                      src={product.imageUrl}
+                      alt={product.name}
+                      fill
+                      className="object-cover"
+                    />
+                  ) : (
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <svg
+                        className="w-12 h-12 text-gray-600"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth="2"
+                          d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
+                        />
+                      </svg>
+                    </div>
+                  )}
+                </div>
+                <div className="p-3">
+                  <h3 className="font-semibold text-white truncate">
+                    {product.name}
+                  </h3>
+                  <p className="text-green-400 font-bold mb-2">
+                    {formatRupiah(product.price)}
+                  </p>
+                  {/* Counter */}
+                  <div className="flex items-center justify-center gap-2">
+                    <button
+                      onClick={() => quantity > 0 ? updateQuantity(product.id, quantity - 1) : removeFromCart(product.id)}
+                      className="w-8 h-8 bg-gray-700 hover:bg-gray-600 rounded flex items-center justify-center text-white transition"
                     >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth="2"
-                        d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
-                      />
-                    </svg>
+                      -
+                    </button>
+                    <span className="text-white w-8 text-center font-medium">
+                      {quantity}
+                    </span>
+                    <button
+                      onClick={() => quantity > 0 ? updateQuantity(product.id, quantity + 1) : addToCart(product)}
+                      className="w-8 h-8 bg-blue-600 hover:bg-blue-700 rounded flex items-center justify-center text-white transition"
+                    >
+                      +
+                    </button>
                   </div>
-                )}
-              </div>
-              <div className="p-3">
-                <h3 className="font-semibold text-white truncate">
-                  {product.name}
-                </h3>
-                <p className="text-green-400 font-bold">
-                  {formatRupiah(product.price)}
-                </p>
-                <div className="mt-2 bg-blue-600 text-white text-center py-1 rounded text-sm opacity-0 group-hover:opacity-100 transition">
-                  Tambah
                 </div>
               </div>
-            </button>
-          ))}
+            )
+          })}
         </div>
 
         {filteredProducts.length === 0 && (
@@ -279,6 +275,39 @@ export default function OrderPage() {
           </div>
         )}
       </main>
+
+      {/* Bottom Cart Button */}
+      {cart.length > 0 && (
+        <div className="fixed bottom-0 left-0 right-0 bg-gray-800 border-t border-gray-700 p-4 z-10">
+          <button
+            onClick={() => setShowCart(true)}
+            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-lg flex items-center justify-between transition"
+          >
+            <div className="flex items-center gap-3">
+              <div className="relative">
+                <svg
+                  className="w-6 h-6"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                    d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"
+                  />
+                </svg>
+                <span className="absolute -top-2 -right-2 bg-red-500 text-white text-xs font-bold rounded-full h-5 w-5 flex items-center justify-center">
+                  {cart.reduce((sum, item) => sum + item.quantity, 0)}
+                </span>
+              </div>
+              <span>Lihat Keranjang</span>
+            </div>
+            <span className="font-bold">{formatRupiah(totalAmount)}</span>
+          </button>
+        </div>
+      )}
 
       {/* Cart Modal */}
       {showCart && (
