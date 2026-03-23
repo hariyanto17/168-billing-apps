@@ -93,6 +93,7 @@ model ProductOrder {
   totalAmount Int
   note        String?
   status      ProductOrderStatus @default(pending)
+  paymentType PaymentType        @default(tunai)
   createdAt   DateTime           @default(now())
   updatedAt   DateTime           @updatedAt
 

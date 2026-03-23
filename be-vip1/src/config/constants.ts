@@ -11,3 +11,5 @@ export const SERVER_HOST = (process.env.SERVER_HOST || "0.0.0.0").replace(
   "",
 );
 export const mode = process.env.NODE_ENV || "production";
+
+export const QR_BASE_URL = process.env.QR_BASE_URL || "https://168-billing-apps.vercel.app/order/";

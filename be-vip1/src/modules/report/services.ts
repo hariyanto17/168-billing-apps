@@ -290,13 +290,19 @@ export const sendDailyReport = async (): Promise<void> => {
 
         let businessDate: Date;
 
-        if (currentHourWita >= BUSINESS_START_HOUR_WITA && currentHourWita <= 23) {
+        // Business hours: 10:00 - 04:00 (next day) WITA
+        // If current time is 10:00-23:59 WITA, we're in today's business day (but started yesterday at 10:00)
+        // If current time is 00:00-04:00 WITA, we're still in yesterday's business day
+        if (currentHourWita >= BUSINESS_START_HOUR_WITA) {
+            // 10:00 - 23:59 WITA - business day is yesterday (started at 10:00 yesterday)
             businessDate = new Date(now);
             businessDate.setDate(businessDate.getDate() - 1);
         } else if (currentHourWita >= 0 && currentHourWita < BUSINESS_END_HOUR_WITA) {
+            // 00:00 - 04:00 WITA - still in yesterday's business day
             businessDate = new Date(now);
-            businessDate.setDate(businessDate.getDate() - 2);
+            businessDate.setDate(businessDate.getDate() - 1);
         } else {
+            // Fallback - should not reach here with current logic
             businessDate = new Date(now);
             businessDate.setDate(businessDate.getDate() - 1);
         }

@@ -28,6 +28,9 @@ lerna-debug.log*
 dist/
 build/
 
+# WhatsApp session (contains browser data and authentication)
+whatsapp-session/
+
 # Data
 data/
 

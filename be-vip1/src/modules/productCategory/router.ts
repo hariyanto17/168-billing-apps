@@ -7,7 +7,7 @@ import {
     deleteProductCategory
 } from './controller';
 import { validateCreateProductCategory } from './validation';
-import { catchAsync } from 'src/utils/catchAsyc';
+import { catchAsync } from '../../utils/catchAsyc';
 
 const router = Router();
 

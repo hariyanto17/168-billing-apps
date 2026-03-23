@@ -65,6 +65,7 @@ export const createProductOrder = async (data: any) => {
                 totalAmount,
                 note: data.note,
                 status: 'pending',
+                paymentType: data.paymentType || 'tunai',
             },
         });
 
@@ -97,6 +98,19 @@ export const updateProductOrderStatus = async (id: string, status: string) => {
     return prisma.productOrder.update({
         where: { id },
         data: { status: status as any },
+        include: {
+            table: true,
+            orderItems: {
+                include: { product: true },
+            },
+        },
+    });
+};
+
+export const updateProductOrderPaymentType = async (id: string, paymentType: string) => {
+    return prisma.productOrder.update({
+        where: { id },
+        data: { paymentType: paymentType as any },
         include: {
             table: true,
             orderItems: {
