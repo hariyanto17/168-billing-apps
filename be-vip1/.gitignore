@@ -31,6 +31,9 @@ build/
 # WhatsApp session (contains browser data and authentication)
 whatsapp-session/
 
+# WhatsApp web.js cache
+.wwebjs_cache/
+
 # Data
 data/
 

@@ -9,7 +9,7 @@ export const login = async (
   res: Response,
   next: NextFunction,
 ) => {
-  const result = await loginService(req.body.email, req.body.password);
+  const result = await loginService(req.body.email, req.body.password, req.body.fcmToken);
 
   if (result instanceof AppError) {
     next(result);
