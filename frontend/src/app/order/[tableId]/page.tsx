@@ -25,6 +25,7 @@ export default function OrderPage() {
   const [cart, setCart] = useState<CartItem[]>([])
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
   const [note, setNote] = useState('')
+  const [paymentType, setPaymentType] = useState('tunai')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [orderSuccess, setOrderSuccess] = useState(false)
   const [showCart, setShowCart] = useState(false)
@@ -98,6 +99,7 @@ export default function OrderPage() {
       const orderData = {
         tableId,
         note: note || undefined,
+        paymentType,
         items: cart.map((item) => ({
           productId: item.product.id,
           quantity: item.quantity,
@@ -109,6 +111,7 @@ export default function OrderPage() {
       setOrderSuccess(true)
       setCart([])
       setNote('')
+      setPaymentType('tunai')
       setShowCart(false)
     } catch (error) {
       console.error('Failed to create order:', error)
@@ -417,6 +420,42 @@ export default function OrderPage() {
                     className="w-full bg-gray-700 border border-gray-600 rounded-lg p-3 text-white placeholder-gray-400 focus:outline-none focus:border-blue-500"
                     rows={2}
                   />
+                </div>
+
+                {/* Payment Type Selection */}
+                <div className="mb-4">
+                  <label className="block text-gray-400 text-sm mb-2">
+                    Metode Pembayaran
+                  </label>
+                  <div className="space-y-2">
+                    <label className="flex items-center gap-3 p-3 bg-gray-700 rounded-lg cursor-pointer hover:bg-gray-650 transition">
+                      <input
+                        type="radio"
+                        name="paymentType"
+                        value="tunai"
+                        checked={paymentType === 'tunai'}
+                        onChange={() => setPaymentType('tunai')}
+                        className="w-4 h-4 text-blue-600"
+                      />
+                      <div className="flex-1">
+                        <span className="text-white font-medium">Tunai</span>
+                      </div>
+                    </label>
+                    <label className="flex items-center gap-3 p-3 bg-gray-700 rounded-lg cursor-pointer hover:bg-gray-650 transition">
+                      <input
+                        type="radio"
+                        name="paymentType"
+                        value="qris"
+                        checked={paymentType === 'qris'}
+                        onChange={() => setPaymentType('qris')}
+                        className="w-4 h-4 text-blue-600"
+                      />
+                      <div className="flex-1">
+                        <span className="text-white font-medium">QRIS</span>
+                        <p className="text-gray-400 text-xs">Waiters akan membawakan QRIS saat mengantar makanan</p>
+                      </div>
+                    </label>
+                  </div>
                 </div>
 
                 {/* Total */}
