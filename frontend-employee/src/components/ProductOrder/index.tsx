@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useCallback } from 'react'
+import React, { useEffect, useCallback, useState } from 'react'
 import useSocket from '@/hooks/useSocket'
 import { useAppDispatch, useAppSelector } from '@/hooks/useAppDispatch'
 import {
@@ -20,6 +20,7 @@ import type { ProductOrder } from '@/lib/redux/api/productOrderApi'
 
 const ProductOrder = () => {
   const { dispatch: appDispatch } = useAppDispatch()
+  const [activeTab, setActiveTab] = useState<'pending' | 'confirmed'>('pending')
 
   // Selectors from Redux slice
   const pendingOrders = useAppSelector((state) => state.productOrder.pendingOrders)
@@ -35,13 +36,13 @@ const ProductOrder = () => {
     status: 'pending',
     createdAt: '',
     updatedAt: '',
-    table: { id: '', name: '', switch: 0 },
+    table: { id: '', name: '', switch: 0, type: 'vip1' },
     orderItems: [],
   }
 
   // Socket connection for VIP-1
   const { socket, isSocketConnected, reconnectAttempt } = useSocket(
-    process.env.NEXT_PUBLIC_SOCKET_VIP1_URL || 'http://localhost:3001'
+    process.env.NEXT_PUBLIC_SOCKET_VIP1_URL || process.env.NEXT_PUBLIC_VIP1_BACKEND_URL || 'http://localhost:3001'
   )
 
   const [updateStatus] = useUpdateOrderStatusMutation()
@@ -158,24 +159,23 @@ const ProductOrder = () => {
   const renderOrderCard = (order: typeof sampleOrder, isPending: boolean) => (
     <div
       key={order.id}
-      className="mb-4 rounded-lg border border-gray-600 bg-gray-800 p-4 shadow-md"
+      className="mb-4 rounded-lg bg-primary-dark p-4 shadow-md"
     >
       {/* Header */}
       <div className="mb-3 flex items-center justify-between">
         <div>
           <span className="text-lg font-bold text-white">
-            Meja {order.table?.name || order.tableId}
+            {order.table?.type?.toUpperCase() } Meja {order.table?.switch}
           </span>
           <span className="ml-2 text-xs text-gray-400">
             {formatTime(order.createdAt)}
           </span>
         </div>
         <span
-          className={`rounded px-2 py-1 text-xs font-semibold ${
-            order.status === 'pending'
+          className={`rounded px-2 py-1 text-xs font-semibold ${order.status === 'pending'
               ? 'bg-yellow-600 text-white'
               : 'bg-green-600 text-white'
-          }`}
+            }`}
         >
           {order.status === 'pending' ? 'MENUNGGU' : 'DIKONFIRMASI'}
         </span>
@@ -230,56 +230,66 @@ const ProductOrder = () => {
 
   return (
     <div className="container mx-auto p-4">
-      {/* Connection Status */}
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-xl font-bold text-white">Pesanan Produk</h1>
-        <div className="flex items-center gap-2">
-          <span
-            className={`h-3 w-3 rounded-full ${
-              isSocketConnected ? 'bg-green-500' : 'bg-red-500'
+      {/* Tabs */}
+      <div className="mb-4 flex gap-2">
+        <button
+          onClick={() => setActiveTab('pending')}
+          className={`flex-1 rounded-lg py-3 text-center font-semibold transition-colors ${activeTab === 'pending'
+              ? 'bg-yellow-600 text-white'
+              : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
             }`}
-          />
-          <span className="text-sm text-gray-400">
-            {isSocketConnected ? 'Terhubung' : 'Terputus'}
+        >
+          <span className="flex items-center justify-center gap-2">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-yellow-500 text-xs font-bold text-black">
+              {pendingOrders.length}
+            </span>
+            Menunggu Konfirmasi
           </span>
-          {reconnectAttempt > 0 && (
-            <span className="text-xs text-yellow-400">
-              (retry: {reconnectAttempt})
+        </button>
+        <button
+          onClick={() => setActiveTab('confirmed')}
+          className={`flex-1 rounded-lg py-3 text-center font-semibold transition-colors ${activeTab === 'confirmed'
+              ? 'bg-green-600 text-white'
+              : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+            }`}
+        >
+          <span className="flex items-center justify-center gap-2">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-green-500 text-xs font-bold text-black">
+              {confirmedOrders.length}
             </span>
-          )}
-          {isNewProduct && (
-            <span className="animate-pulse rounded-full bg-red-500 px-2 py-1 text-xs font-bold text-white">
-              BARU!
-            </span>
-          )}
-        </div>
+            Dikonfirmasi
+          </span>
+        </button>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-        {/* Pending Orders */}
-        <div>
-          <h2 className="mb-3 text-lg font-semibold text-yellow-400">
-            Pesanan Menunggu Konfirmasi ({pendingOrders.length})
-          </h2>
+      {/* Tab Content */}
+      {activeTab === 'pending' ? (
+        <div className="h-[calc(100vh-220px)] overflow-y-auto pr-2">
           {pendingOrders.length === 0 ? (
-            <p className="text-gray-500">Tidak ada pesanan menunggu</p>
+            <div className="flex flex-col items-center justify-center py-12 text-gray-500">
+              <svg className="mb-4 h-16 w-16 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+              </svg>
+              <p className="text-lg">Tidak ada pesanan menunggu</p>
+            </div>
           ) : (
             pendingOrders.map((order) => renderOrderCard(order, true))
           )}
         </div>
-
-        {/* Confirmed Orders */}
-        <div>
-          <h2 className="mb-3 text-lg font-semibold text-green-400">
-            Pesanan Dikonfirmasi ({confirmedOrders.length})
-          </h2>
+      ) : (
+        <div className="h-[calc(100vh-220px)] overflow-y-auto pr-2">
           {confirmedOrders.length === 0 ? (
-            <p className="text-gray-500">Tidak ada pesanan dikonfirmasi</p>
+            <div className="flex flex-col items-center justify-center py-12 text-gray-500">
+              <svg className="mb-4 h-16 w-16 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <p className="text-lg">Tidak ada pesanan dikonfirmasi</p>
+            </div>
           ) : (
             confirmedOrders.map((order) => renderOrderCard(order, false))
           )}
         </div>
-      </div>
+      )}
     </div>
   )
 }

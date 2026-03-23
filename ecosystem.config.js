@@ -16,6 +16,7 @@ module.exports = {
         args: "start -H 0.0.0.0 -p 3000",
         env: {
             NEXT_PUBLIC_VIP1_BACKEND_URL: "http://192.168.1.57:3001",
+            NEXT_PUBLIC_SOCKET_VIP1_URL: "http://192.168.1.57:3001",
             NEXT_PUBLIC_SOCKET_VIP2_URL: "http://192.168.1.57:3002"
         },
         exp_backoff_restart_delay: 100,

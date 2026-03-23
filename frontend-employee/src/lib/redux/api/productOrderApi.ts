@@ -1,5 +1,6 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
 import type { ApiResponseSuccess } from '@/utils/interface'
+import { PlayInLocation } from '@shared-types/common'
 
 const VIP_BASE_URL =
     process.env.NEXT_PUBLIC_VIP1_BACKEND_URL || 'http://localhost:3001'
@@ -30,6 +31,7 @@ export interface ProductOrder {
         id: string
         name: string
         switch: number
+        type : PlayInLocation
     }
     orderItems: ProductOrderItem[]
 }
