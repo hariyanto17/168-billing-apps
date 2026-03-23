@@ -34,6 +34,7 @@ const ProductOrder = () => {
     tableId: '',
     totalAmount: 0,
     status: 'pending',
+    paymentType: 'qris',
     createdAt: '',
     updatedAt: '',
     table: { id: '', name: '', switch: 0, type: 'vip1' },
@@ -171,14 +172,14 @@ const ProductOrder = () => {
             {formatTime(order.createdAt)}
           </span>
         </div>
-        <span
-          className={`rounded px-2 py-1 text-xs font-semibold ${order.status === 'pending'
-              ? 'bg-yellow-600 text-white'
-              : 'bg-green-600 text-white'
-            }`}
-        >
-          {order.status === 'pending' ? 'MENUNGGU' : 'DIKONFIRMASI'}
-        </span>
+        <div className="flex flex-col items-end gap-1">
+          <span className="rounded bg-gray-600 px-2 py-1 text-xs font-semibold text-white">
+            {order.paymentType?.toUpperCase() || 'BELUM BAYAR'}
+          </span>
+          <span className={`rounded px-2 py-1 text-xs font-semibold ${order.status === 'pending' ? 'bg-yellow-600 text-white' : 'bg-green-600 text-white'}`}>
+            {order.status === 'pending' ? 'MENUNGGU' : 'DIKONFIRMASI'}
+          </span>
+        </div>
       </div>
 
       {/* Items */}

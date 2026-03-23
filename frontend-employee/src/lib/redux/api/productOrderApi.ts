@@ -24,6 +24,7 @@ export interface ProductOrder {
     tableId: string
     totalAmount: number
     note?: string
+    paymentType?: string
     status: 'pending' | 'confirmed' | 'preparing' | 'ready' | 'completed' | 'cancelled'
     createdAt: string
     updatedAt: string
