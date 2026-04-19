@@ -10,6 +10,7 @@ export interface ProductOrderItem {
     price: number
     productId: string
     product: {
+        orderId: string
         id: string
         name: string
         price: number
@@ -23,7 +24,7 @@ export interface ProductOrder {
     totalAmount: number
     note?: string
     paymentType?: string
-    status: 'pending' | 'confirmed' | 'preparing' | 'ready' | 'completed' | 'cancelled'
+    status: 'pending' | 'preparing' | 'ready' | 'completed' | 'cancelled'
     createdAt: string
     updatedAt: string
     table: {
@@ -45,12 +46,6 @@ export const productOrderApi = createApi({
         // Get today's pending orders
         getTodayPendingOrders: builder.query<ApiResponseSuccess<ProductOrder[]>, void>({
             query: () => '/api/product-orders/today/pending',
-            providesTags: ['ProductOrder'],
-        }),
-
-        // Get today's confirmed orders
-        getTodayConfirmedOrders: builder.query<ApiResponseSuccess<ProductOrder[]>, void>({
-            query: () => '/api/product-orders/today/confirmed',
             providesTags: ['ProductOrder'],
         }),
 
@@ -96,7 +91,6 @@ export const productOrderApi = createApi({
 
 export const {
     useGetTodayPendingOrdersQuery,
-    useGetTodayConfirmedOrdersQuery,
     useGetTodayOrdersByStatusQuery,
     useGetAllProductOrdersQuery,
     useGetProductOrderByIdQuery,

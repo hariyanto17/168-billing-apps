@@ -1,11 +1,10 @@
 // Product Order Status - adapted to match backend
-export type KdsStage = 'pending' | 'confirmed' | 'preparing' | 'ready' | 'completed' | 'cancelled';
+export type KdsStage = 'pending' | 'preparing' | 'ready' | 'completed' | 'cancelled';
 
-export const STAGES: KdsStage[] = ['pending', 'confirmed', 'preparing', 'ready'];
+export const STAGES: KdsStage[] = ['pending', 'preparing', 'ready'];
 
 export const STAGE_LABELS: Record<KdsStage, string> = {
   pending: 'Order Masuk',
-  confirmed: 'Di Proses',
   preparing: 'Sedang Disiapkan',
   ready: 'Siap Diantar',
   completed: 'Selesai',

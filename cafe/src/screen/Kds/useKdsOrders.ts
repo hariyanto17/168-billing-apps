@@ -7,7 +7,6 @@ import { KdsStage, STAGES } from './constants';
 
 interface UseKdsOrdersReturn {
   pendingQuery: ReturnType<typeof useGetTodayOrdersByStatusQuery>;
-  confirmedQuery: ReturnType<typeof useGetTodayOrdersByStatusQuery>;
   preparingQuery: ReturnType<typeof useGetTodayOrdersByStatusQuery>;
   readyQuery: ReturnType<typeof useGetTodayOrdersByStatusQuery>;
   isLoading: boolean;
@@ -17,29 +16,33 @@ interface UseKdsOrdersReturn {
 
 export const useKdsOrders = (): UseKdsOrdersReturn => {
   const pendingQuery = useGetTodayOrdersByStatusQuery('pending');
-  const confirmedQuery = useGetTodayOrdersByStatusQuery('confirmed');
   const preparingQuery = useGetTodayOrdersByStatusQuery('preparing');
   const readyQuery = useGetTodayOrdersByStatusQuery('ready');
 
-  const isLoading = pendingQuery.isLoading || confirmedQuery.isLoading || preparingQuery.isLoading || readyQuery.isLoading;
+  console.log('[KDS] pendingQuery:', pendingQuery.data);
+  console.log('[KDS] preparingQuery:', preparingQuery.data);
+  console.log('[KDS] readyQuery:', readyQuery.data);
+  console.log('[KDS] pendingQuery error:', pendingQuery.error);
+  console.log('[KDS] preparingQuery error:', preparingQuery.error);
+  console.log('[KDS] readyQuery error:', readyQuery.error);
+
+  const isLoading = pendingQuery.isLoading || preparingQuery.isLoading || readyQuery.isLoading;
 
   const apiOrders = useMemo(() => {
     const orders: ProductOrder[] = [];
     if (pendingQuery.data?.data) orders.push(...pendingQuery.data.data);
-    if (confirmedQuery.data?.data) orders.push(...confirmedQuery.data.data);
     if (preparingQuery.data?.data) orders.push(...preparingQuery.data.data);
     if (readyQuery.data?.data) orders.push(...readyQuery.data.data);
     return orders;
-  }, [pendingQuery.data, confirmedQuery.data, preparingQuery.data, readyQuery.data]);
+  }, [pendingQuery.data, preparingQuery.data, readyQuery.data]);
 
   const refetch = useCallback(() => {
     pendingQuery.refetch();
-    confirmedQuery.refetch();
     preparingQuery.refetch();
     readyQuery.refetch();
-  }, [pendingQuery.refetch, confirmedQuery.refetch, preparingQuery.refetch, readyQuery.refetch]);
+  }, [pendingQuery.refetch, preparingQuery.refetch, readyQuery.refetch]);
 
-  return { pendingQuery, confirmedQuery, preparingQuery, readyQuery, isLoading, apiOrders, refetch };
+  return { pendingQuery, preparingQuery, readyQuery, isLoading, apiOrders, refetch };
 };
 
 interface UseKdsActionsProps {
@@ -64,6 +67,7 @@ export const useKdsActions = ({
   setStageById,
 }: UseKdsActionsProps): KdsActionHandlers => {
   const handleMove = useCallback(async (productOrder: ProductOrder, nextStage: KdsStage) => {
+    console.log('[KDS] handleMove - orderId:', productOrder.id, 'currentStatus:', productOrder.status, 'nextStage:', nextStage);
     setStageById(prev => ({ ...prev, [productOrder.id]: nextStage }));
     setAllOrders(prev => {
       const index = prev.findIndex(o => o.id === productOrder.id);
@@ -94,6 +98,7 @@ export const useKdsActions = ({
   }, [updateOrderStatus, setStageById, setAllOrders]);
 
   const handleCancel = useCallback(async (productOrder: ProductOrder) => {
+    console.log('[KDS] handleCancel - orderId:', productOrder.id, 'status:', productOrder.status);
     Alert.alert('Batalkan Pesanan', 'Apakah Anda yakin ingin membatalkan pesanan ini?', [
       { text: 'Tidak', style: 'cancel' },
       {
