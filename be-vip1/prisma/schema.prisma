@@ -17,6 +17,7 @@ enum Role {
   admin
   employee
   cashierCafe
+  waitersCafe
 }
 
 // transaction enum
@@ -52,7 +53,6 @@ enum SuggestionStatus {
 // Product Order Status
 enum ProductOrderStatus {
   pending // Menunggu konfirmasi
-  confirmed // Dikonfirmasi/kitchen
   preparing // Sedang disiapkan
   ready // Siap/selesai
   completed // Selesai/dibayar
@@ -69,6 +69,16 @@ model ProductCategory {
   products    Product[]
 }
 
+// Kitchen Model
+model Kitchen {
+  id        String    @id @default(uuid())
+  name      String
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  products  Product[]
+}
+
 // Product Model
 model Product {
   id          String   @id @default(uuid())
@@ -82,6 +92,9 @@ model Product {
 
   categoryId String?
   category   ProductCategory? @relation(fields: [categoryId], references: [id])
+
+  kitchenId  String?
+  kitchen    Kitchen?  @relation(fields: [kitchenId], references: [id])
 
   orderItems ProductOrderItem[]
 }

@@ -28,6 +28,7 @@ import productCategoryRouter from "./modules/productCategory/router";
 import productRouter from "./modules/product/router";
 import productOrderRouter from "./modules/productOrder/router";
 import qrcodeRouter from "./modules/qrcode/router";
+import kitchenRouter from "./modules/kitchen/router";
 import { initializeSocket } from "./utils/socket";
 
 
@@ -86,6 +87,7 @@ app.use("/api/product-categories", productCategoryRouter);
 app.use("/api/products", productRouter);
 app.use("/api/product-orders", productOrderRouter);
 app.use("/api/qrcode", qrcodeRouter);
+app.use("/api/kitchens", kitchenRouter);
 
 app.use(errorHander);
 
