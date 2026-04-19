@@ -54,7 +54,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   input: {
-    borderWidth: 1,
+    borderWidth: 2,
     padding: 14,
     borderRadius: 8,
     fontSize: 16,

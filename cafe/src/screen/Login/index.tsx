@@ -4,17 +4,15 @@ import {
   Alert,
   Image,
   KeyboardAvoidingView,
-  Platform,
-  ScrollView,
   Text,
   View,
-  useColorScheme,
+  useColorScheme
 } from 'react-native';
-import { useLoginMutation } from '../../store/api/auth';
-import { getStyles } from './styles';
-import { RootStackNavigationProp } from '../../utils/interface';
 import { Button, Input } from '../../components';
 import { logo } from '../../images';
+import { useLoginMutation } from '../../store/api/auth';
+import { RootStackNavigationProp } from '../../utils/interface';
+import { getStyles } from './styles';
 
 export const Login = () => {
   const navigation = useNavigation<RootStackNavigationProp>();
@@ -38,14 +36,14 @@ export const Login = () => {
       const response = await login({
         email,
         password,
-        fcmToken : fcmToken.length > 0 ? fcmToken : undefined
+        fcmToken: fcmToken.length > 0 ? fcmToken : undefined
       }).unwrap();
 
       Alert.alert('Berhasil', 'Login berhasil');
       const role = response.data.user.role;
-      if(role !== 'cashierCafe') {
-          Alert.alert('Error', 'Aplikasi ini hanya untuk cafe');
-      }else {
+      if (role !== 'cashierCafe') {
+        Alert.alert('Error', 'Aplikasi ini hanya untuk cafe');
+      } else {
         navigation.navigate('MainApp');
       }
     } catch (err) {
@@ -57,17 +55,18 @@ export const Login = () => {
   const styles = getStyles(isDarkMode);
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
-      <ScrollView
-        contentContainerStyle={styles.scrollContainer}
-        keyboardShouldPersistTaps="handled"
+    <KeyboardAvoidingView style={styles.container}>
+      <View
+        style={styles.scrollContainer}
       >
         <View style={styles.logoContainer}>
-      <Image source={logo} style={styles.logo} />
+          <Image source={logo} style={styles.logo} />
           <Text style={styles.subtitle}>Masuk untuk melanjutkan</Text>
+          <View style={styles.footer}>
+            <Text style={styles.footerText}>
+              Aplikasi ini khusus untuk Kasir dan Dapur
+            </Text>
+          </View>
         </View>
 
         <View style={styles.formContainer}>
@@ -76,9 +75,9 @@ export const Login = () => {
               <Text style={styles.errorText}>
                 {typeof error === 'object' && error !== null && 'data' in error
                   ? String(
-                      (error as any).data?.message ||
-                        'Email atau password salah',
-                    )
+                    (error as any).data?.message ||
+                    'Email atau password salah',
+                  )
                   : 'Terjadi kesalahan'}
               </Text>
             </View>
@@ -116,13 +115,9 @@ export const Login = () => {
             Masuk
           </Button>
 
-          <View style={styles.footer}>
-            <Text style={styles.footerText}>
-              Aplikasi ini khusus untuk Kasir dan Dapur
-            </Text>
-          </View>
+
         </View>
-      </ScrollView>
+      </View>
     </KeyboardAvoidingView>
   );
 };

@@ -35,7 +35,7 @@ export const KdsScreen: React.FC = () => {
 
   // Calculate column width: (screen width - padding) / number of stages
   const columnWidth = Math.max(160, Math.min(280, Math.floor((screenWidth - 32 - (STAGES.length - 1) * 12) / STAGES.length)));
-  
+
   // Socket connection
   const { socket, isSocketConnected } = useSocket(VIP1_BASE_URL);
 
@@ -91,7 +91,7 @@ export const KdsScreen: React.FC = () => {
         }
         return prev;
       });
-      
+
       const validStatus = order.status as KdsStage;
       if (STAGES.includes(validStatus)) {
         setStageById(prev => ({ ...prev, [order.id]: validStatus }));
@@ -126,20 +126,23 @@ export const KdsScreen: React.FC = () => {
   return (
     <View style={[styles.container, isDarkMode && styles.containerDark]}>
       {/* Connection Status */}
-      {isSocketConnected && (
-        <View style={[styles.connectionStatus, { backgroundColor: '#22C55E' }]}>
-          <Text style={styles.connectionStatusText}>🟢 Terhubung</Text>
-        </View>
-      )}
+
 
       <View style={styles.header}>
         <View>
           <Text style={[styles.title, isDarkMode && styles.textDark]}>KDS</Text>
           <Text style={[styles.subtitle, isDarkMode && styles.textMutedDark]}>Geser kartu untuk pindah status</Text>
         </View>
-        <TouchableOpacity style={[styles.refreshButton, isDarkMode && styles.refreshButtonDark]} onPress={refetch}>
-          <Text style={styles.refreshText}>Refresh</Text>
-        </TouchableOpacity>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          {isSocketConnected && (
+            <View style={[styles.connectionStatus, { backgroundColor: '#22C55E' }]}>
+              <Text style={styles.connectionStatusText}>🟢 Terhubung</Text>
+            </View>
+          )}
+          <TouchableOpacity style={[styles.refreshButton, isDarkMode && styles.refreshButtonDark]} onPress={refetch}>
+            <Text style={styles.refreshText}>Refresh</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <ScrollView

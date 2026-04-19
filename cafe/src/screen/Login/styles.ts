@@ -7,33 +7,19 @@ export const getStyles = (isDarkMode: boolean) =>
       backgroundColor: isDarkMode ? '#000000' : '#F9FAFB',
     },
     scrollContainer: {
-      flexGrow: 1,
-      justifyContent: 'center',
       padding: 24,
+      flexDirection : 'row',
     },
     logoContainer: {
       alignItems: 'center',
-      marginBottom: 48,
+      flex: 1,
     },
     logo: {
-      width: 200,
-      height: 200,
+      width: 400,
+      height: 400,
       marginBottom: 24,
     } as ImageStyle,
-    logoCircle: {
-      width: 80,
-      height: 80,
-      borderRadius: 40,
-      backgroundColor: '#3B82F6',
-      justifyContent: 'center',
-      alignItems: 'center',
-      marginBottom: 16,
-      shadowColor: '#3B82F6',
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.3,
-      shadowRadius: 8,
-      elevation: 8,
-    },
+
     logoText: {
       fontSize: 28,
       fontWeight: 'bold',
@@ -57,6 +43,7 @@ export const getStyles = (isDarkMode: boolean) =>
       maxWidth: 400,
       borderRadius: 16,
       padding: 24,
+      flex: 1,
     },
     errorContainer: {
       backgroundColor: isDarkMode ? '#FEE2E2' : '#7F1D1D',
@@ -72,7 +59,6 @@ export const getStyles = (isDarkMode: boolean) =>
       fontSize: 14,
     },
     footer: {
-      marginTop: 24,
       alignItems: 'center',
     },
     footerText: {

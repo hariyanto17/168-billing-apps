@@ -31,12 +31,12 @@ export const Button = ({
 
   const variantStyles = {
     primary: {
-      borderColor: isDarkMode ? '#9CA3AF' : '#6B7280',
+         borderColor: isDarkMode ? '#374151' : '#E5E7EB',
       color: isDarkMode ? '#F9FAFB' : '#374151',
     },
     secondary: {
-      borderColor: isDarkMode ? '#6B7280' : '#9CA3AF',
-      color: isDarkMode ? '#9CA3AF' : '#6B7280',
+      borderColor: isDarkMode ? '#374151' : '#E5E7EB',
+      color: isDarkMode ? '#F9FAFB' : '#374151',
     },
     danger: {
       borderColor: isDarkMode ? '#EF4444' : '#DC2626',
@@ -95,7 +95,7 @@ export const Button = ({
 
 const styles = StyleSheet.create({
   button: {
-    borderWidth: 1,
+    borderWidth: 2,
     borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',

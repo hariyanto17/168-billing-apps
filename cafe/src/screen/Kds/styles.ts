@@ -194,10 +194,6 @@ export const styles = StyleSheet.create({
     },
   },
   connectionStatus: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    zIndex: 100,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 12,
