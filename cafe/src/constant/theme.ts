@@ -20,8 +20,8 @@ export const GAP_BASE = {
 };
 
 export const FONT_SIZE_SCALE = {
-  kecil: 0.6,
-  sedang: 0.8,
+  kecil: 0.5,
+  sedang: 0.75,
   besar: 1,
 };
 
