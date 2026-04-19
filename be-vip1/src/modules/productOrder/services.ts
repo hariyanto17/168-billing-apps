@@ -6,7 +6,7 @@ export const findAllProductOrders = async () => {
         include: {
             table: true,
             orderItems: {
-                include: { product: true },
+                include: { product: { include: { category: true } } },
             },
         },
         orderBy: { createdAt: 'desc' },
@@ -19,7 +19,7 @@ export const findProductOrderById = async (id: string) => {
         include: {
             table: true,
             orderItems: {
-                include: { product: true },
+                include: { product: { include: { category: true } } },
             },
         },
     });
@@ -31,7 +31,7 @@ export const findProductOrdersByTable = async (tableId: string) => {
         include: {
             table: true,
             orderItems: {
-                include: { product: true },
+                include: { product: { include: { category: true } } },
             },
         },
         orderBy: { createdAt: 'desc' },
@@ -44,7 +44,7 @@ export const findProductOrdersByStatus = async (status: string) => {
         include: {
             table: true,
             orderItems: {
-                include: { product: true },
+                include: { product: { include: { category: true } } },
             },
         },
         orderBy: { createdAt: 'desc' },
@@ -86,9 +86,9 @@ export const createProductOrder = async (data: any) => {
             where: { id: order.id },
             include: {
                 table: true,
-                orderItems: {
-                    include: { product: true },
-                },
+orderItems: {
+                include: { product: { include: { category: true } } },
+            },
             },
         });
     });
@@ -101,7 +101,7 @@ export const updateProductOrderStatus = async (id: string, status: string) => {
         include: {
             table: true,
             orderItems: {
-                include: { product: true },
+                include: { product: { include: { category: true } } },
             },
         },
     });
@@ -114,7 +114,7 @@ export const updateProductOrderPaymentType = async (id: string, paymentType: str
         include: {
             table: true,
             orderItems: {
-                include: { product: true },
+                include: { product: { include: { category: true } } },
             },
         },
     });
@@ -159,33 +159,9 @@ export const findTodayPendingOrders = async () => {
     });
 };
 
-export const findTodayConfirmedOrders = async () => {
-    const startOfToday = getStartOfToday();
-
-    return prisma.productOrder.findMany({
-        where: {
-            createdAt: {
-                gte: startOfToday,
-            },
-            status: 'confirmed',
-        },
-        include: {
-            table: true,
-            orderItems: {
-                include: {
-                    product: true,
-                },
-            },
-        },
-        orderBy: {
-            createdAt: 'desc',
-        },
-    });
-};
-
 export const findTodayOrdersByStatus = async (status: string) => {
     const startOfToday = getStartOfToday();
-    const validStatuses = ['pending', 'confirmed', 'preparing', 'ready', 'completed', 'cancelled'];
+    const validStatuses = ['pending', 'preparing', 'ready', 'completed', 'cancelled'];
     
     if (!validStatuses.includes(status)) {
         throw new Error(`Invalid status: ${status}. Valid statuses are: ${validStatuses.join(', ')}`);

@@ -15,7 +15,7 @@ export const productOrderSchema = Joi.object({
 });
 
 export const updateStatusSchema = Joi.object({
-    status: Joi.string().valid('pending', 'confirmed', 'preparing', 'ready', 'completed', 'cancelled').required(),
+    status: Joi.string().valid('pending', 'preparing', 'ready', 'completed', 'cancelled').required(),
 });
 
 export const updatePaymentTypeSchema = Joi.object({
