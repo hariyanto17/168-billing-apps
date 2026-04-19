@@ -44,6 +44,7 @@ export interface ProductOrder {
     note?: string
     paymentType?: string
     status: 'pending' | 'preparing' | 'ready' | 'completed' | 'cancelled'
+    syncStatus: boolean
     createdAt: string
     updatedAt: string
     KitchenName?: string
@@ -117,6 +118,16 @@ export const productOrderApi = createApi({
             }),
             invalidatesTags: ['ProductOrder'],
         }),
+
+        // Sync product order (update syncStatus to true)
+        syncProductOrder: builder.mutation<ApiResponseSuccess<ProductOrder>, string>({
+            query: (id) => ({
+                url: `/api/product-orders/${id}/syncStatus`,
+                method: 'PATCH',
+                body: { syncStatus: true },
+            }),
+            invalidatesTags: ['ProductOrder'],
+        }),
     }),
 })
 
@@ -128,4 +139,5 @@ export const {
     useUpdateOrderStatusMutation,
     useUpdateKitchenStatusMutation,
     useCreateProductOrderMutation,
+    useSyncProductOrderMutation,
 } = productOrderApi

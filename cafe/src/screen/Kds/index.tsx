@@ -93,7 +93,6 @@ export const KdsScreen: React.FC = () => {
     if (!socket) return;
 
     socket.on('new_product_order', (order: ProductOrder) => {
-      console.log('[KDS] New order received:', order);
       setAllOrders(prev => {
         const exists = prev.some(o => o.id === order.id);
         if (exists) return prev;
@@ -104,7 +103,6 @@ export const KdsScreen: React.FC = () => {
     });
 
     socket.on('product_order_updated', (order: ProductOrder) => {
-      console.log('[KDS] Order updated:', order);
       setAllOrders(prev => {
         const index = prev.findIndex(o => o.id === order.id);
         if (index >= 0) {
@@ -151,7 +149,7 @@ export const KdsScreen: React.FC = () => {
 
       <View style={styles.header}>
         <View>
-          <Text style={[styles.title, isDarkMode && styles.textDark]}>KDS</Text>
+          <Text style={[styles.title, isDarkMode && styles.textDark]}>KDS (Kitchen Display System)</Text>
           <Text style={[styles.subtitle, isDarkMode && styles.textMutedDark]}>Geser kartu untuk pindah status</Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>

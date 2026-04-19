@@ -17,13 +17,6 @@ export const useKdsOrders = (): UseKdsOrdersReturn => {
   const preparingQuery = useGetTodayOrdersByStatusQuery('preparing', { pollingInterval: 3000 });
   const readyQuery = useGetTodayOrdersByStatusQuery('ready', { pollingInterval: 3000 });
 
-  console.log('[KDS] pendingQuery:', pendingQuery.data);
-  console.log('[KDS] preparingQuery:', preparingQuery.data);
-  console.log('[KDS] readyQuery:', readyQuery.data);
-  console.log('[KDS] pendingQuery error:', pendingQuery.error);
-  console.log('[KDS] preparingQuery error:', preparingQuery.error);
-  console.log('[KDS] readyQuery error:', readyQuery.error);
-
   const isLoading = pendingQuery.isLoading || preparingQuery.isLoading || readyQuery.isLoading;
 
   const apiOrders = useMemo(() => {

@@ -20,7 +20,6 @@ const firebaseConfig = {
 export const initializeFirebase = () => {
   try {
     initializeApp(firebaseConfig);
-    console.log('Firebase initialized successfully');
   } catch (error) {
     console.error('Firebase initialization error:', error);
   }
@@ -34,9 +33,7 @@ export const requestNotificationPermission = async (): Promise<boolean> => {
       authStatus === messaging.AuthorizationStatus.PROVISIONAL;
 
     if (enabled) {
-      console.log('Notification permission granted');
     } else {
-      console.log('Notification permission denied');
     }
     return enabled;
   } catch (error) {
@@ -48,7 +45,6 @@ export const requestNotificationPermission = async (): Promise<boolean> => {
 export const getFCMToken = async (): Promise<string | null> => {
   try {
     const fcmToken = await messaging().getToken();
-    console.log('FCM Token:', fcmToken);
     return fcmToken;
   } catch (error) {
     console.error('FCM Token retrieval error:', error);
@@ -58,7 +54,6 @@ export const getFCMToken = async (): Promise<string | null> => {
 
 export const onForegroundMessage = () => {
   return messaging().onMessage(async remoteMessage => {
-    console.log('Foreground message received:', remoteMessage);
   });
 };
 

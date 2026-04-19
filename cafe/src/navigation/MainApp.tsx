@@ -10,7 +10,7 @@ const Tab = createBottomTabNavigator<RootTabParamList>();
 type Props = NativeStackScreenProps<RootStackParamList, 'MainApp'>;
 
 const MainApp = ({ route }: Props) => {
-  const role: UserRole = route.params?.role || 'waiters';
+  const role: UserRole = (route.params as { role?: UserRole })?.role || 'waiters';
 
   const getInitialRoute = (userRole: UserRole): keyof RootTabParamList => {
     if (userRole === 'cashier') {

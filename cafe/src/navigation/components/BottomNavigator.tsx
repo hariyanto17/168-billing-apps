@@ -64,6 +64,7 @@ const styles = StyleSheet.create({
   container: {
     backgroundColor: '#F9FAFB',
     paddingBottom: 34,
+    marginBottom: 12,
   },
   containerDark: {
     backgroundColor: '#020202',

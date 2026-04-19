@@ -25,7 +25,6 @@ const useSocket = (socketUrl: string) => {
     })
 
     socketInstance.on('connect', () => {
-      console.log('[Socket] ✅ Connected to:', socketUrl)
       setIsSocketConnected(true)
       setReconnectAttempt(0)
 
@@ -40,7 +39,6 @@ const useSocket = (socketUrl: string) => {
       setIsSocketConnected(false)
 
       if (reason === 'io server disconnect') {
-        console.log('[Socket] Server disconnected, attempting reconnect...')
         socketInstance.connect()
       }
     })

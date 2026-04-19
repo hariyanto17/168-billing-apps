@@ -38,7 +38,6 @@ class NotificationService {
     handler: (message: any) => void
   ): Promise<void> {
     messaging().setBackgroundMessageHandler(async remoteMessage => {
-      console.log('Background message received:', remoteMessage);
       handler(remoteMessage);
     });
   }
@@ -46,7 +45,6 @@ class NotificationService {
   async registerDevice(): Promise<string | null> {
     const hasPermission = await this.requestPermission();
     if (!hasPermission) {
-      console.log('Notification permission not granted');
       return null;
     }
 
