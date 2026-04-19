@@ -6,18 +6,19 @@ import {
   KeyboardAvoidingView,
   Text,
   View,
-  useColorScheme
 } from 'react-native';
+import { useSelector } from 'react-redux';
 import { Button, Input } from '../../components';
 import { logo } from '../../images';
 import { useLoginMutation } from '../../store/api/auth';
+import { RootState } from '../../store';
 import { RootStackNavigationProp } from '../../utils/interface';
 import { getStyles } from './styles';
 
 export const Login = () => {
   const navigation = useNavigation<RootStackNavigationProp>();
-  const colorScheme = useColorScheme();
-  const isDarkMode = colorScheme === 'dark';
+  const settings = useSelector((state: RootState) => state.settings);
+  const isDarkMode = settings.colorPreference === 'dark';
 
   const fcmToken = ''
 
@@ -40,19 +41,16 @@ export const Login = () => {
       }).unwrap();
 
       Alert.alert('Berhasil', 'Login berhasil');
-      const role = response.data.user.role;
-      if (role !== 'cashierCafe') {
-        Alert.alert('Error', 'Aplikasi ini hanya untuk cafe');
-      } else {
-        navigation.navigate('MainApp');
-      }
+      const backendRole = response.data.user.role;
+      const role = backendRole === 'cashierCafe' ? 'cashier' : 'waiters';
+      navigation.navigate('MainApp', { role });
     } catch (err) {
       console.error('Login error:', err);
       Alert.alert('Error', 'Email atau password salah');
     }
   };
 
-  const styles = getStyles(isDarkMode);
+  const styles = getStyles(isDarkMode, settings.fontSize);
 
   return (
     <KeyboardAvoidingView style={styles.container}>

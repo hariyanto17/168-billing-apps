@@ -1,5 +1,7 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { FontSizePreference } from '../store/slice/settingsSlice';
+import { getScaledFontSize, getScaledGap } from '../constant';
 
 interface ButtonOption {
   value: string;
@@ -11,6 +13,7 @@ interface ButtonSelectorProps {
   selectedValue: string;
   options: ButtonOption[];
   isDarkMode: boolean;
+  fontSize: FontSizePreference;
   onSelect: (value: string) => void;
 }
 
@@ -19,21 +22,29 @@ export const ButtonSelector: React.FC<ButtonSelectorProps> = ({
   selectedValue,
   options,
   isDarkMode,
+  fontSize,
   onSelect,
 }) => {
+  const scaledTitleSize = getScaledFontSize(13, fontSize);
+  const scaledButtonTextSize = getScaledFontSize(14, fontSize);
+  const scaledPaddingV = getScaledGap('sm', fontSize) + 2;
+  const scaledPaddingH = getScaledGap('sm', fontSize) + 4;
+  const scaledGap = getScaledGap('sm', fontSize);
+
   return (
-    <View style={styles.section}>
+    <View style={[styles.section, { marginBottom: scaledGap }]}>
       <Text
-        style={[styles.sectionTitle, isDarkMode && styles.sectionTitleDark]}
+        style={[styles.sectionTitle, { fontSize: scaledTitleSize }, isDarkMode && styles.sectionTitleDark]}
       >
         {title}
       </Text>
-      <View style={styles.buttonContainer}>
+      <View style={[styles.buttonContainer, { gap: scaledGap }]}>
         {options.map(option => (
           <TouchableOpacity
             key={option.value}
             style={[
               styles.button,
+              { paddingVertical: scaledPaddingV, paddingHorizontal: scaledPaddingH },
               selectedValue === option.value && styles.buttonActive,
               isDarkMode && styles.buttonDark,
               selectedValue === option.value &&
@@ -45,6 +56,7 @@ export const ButtonSelector: React.FC<ButtonSelectorProps> = ({
             <Text
               style={[
                 styles.buttonText,
+                { fontSize: scaledButtonTextSize },
                 selectedValue === option.value && styles.buttonTextActive,
                 isDarkMode && styles.buttonTextDark,
               ]}
@@ -59,11 +71,8 @@ export const ButtonSelector: React.FC<ButtonSelectorProps> = ({
 };
 
 const styles = StyleSheet.create({
-  section: {
-    marginBottom: 8,
-  },
+  section: {},
   sectionTitle: {
-    fontSize: 13,
     fontWeight: '600',
     color: '#6B7280',
     marginBottom: 10,
@@ -73,7 +82,6 @@ const styles = StyleSheet.create({
   },
   buttonContainer: {
     flexDirection: 'row',
-    gap: 10,
   },
   button: {
     flex: 1,
@@ -98,7 +106,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#020202',
   },
   buttonText: {
-    fontSize: 14,
     fontWeight: '600',
     color: '#6B7280',
   },

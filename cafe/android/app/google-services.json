@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "808298042836",
+    "firebase_url": "https://billiard-c5e18-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "billiard-c5e18",
+    "storage_bucket": "billiard-c5e18.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:808298042836:android:296abff58f5eb6cd64b241",
+        "android_client_info": {
+          "package_name": "com.cafe.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD8wpXdQZbX-pj107d82RKxOV-17dIJ-2g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

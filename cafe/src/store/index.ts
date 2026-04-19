@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import alertReducer from './slice/alertSlice'
 import userReducer from './slice/userSlice'
 import productOrderReducer from './slice/productOrderSlice'
+import settingsReducer from './slice/settingsSlice'
 
 import { authApi } from './api/auth'
 import { transactionApi } from './api/transactionApi'
@@ -19,6 +20,7 @@ const rootReducer = combineReducers({
   alert: alertReducer,
   user: userReducer,
   productOrder: productOrderReducer,
+  settings: settingsReducer,
   [authApi.reducerPath]: authApi.reducer,
   [transactionApi.reducerPath]: transactionApi.reducer,
   [tablesApi.reducerPath]: tablesApi.reducer,
@@ -33,7 +35,7 @@ const rootReducer = combineReducers({
 const persistConfig = {
   key: '168Billiard-root',
   storage : AsyncStorage,
-  whitelist: ['user'],
+  whitelist: ['user', 'settings'],
 }
 
 const persistedReducer = persistReducer(persistConfig, rootReducer)

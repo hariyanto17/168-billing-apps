@@ -30,16 +30,16 @@ export const styles = StyleSheet.create({
     marginTop: 4,
   },
   refreshButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
     backgroundColor: '#E5E7EB',
   },
   refreshButtonDark: {
     backgroundColor: '#111827',
   },
   refreshText: {
-    fontSize: 12,
+    fontSize: 10,
     fontWeight: '600',
     color: '#2563EB',
   },
@@ -212,25 +212,25 @@ export const styles = StyleSheet.create({
     borderTopColor: '#E5E7EB',
   },
   cancelButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
     backgroundColor: '#FEE2E2',
   },
   cancelButtonDark: {
     backgroundColor: '#7F1D1D',
   },
   completeButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
     backgroundColor: '#10B981',
   },
   completeButtonDark: {
     backgroundColor: '#059669',
   },
   actionButtonText: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '600',
     color: '#DC2626',
   },
@@ -238,7 +238,21 @@ export const styles = StyleSheet.create({
     color: '#FCA5A5',
   },
   completeButtonText: {
-    fontSize: 11,
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#FFFFFF',
+  },
+  kitchenBadge: {
+    backgroundColor: '#3B82F6',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  kitchenBadgeDark: {
+    backgroundColor: '#60A5FA',
+  },
+  kitchenBadgeText: {
+    fontSize: 10,
     fontWeight: '600',
     color: '#FFFFFF',
   },

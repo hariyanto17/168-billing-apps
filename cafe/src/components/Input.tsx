@@ -5,8 +5,10 @@ import {
   View,
   StyleSheet,
   TextInputProps,
-  useColorScheme,
 } from 'react-native';
+import { useSelector } from 'react-redux';
+import { RootState } from '../store';
+import { getScaledFontSize, getScaledGap } from '../constant';
 
 interface InputProps extends TextInputProps {
   label?: string;
@@ -14,14 +16,19 @@ interface InputProps extends TextInputProps {
 }
 
 export const Input = ({ label, error, style, ...props }: InputProps) => {
-  const colorScheme = useColorScheme();
-  const isDarkMode = colorScheme === 'dark';
+  const settings = useSelector((state: RootState) => state.settings);
+  const isDarkMode = settings.colorPreference === 'dark';
+  const fontSize = settings.fontSize;
+
+  const scaledLabelSize = getScaledFontSize(14, fontSize);
+  const scaledInputSize = getScaledFontSize(16, fontSize);
+  const scaledPadding = getScaledGap('md', fontSize);
 
   return (
     <View style={styles.container}>
       {label && (
         <Text
-          style={[styles.label, { color: isDarkMode ? '#F9FAFB' : '#374151' }]}
+          style={[styles.label, { color: isDarkMode ? '#F9FAFB' : '#374151', fontSize: scaledLabelSize }]}
         >
           {label}
         </Text>
@@ -32,6 +39,8 @@ export const Input = ({ label, error, style, ...props }: InputProps) => {
           {
             borderColor: isDarkMode ? '#374151' : '#E5E7EB',
             color: isDarkMode ? '#F9FAFB' : '#111827',
+            fontSize: scaledInputSize,
+            padding: scaledPadding + 2,
           },
           error && styles.inputError,
           style,
@@ -39,7 +48,7 @@ export const Input = ({ label, error, style, ...props }: InputProps) => {
         placeholderTextColor={isDarkMode ? '#9CA3AF' : '#6B7280'}
         {...props}
       />
-      {error && <Text style={styles.errorText}>{error}</Text>}
+      {error && <Text style={[styles.errorText, { fontSize: getScaledFontSize(12, fontSize) }]}>{error}</Text>}
     </View>
   );
 };
@@ -49,22 +58,18 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   label: {
-    fontSize: 14,
     fontWeight: '600',
     marginBottom: 8,
   },
   input: {
     borderWidth: 2,
-    padding: 14,
     borderRadius: 8,
-    fontSize: 16,
   },
   inputError: {
     borderColor: '#EF4444',
   },
   errorText: {
     color: '#EF4444',
-    fontSize: 12,
     marginTop: 4,
   },
 });

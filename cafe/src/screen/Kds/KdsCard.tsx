@@ -9,6 +9,7 @@ import {
 import { ProductOrder } from '../../store/api/productOrderApi';
 import { KdsStage } from './constants';
 import { styles } from './styles';
+import { getKitchenColor } from '../../constant';
 
 interface KdsCardProps {
   productOrder: ProductOrder;
@@ -98,7 +99,7 @@ export const KdsCard: React.FC<KdsCardProps> = ({
   );
 
   const formatTime = (dateString: string) => new Date(dateString).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-  const tableName = `${productOrder.table?.type} Meja ${productOrder.table?.switch}`;
+  const tableName = productOrder.tableName || productOrder.table?.name || '-';
 
   return (
     <View ref={cardRef} style={isDragging ? styles.cardWrapperDragging : styles.cardWrapper}>
@@ -110,14 +111,16 @@ export const KdsCard: React.FC<KdsCardProps> = ({
         {...panResponder.panHandlers}
       >
         <View style={styles.cardHeader}>
-          <Text style={[styles.cardTitle, isDarkMode && styles.textDark]}>
-            #{productOrder.id.slice(0, 8)}
-          </Text>
+          <View style={[styles.kitchenBadge, { backgroundColor: getKitchenColor(productOrder.KitchenName || '') }]}>
+            <Text style={styles.kitchenBadgeText}>
+              {productOrder.KitchenName?.charAt(0).toUpperCase() + (productOrder.KitchenName?.slice(0) || '#' + productOrder.id.slice(0, 8)).slice(1)}
+            </Text>
+          </View>
           <Text style={[styles.cardTime, isDarkMode && styles.textMutedDark]}>
             {formatTime(productOrder.createdAt)}
           </Text>
         </View>
-        
+
         <View style={styles.cardSubtitle}>
           <Text style={[styles.tableName, isDarkMode && styles.textDark]}>
             {tableName.toUpperCase()}

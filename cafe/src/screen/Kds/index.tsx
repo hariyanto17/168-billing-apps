@@ -5,11 +5,10 @@ import {
   ScrollView,
   Text,
   TouchableOpacity,
-  useColorScheme,
   View,
 } from 'react-native';
 import { useSelector } from 'react-redux';
-import { useUpdateOrderStatusMutation, ProductOrder } from '../../store/api/productOrderApi';
+import { useUpdateKitchenStatusMutation, ProductOrder, KitchenGroup } from '../../store/api/productOrderApi';
 import { RootState } from '../../store';
 import { styles } from './styles';
 import useSocket from '../../hooks/useSocket';
@@ -17,10 +16,11 @@ import { VIP1_BASE_URL } from '../../constant';
 import { KdsStage, STAGES, STAGE_LABELS, getNextStage, getPrevStage } from './constants';
 import { KdsCard } from './KdsCard';
 import { useKdsOrders, useKdsActions } from './useKdsOrders';
+import { playNewOrderSound } from '../../audio';
 
 export const KdsScreen: React.FC = () => {
-  const colorScheme = useColorScheme();
-  const isDarkMode = colorScheme === 'dark';
+  const settings = useSelector((state: RootState) => state.settings);
+  const isDarkMode = settings.colorPreference === 'dark';
   const auth = useSelector((state: RootState) => state.auth);
 
   // Get screen dimensions for dynamic column width
@@ -41,30 +41,52 @@ export const KdsScreen: React.FC = () => {
 
   // Fetch orders
   const { isLoading, apiOrders, refetch } = useKdsOrders();
-  const [updateOrderStatus] = useUpdateOrderStatusMutation();
+  const [updateKitchenStatus] = useUpdateKitchenStatusMutation();
 
   const [stageById, setStageById] = useState<Record<string, KdsStage>>({});
   const [allOrders, setAllOrders] = useState<ProductOrder[]>([]);
 
-  // Combine API orders with local state
-  const allProductOrders = useMemo(() => {
+  // Combine API orders with local state and flatten to kitchen groups
+  const kdsItems = useMemo(() => {
+    const items: Array<{ order: ProductOrder; group: KitchenGroup }> = [];
     const orders = apiOrders.length > 0 ? apiOrders : allOrders;
-    return orders.filter(o => o.status !== 'completed' && o.status !== 'cancelled');
+    
+    orders.forEach(order => {
+      // Filter out completed/cancelled orders
+      if (order.status === 'completed' || order.status === 'cancelled') return;
+      
+      // If has kitchenGroups, map each group to an item
+      if (order.kitchenGroups && order.kitchenGroups.length > 0) {
+        order.kitchenGroups.forEach(group => {
+          const status = group.status as string;
+          if (status !== 'completed' && status !== 'cancelled') {
+            items.push({ order, group });
+          }
+        });
+      } 
+      // Otherwise use orderItems as fallback
+      else if (order.orderItems && order.orderItems.length > 0) {
+        items.push({ order, group: null as any });
+      }
+    });
+    
+    return items;
   }, [apiOrders, allOrders]);
 
-  // Initialize stage from product order data
+  // Initialize stage from kitchen groups
   useEffect(() => {
-    if (allProductOrders.length > 0) {
+    if (kdsItems.length > 0) {
       setStageById(prev => {
         const next: Record<string, KdsStage> = {};
-        allProductOrders.forEach(order => {
-          const existing = prev[order.id];
-          next[order.id] = (order.status || existing || 'pending') as KdsStage;
+        kdsItems.forEach(({ order, group }) => {
+          const itemId = group ? `${order.id}-${group.kitchenId}` : order.id;
+          const status = group ? group.status : order.status;
+          next[itemId] = (status || 'pending') as KdsStage;
         });
         return next;
       });
     }
-  }, [allProductOrders]);
+  }, [kdsItems]);
 
   // Listen to socket events
   useEffect(() => {
@@ -77,6 +99,7 @@ export const KdsScreen: React.FC = () => {
         if (exists) return prev;
         return [order, ...prev];
       });
+      playNewOrderSound();
       refetch();
     });
 
@@ -94,7 +117,8 @@ export const KdsScreen: React.FC = () => {
 
       const validStatus = order.status as KdsStage;
       if (STAGES.includes(validStatus)) {
-        setStageById(prev => ({ ...prev, [order.id]: validStatus }));
+        const orderId = order.id;
+        setStageById(prev => ({ ...prev, [orderId]: validStatus }));
       }
       refetch();
     });
@@ -107,14 +131,11 @@ export const KdsScreen: React.FC = () => {
 
   // Action handlers
   const { handleMove, handleCancel, handleComplete } = useKdsActions({
-    updateOrderStatus,
+    updateKitchenStatus,
     refetch,
-    allOrders,
-    setAllOrders,
-    setStageById,
   });
 
-  if (isLoading && allProductOrders.length === 0) {
+  if (isLoading && kdsItems.length === 0) {
     return (
       <View style={[styles.container, styles.centerContent, isDarkMode && styles.containerDark]}>
         <ActivityIndicator size="large" color="#3B82F6" />
@@ -154,7 +175,10 @@ export const KdsScreen: React.FC = () => {
       >
         <View style={styles.board} collapsable={false} pointerEvents="box-none">
           {STAGES.map(stage => {
-            const stageOrders = allProductOrders.filter(order => stageById[order.id] === stage);
+            const stageItems = kdsItems.filter(({ order, group }) => {
+              const itemId = group ? `${order.id}-${group.kitchenId}` : order.id;
+              return stageById[itemId] === stage;
+            });
 
             return (
               <View
@@ -164,7 +188,7 @@ export const KdsScreen: React.FC = () => {
                 pointerEvents="box-none"
               >
                 <Text style={[styles.columnTitle, isDarkMode && styles.textDark]}>
-                  {STAGE_LABELS[stage]} ({stageOrders.length})
+                  {STAGE_LABELS[stage]} ({stageItems.length})
                 </Text>
                 <ScrollView
                   contentContainerStyle={styles.columnContent}
@@ -173,20 +197,45 @@ export const KdsScreen: React.FC = () => {
                   nestedScrollEnabled={true}
                   scrollEnabled={true}
                 >
-                  {stageOrders.map(order => (
-                    <KdsCard
-                      key={order.id}
-                      productOrder={order}
-                      stage={stage}
-                      isDarkMode={isDarkMode}
-                      onMove={handleMove}
-                      onCancel={handleCancel}
-                      onComplete={handleComplete}
-                      getNextStage={getNextStage}
-                      getPrevStage={getPrevStage}
-                    />
-                  ))}
-                  {stageOrders.length === 0 && (
+                  {stageItems.map(({ order, group }, index) => {
+                    const itemId = group ? `${order.id}-${group.kitchenId}` : order.id;
+                    // Create a modified order with kitchen group's items
+                    const orderWithItems = group 
+                      ? { 
+                          ...order, 
+                          orderItems: group.items.map(item => ({
+                            ...item,
+                            productId: item.product?.name || '',
+                          })), 
+                          KitchenName: group.kitchenName,
+                          tableName: order.tableName,
+                        }
+                      : order;
+                    
+                    return (
+                      <KdsCard
+                        key={itemId}
+                        productOrder={orderWithItems as ProductOrder}
+                        stage={stage}
+                        isDarkMode={isDarkMode}
+                        onMove={(po, ns) => {
+                          setStageById(prev => ({ ...prev, [itemId]: ns }));
+                          handleMove(order.id, group?.kitchenId || 'default', ns);
+                        }}
+                        onCancel={(po) => {
+                          setStageById(prev => ({ ...prev, [itemId]: 'cancelled' }));
+                          handleCancel(order.id, group?.kitchenId || 'default');
+                        }}
+                        onComplete={(po) => {
+                          setStageById(prev => ({ ...prev, [itemId]: 'completed' }));
+                          handleComplete(order.id, group?.kitchenId || 'default');
+                        }}
+                        getNextStage={getNextStage}
+                        getPrevStage={getPrevStage}
+                      />
+                    );
+                  })}
+                  {stageItems.length === 0 && (
                     <Text style={[styles.emptyText, isDarkMode && styles.textMutedDark]}>Kosong</Text>
                   )}
                 </ScrollView>

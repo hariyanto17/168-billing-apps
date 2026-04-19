@@ -1,7 +1,16 @@
 import { StyleSheet, ImageStyle } from 'react-native';
+import { FontSizePreference } from '../../store/slice/settingsSlice';
+import { getScaledFontSize, getScaledGap } from '../../constant';
 
-export const getStyles = (isDarkMode: boolean) =>
-  StyleSheet.create({
+export const getStyles = (isDarkMode: boolean, fontSize: FontSizePreference) => {
+  const scaledMd = getScaledFontSize(16, fontSize);
+  const scaledXl = getScaledFontSize(24, fontSize);
+  const scaledXxl = getScaledFontSize(28, fontSize);
+  const scaledXxxl = getScaledFontSize(32, fontSize);
+
+  const gapLg = getScaledGap('lg', fontSize);
+
+  return StyleSheet.create({
     container: {
       flex: 1,
       justifyContent: 'center',
@@ -11,7 +20,7 @@ export const getStyles = (isDarkMode: boolean) =>
     logo: {
       width: 400,
       height: 400,
-      marginBottom: 24,
+      marginBottom: gapLg,
     } as ImageStyle,
     logoCircle: {
       width: 100,
@@ -20,7 +29,7 @@ export const getStyles = (isDarkMode: boolean) =>
       backgroundColor: '#3B82F6',
       justifyContent: 'center',
       alignItems: 'center',
-      marginBottom: 24,
+      marginBottom: gapLg,
       shadowColor: '#3B82F6',
       shadowOffset: { width: 0, height: 4 },
       shadowOpacity: 0.3,
@@ -28,18 +37,19 @@ export const getStyles = (isDarkMode: boolean) =>
       elevation: 8,
     },
     logoText: {
-      fontSize: 36,
+      fontSize: scaledXxl,
       fontWeight: 'bold',
       color: '#FFFFFF',
     },
     title: {
-      fontSize: 32,
+      fontSize: scaledXxxl,
       fontWeight: 'bold',
       color: isDarkMode ? '#F9FAFB' : '#111827',
-      marginBottom: 8,
+      marginBottom: gapLg / 2,
     },
     subtitle: {
-      fontSize: 16,
+      fontSize: scaledMd,
       color: isDarkMode ? '#9CA3AF' : '#6B7280',
     },
   });
+};

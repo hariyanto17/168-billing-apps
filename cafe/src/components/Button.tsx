@@ -5,8 +5,10 @@ import {
   StyleSheet,
   ActivityIndicator,
   TouchableOpacityProps,
-  useColorScheme,
 } from 'react-native';
+import { useSelector } from 'react-redux';
+import { RootState } from '../store';
+import { getScaledFontSize, getScaledGap } from '../constant';
 
 interface ButtonProps extends TouchableOpacityProps {
   children: React.ReactNode;
@@ -26,8 +28,9 @@ export const Button = ({
   style,
   ...props
 }: ButtonProps) => {
-  const colorScheme = useColorScheme();
-  const isDarkMode = colorScheme === 'dark';
+  const settings = useSelector((state: RootState) => state.settings);
+  const isDarkMode = settings.colorPreference === 'dark';
+  const fontSize = settings.fontSize;
 
   const variantStyles = {
     primary: {
@@ -55,7 +58,10 @@ export const Button = ({
   };
 
   const currentVariant = variantStyles[variant];
-  const currentSize = sizeStyles[size];
+  const baseSize = sizeStyles[size];
+  const scaledPaddingV = getScaledGap('md', fontSize) + Math.round(baseSize.paddingVertical * 0.7);
+  const scaledPaddingH = getScaledGap('xl', fontSize) + Math.round(baseSize.paddingHorizontal * 0.7);
+  const scaledFontSize = getScaledFontSize(baseSize.fontSize, fontSize);
 
   return (
     <TouchableOpacity
@@ -63,8 +69,8 @@ export const Button = ({
         styles.button,
         {
           borderColor: currentVariant.borderColor,
-          paddingVertical: currentSize.paddingVertical,
-          paddingHorizontal: currentSize.paddingHorizontal,
+          paddingVertical: scaledPaddingV,
+          paddingHorizontal: scaledPaddingH,
           width: fullWidth ? '100%' : 'auto',
           opacity: disabled || loading ? 0.5 : 1,
         },
@@ -82,7 +88,7 @@ export const Button = ({
             styles.text,
             {
               color: currentVariant.color,
-              fontSize: currentSize.fontSize,
+              fontSize: scaledFontSize,
             },
           ]}
         >

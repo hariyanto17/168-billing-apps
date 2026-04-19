@@ -1,4 +1,4 @@
-import { Image, Text, View, useColorScheme } from 'react-native';
+import { Image, Text, View } from 'react-native';
 import React, { useEffect } from 'react';
 import { useSelector } from 'react-redux';
 import { useNavigation } from '@react-navigation/core';
@@ -9,14 +9,15 @@ import logo from '../../images/logo.png'
 
 export const Splash = () => {
   const {currentUser} = useSelector((state: RootState) => state.user);
-  const colorScheme = useColorScheme();
-  const isDarkMode = colorScheme === 'dark';
+  const settings = useSelector((state: RootState) => state.settings);
+  const isDarkMode = settings.colorPreference === 'dark';
   const navigation = useNavigation<RootStackNavigationProp>();
 
   useEffect(() => {
     const checkAuth = () => {
-      if (currentUser && currentUser.role === "cashierCafe") {
-        navigation.navigate("MainApp");
+      if (currentUser) {
+        const role = currentUser.role === 'cashierCafe' ? 'cashier' : 'waiters';
+        navigation.navigate('MainApp', { role });
       } else {
         navigation.navigate('Login');
       }
@@ -27,7 +28,7 @@ export const Splash = () => {
     return () => clearTimeout(timer);
   }, [currentUser, navigation]);
 
-  const styles = getStyles(isDarkMode);
+  const styles = getStyles(isDarkMode, settings.fontSize);
 
   return (
     <View style={styles.container}>

@@ -15,6 +15,7 @@ buildscript {
         classpath("com.android.tools.build:gradle")
         classpath("com.facebook.react:react-native-gradle-plugin")
         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin")
+        classpath("com.google.gms:google-services:4.4.2")
     }
 }
 
@@ -23,7 +24,19 @@ allprojects {
         google()
         mavenCentral()
         maven {
-            url = uri("../../node_modules/@react-native-async-storage/async-storage/android/local_repo")
+            url("$rootDir/../node_modules/react-native/android")
+        }
+        maven {
+            url("$rootDir/../node_modules/@react-native-async-storage/async-storage/android/local_repo")
+        }
+        maven {
+            url("$rootDir/../node_modules/react-native-sound/android")
+        }
+        maven {
+            url("$rootDir/../node_modules/@react-native-firebase/app/android/local_repo")
+        }
+        maven {
+            url("$rootDir/../node_modules/@react-native-firebase/messaging/android/local_repo")
         }
     }
 }

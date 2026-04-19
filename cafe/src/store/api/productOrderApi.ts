@@ -8,9 +8,9 @@ export interface ProductOrderItem {
     id: string
     quantity: number
     price: number
+    status: 'pending' | 'preparing' | 'ready' | 'completed'
     productId: string
     product: {
-        orderId: string
         id: string
         name: string
         price: number
@@ -18,22 +18,43 @@ export interface ProductOrderItem {
     }
 }
 
+export interface KitchenGroupItem {
+    id: string
+    quantity: number
+    price: number
+    status: 'pending' | 'preparing' | 'ready' | 'completed'
+    product: {
+        name: string
+    }
+}
+
+export interface KitchenGroup {
+    kitchenId: string
+    kitchenName: string
+    status: 'pending' | 'preparing' | 'ready' | 'completed'
+    items: KitchenGroupItem[]
+}
+
 export interface ProductOrder {
     id: string
     tableId: string
+    tableName?: string
+    customerName?: string
     totalAmount: number
     note?: string
     paymentType?: string
     status: 'pending' | 'preparing' | 'ready' | 'completed' | 'cancelled'
     createdAt: string
     updatedAt: string
-    table: {
+    KitchenName?: string
+    table?: {
         id: string
         name: string
         switch: number
         type : PlayInLocation
     }
-    orderItems: ProductOrderItem[]
+    orderItems?: ProductOrderItem[]
+    kitchenGroups?: KitchenGroup[]
 }
 
 export const productOrderApi = createApi({
@@ -77,6 +98,16 @@ export const productOrderApi = createApi({
             invalidatesTags: ['ProductOrder'],
         }),
 
+        // Update kitchen status (per kitchen)
+        updateKitchenStatus: builder.mutation<ProductOrder, { orderId: string; kitchenId: string; status: string }>({
+            query: ({ orderId, kitchenId, status }) => ({
+                url: `/api/product-orders/${orderId}/kitchen/${kitchenId}/status`,
+                method: 'PATCH',
+                body: { status },
+            }),
+            invalidatesTags: ['ProductOrder'],
+        }),
+
         // Create new product order
         createProductOrder: builder.mutation<ProductOrder, Partial<ProductOrder>>({
             query: (payload) => ({
@@ -95,5 +126,6 @@ export const {
     useGetAllProductOrdersQuery,
     useGetProductOrderByIdQuery,
     useUpdateOrderStatusMutation,
+    useUpdateKitchenStatusMutation,
     useCreateProductOrderMutation,
 } = productOrderApi

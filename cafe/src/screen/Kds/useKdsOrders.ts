@@ -1,9 +1,7 @@
-import { useEffect, useMemo, useCallback, useState } from 'react';
-import { useSelector } from 'react-redux';
+import { useMemo, useCallback } from 'react';
 import { Alert } from 'react-native';
-import { useGetTodayOrdersByStatusQuery, useUpdateOrderStatusMutation, ProductOrder } from '../../store/api/productOrderApi';
-import { RootState } from '../../store';
-import { KdsStage, STAGES } from './constants';
+import { useGetTodayOrdersByStatusQuery, useUpdateKitchenStatusMutation, ProductOrder } from '../../store/api/productOrderApi';
+import { KdsStage } from './constants';
 
 interface UseKdsOrdersReturn {
   pendingQuery: ReturnType<typeof useGetTodayOrdersByStatusQuery>;
@@ -46,92 +44,55 @@ export const useKdsOrders = (): UseKdsOrdersReturn => {
 };
 
 interface UseKdsActionsProps {
-  updateOrderStatus: ReturnType<typeof useUpdateOrderStatusMutation>[0];
+  updateKitchenStatus: ReturnType<typeof useUpdateKitchenStatusMutation>[0];
   refetch: () => void;
-  allOrders: ProductOrder[];
-  setAllOrders: React.Dispatch<React.SetStateAction<ProductOrder[]>>;
-  setStageById: React.Dispatch<React.SetStateAction<Record<string, KdsStage>>>;
 }
 
 interface KdsActionHandlers {
-  handleMove: (productOrder: ProductOrder, nextStage: KdsStage) => Promise<void>;
-  handleCancel: (productOrder: ProductOrder) => Promise<void>;
-  handleComplete: (productOrder: ProductOrder) => Promise<void>;
+  handleMove: (orderId: string, kitchenId: string, nextStage: KdsStage) => Promise<void>;
+  handleCancel: (orderId: string, kitchenId: string) => Promise<void>;
+  handleComplete: (orderId: string, kitchenId: string) => Promise<void>;
 }
 
 export const useKdsActions = ({
-  updateOrderStatus,
+  updateKitchenStatus,
   refetch,
-  allOrders,
-  setAllOrders,
-  setStageById,
 }: UseKdsActionsProps): KdsActionHandlers => {
-  const handleMove = useCallback(async (productOrder: ProductOrder, nextStage: KdsStage) => {
-    console.log('[KDS] handleMove - orderId:', productOrder.id, 'currentStatus:', productOrder.status, 'nextStage:', nextStage);
-    setStageById(prev => ({ ...prev, [productOrder.id]: nextStage }));
-    setAllOrders(prev => {
-      const index = prev.findIndex(o => o.id === productOrder.id);
-      if (index >= 0) {
-        const updated = [...prev];
-        updated[index] = { ...updated[index], status: nextStage };
-        return updated;
-      }
-      return prev;
-    });
-
+  const handleMove = useCallback(async (orderId: string, kitchenId: string, nextStage: KdsStage) => {
     try {
-      await updateOrderStatus({ id: productOrder.id, status: nextStage }).unwrap();
+      await updateKitchenStatus({ orderId, kitchenId, status: nextStage }).unwrap();
+      refetch();
     } catch (error) {
-      const revertedStatus = (productOrder.status || 'pending') as KdsStage;
-      setStageById(prev => ({ ...prev, [productOrder.id]: revertedStatus }));
-      setAllOrders(prev => {
-        const index = prev.findIndex(o => o.id === productOrder.id);
-        if (index >= 0) {
-          const updated = [...prev];
-          updated[index] = { ...updated[index], status: productOrder.status };
-          return updated;
-        }
-        return prev;
-      });
       Alert.alert('Error', 'Gagal mengubah status order');
     }
-  }, [updateOrderStatus, setStageById, setAllOrders]);
+  }, [updateKitchenStatus, refetch]);
 
-  const handleCancel = useCallback(async (productOrder: ProductOrder) => {
-    console.log('[KDS] handleCancel - orderId:', productOrder.id, 'status:', productOrder.status);
+  const handleCancel = useCallback(async (orderId: string, kitchenId: string) => {
     Alert.alert('Batalkan Pesanan', 'Apakah Anda yakin ingin membatalkan pesanan ini?', [
       { text: 'Tidak', style: 'cancel' },
       {
         text: 'Ya',
         style: 'destructive',
         onPress: async () => {
-          setStageById(prev => ({ ...prev, [productOrder.id]: 'cancelled' as KdsStage }));
-          setAllOrders(prev => prev.filter(o => o.id !== productOrder.id));
-
           try {
-            await updateOrderStatus({ id: productOrder.id, status: 'cancelled' }).unwrap();
+            await updateKitchenStatus({ orderId, kitchenId, status: 'cancelled' }).unwrap();
             refetch();
           } catch (error) {
-            setStageById(prev => ({ ...prev, [productOrder.id]: productOrder.status as KdsStage }));
             Alert.alert('Error', 'Gagal membatalkan pesanan');
           }
         },
       },
     ]);
-  }, [updateOrderStatus, refetch, setStageById, setAllOrders]);
+  }, [updateKitchenStatus, refetch]);
 
-  const handleComplete = useCallback(async (productOrder: ProductOrder) => {
-    setStageById(prev => ({ ...prev, [productOrder.id]: 'completed' as KdsStage }));
-    setAllOrders(prev => prev.filter(o => o.id !== productOrder.id));
-
+  const handleComplete = useCallback(async (orderId: string, kitchenId: string) => {
     try {
-      await updateOrderStatus({ id: productOrder.id, status: 'completed' }).unwrap();
+      await updateKitchenStatus({ orderId, kitchenId, status: 'completed' }).unwrap();
       refetch();
     } catch (error) {
-      setStageById(prev => ({ ...prev, [productOrder.id]: productOrder.status as KdsStage }));
       Alert.alert('Error', 'Gagal menyelesaikan pesanan');
     }
-  }, [updateOrderStatus, refetch, setStageById, setAllOrders]);
+  }, [updateKitchenStatus, refetch]);
 
   return { handleMove, handleCancel, handleComplete };
 };

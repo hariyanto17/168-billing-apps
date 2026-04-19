@@ -229,14 +229,25 @@ export const toChartTransaction = (trx: TransactionDoc): TransactionDoc => {
  * NAVIGATION
  */
 
-
 export type RootStackParamList = {
   Login: undefined;
-  MainApp: undefined;
+  MainApp: { role: UserRole };
   Splash: undefined;
 };
 
+export type RootTabParamList = {
+  HomeScreen: undefined;
+  KdsScreen: undefined;
+  ProfileScreen: undefined;
+};
 
+export type UserRole = 'cashier' | 'waiters' | 'admin';
+
+export interface AuthState {
+  user: User | null;
+  token: string | null;
+  role: UserRole | null;
+}
 
 export type RootStackNavigationProp =
   NativeStackNavigationProp<RootStackParamList>;
