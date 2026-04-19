@@ -1,1 +1,1 @@
-export const VIP1_BASE_URL = 'http://192.168.1.13:3001'
+export const VIP1_BASE_URL = 'http://192.168.1.13:3002'
