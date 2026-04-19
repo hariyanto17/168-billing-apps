@@ -14,6 +14,7 @@ import productCategoryRouter from "./modules/productCategory/router";
 import productRouter from "./modules/product/router";
 import productOrderRouter from "./modules/productOrder/router";
 import kitchenRouter from "./modules/kitchen/router";
+import { initializeSocket } from "./utils/socket";
 
 const app = express();
 const httpServer = createServer(app);
@@ -45,6 +46,8 @@ app.use("/api/product-orders", productOrderRouter);
 app.use("/api/kitchens", kitchenRouter);
 
 app.use(errorHander);
+
+initializeSocket(httpServer);
 
 httpServer.listen(SERVER_PORT, () => {
   const networkInterfaces = os.networkInterfaces();

@@ -5,7 +5,7 @@ import { validateRequest } from "../../utils/validateRequest";
 const loginSchema = Joi.object({
   email: Joi.string().email().required().messages(generalJoiMessage),
   password: Joi.string().min(6).required().messages(generalJoiMessage),
-  fcmToken: Joi.string().optional().messages(generalJoiMessage),
+  fcmToken: Joi.string().required().messages(generalJoiMessage),
 });
 
 const registerSchema = Joi.object({
@@ -13,7 +13,7 @@ const registerSchema = Joi.object({
   email: Joi.string().email().required().messages(generalJoiMessage),
   password: Joi.string().min(6).required().messages(generalJoiMessage),
   role: Joi.string().valid('admin', 'employee', 'cashierCafe').optional().messages(generalJoiMessage),
-  fcmToken: Joi.string().optional().messages(generalJoiMessage),
+  fcmToken: Joi.string().required().messages(generalJoiMessage),
   isActive: Joi.boolean().optional().messages(generalJoiMessage),
 });
 
