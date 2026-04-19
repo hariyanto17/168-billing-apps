@@ -55,7 +55,7 @@ export const createProductOrder = async (data: any) => {
     return prisma.$transaction(async (tx) => {
         const order = await tx.productOrder.create({
             data: {
-                tableName: data.tableName,
+                tableName: data.tableName || data.tableId,
                 customerName: data.customerName,
                 totalAmount,
                 note: data.note,

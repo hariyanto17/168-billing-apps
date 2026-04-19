@@ -15,9 +15,9 @@ interface UseKdsOrdersReturn {
 }
 
 export const useKdsOrders = (): UseKdsOrdersReturn => {
-  const pendingQuery = useGetTodayOrdersByStatusQuery('pending');
-  const preparingQuery = useGetTodayOrdersByStatusQuery('preparing');
-  const readyQuery = useGetTodayOrdersByStatusQuery('ready');
+  const pendingQuery = useGetTodayOrdersByStatusQuery('pending', { pollingInterval: 3000 });
+  const preparingQuery = useGetTodayOrdersByStatusQuery('preparing', { pollingInterval: 3000 });
+  const readyQuery = useGetTodayOrdersByStatusQuery('ready', { pollingInterval: 3000 });
 
   console.log('[KDS] pendingQuery:', pendingQuery.data);
   console.log('[KDS] preparingQuery:', preparingQuery.data);
