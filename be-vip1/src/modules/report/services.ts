@@ -3,9 +3,11 @@ import { prisma } from "../../utils/prisma";
 import { sendWhatsAppMessage, isWhatsAppReady } from "../whatsapp/services";
 import { logger } from "../../utils/logger";
 
-// Owner phone numbers from environment
+// Owner phone numbers from environment (up to 4 recipients)
 const OWNER_PHONE_1 = process.env.OWNER_PHONE_1 || "";
 const OWNER_PHONE_2 = process.env.OWNER_PHONE_2 || "";
+const OWNER_PHONE_3 = process.env.OWNER_PHONE_3 || "";
+const OWNER_PHONE_4 = process.env.OWNER_PHONE_4 || "";
 
 // Report time (default: 21:00 WITA / 20:00 GMT+8)
 const REPORT_HOUR = Number(process.env.DAILY_REPORT_HOUR) || 21;
@@ -76,12 +78,15 @@ const witaHourToUtc = (witaHour: number, isNextDay: boolean): number => {
  * Get the UTC date range for a business date in WITA
  */
 const getBusinessDateUTC = (businessDate: Date): { startUTC: Date; endUTC: Date } => {
+    // Use same logic as frontend FinanceComponent
+    // Business day starts at 05:00 WITA (21:00 UTC previous day)
+    // Business day ends at 04:59 WITA (20:59 UTC same day)
     const startUTC = new Date(businessDate);
-    startUTC.setUTCHours(witaHourToUtc(BUSINESS_START_HOUR_WITA, false), 0, 0, 0);
+    startUTC.setUTCDate(startUTC.getUTCDate() - 1);
+    startUTC.setUTCHours(21, 0, 0, 0); // 21:00 UTC = 05:00 WITA
 
     const endUTC = new Date(businessDate);
-    endUTC.setDate(endUTC.getDate() + 1);
-    endUTC.setUTCHours(witaHourToUtc(BUSINESS_END_HOUR_WITA, true), 0, 0, 0);
+    endUTC.setUTCHours(20, 59, 59, 999); // 20:59 UTC = 04:59 WITA
 
     return { startUTC, endUTC };
 };
@@ -90,6 +95,8 @@ const getBusinessDateUTC = (businessDate: Date): { startUTC: Date; endUTC: Date 
  * Get statistics for a specific location
  */
 const getLocationStats = async (location: LocationType, startUTC: Date, endUTC: Date): Promise<LocationStats> => {
+    // Get transactions within the date range using createdAt
+    // (same as frontend which uses endTime for date grouping)
     const transactions = await prisma.transaction.findMany({
         where: {
             location: location,
@@ -102,9 +109,6 @@ const getLocationStats = async (location: LocationType, startUTC: Date, endUTC: 
             table: true,
             payments: true,
         },
-        orderBy: {
-            createdAt: "asc",
-        },
     });
 
     let totalRevenue = 0;
@@ -114,25 +118,17 @@ const getLocationStats = async (location: LocationType, startUTC: Date, endUTC: 
     let totalDurationSeconds = 0;
 
     for (const tx of transactions) {
-        const payments = await prisma.payment.findMany({
-            where: { transactionId: tx.id },
-        });
-
-        const paidAmount = payments.reduce((sum, p) => sum + p.amount, 0);
-        totalRevenue += paidAmount;
-
-        for (const payment of payments) {
-            if (payment.paymentType === "tunai") {
-                cashPayments += payment.amount;
-            } else if (payment.paymentType === "qris") {
-                qrisPayments += payment.amount;
-            }
+        // Use Transaction.paymentType and Transaction.totalAmount (like frontend)
+        if (tx.paymentType === "tunai") {
+            cashPayments += tx.totalAmount;
+        } else if (tx.paymentType === "qris") {
+            qrisPayments += tx.totalAmount;
+        } else if (tx.paymentType === "bb") {
+            pendingPayments += tx.totalAmount;
         }
 
-        const remaining = tx.totalAmount - paidAmount;
-        if (remaining > 0) {
-            pendingPayments += remaining;
-        }
+        // Total revenue = all transactions
+        totalRevenue += tx.totalAmount;
 
         totalDurationSeconds += tx.durationSeconds;
     }
@@ -177,8 +173,17 @@ export const getReportData = async (businessDate: Date): Promise<DailyReportData
         });
 
         for (const tx of transactions) {
-            const hour = getWitaHour(new Date(tx.createdAt));
-            hourCounts[hour] = (hourCounts[hour] || 0) + 1;
+            // Use endTime for hour calculation (same as frontend FinanceComponent)
+            const endTime = tx.endTime instanceof Date ? new Date(tx.endTime) : new Date(tx.endTime);
+            
+            // Business day adjustment: if hour < 4 (before 4 AM WITA), use previous day
+            // But we still count the transaction in current business day
+            let endTimeWitaHour = getWitaHour(endTime);
+            
+            // For peak hours, adjust hour to previous day if it's after midnight but before 4 AM
+            // e.g., 02:00 WITA should be counted as 26:00 (next day 02:00) for proper sorting
+            // But for display purposes, show as is
+            hourCounts[endTimeWitaHour] = (hourCounts[endTimeWitaHour] || 0) + 1;
 
             const tableKey = `${tx.table.name} (${loc})`;
             tableCounts[tableKey] = {
@@ -222,7 +227,7 @@ export const getReportData = async (businessDate: Date): Promise<DailyReportData
 };
 
 export const formatReportMessage = (data: DailyReportData): string => {
-    let message = `📊 *LAPORAN HARIAN*\n\n`;
+    let message = `📊 *LAPORAN HARIAN 168 BILLIARD*\n\n`;
     message += `📅 ${data.date}\n`;
     message += `🕐 Jam operasional: 10:00 - 04:00 WITA\n\n`;
     message += `━━━━━━━━━━━━━━━━━━━━━━\n\n`;
@@ -275,7 +280,7 @@ export const sendDailyReport = async (): Promise<void> => {
         return;
     }
 
-    const ownerPhones = [OWNER_PHONE_1, OWNER_PHONE_2].filter((phone) => phone.trim() !== "");
+    const ownerPhones = [OWNER_PHONE_1, OWNER_PHONE_2, OWNER_PHONE_3, OWNER_PHONE_4].filter((phone) => phone.trim() !== "");
 
     if (ownerPhones.length === 0) {
         logger.warn("No owner phone numbers configured, skipping daily report");
@@ -288,24 +293,10 @@ export const sendDailyReport = async (): Promise<void> => {
 
         logger.info(`Current time: UTC ${now.toISOString()} | WITA ${currentHourWita}:00`);
 
-        let businessDate: Date;
-
+        // Always get YESTERDAY's data (business day ended at 4 AM)
         // Business hours: 10:00 - 04:00 (next day) WITA
-        // If current time is 10:00-23:59 WITA, we're in today's business day (but started yesterday at 10:00)
-        // If current time is 00:00-04:00 WITA, we're still in yesterday's business day
-        if (currentHourWita >= BUSINESS_START_HOUR_WITA) {
-            // 10:00 - 23:59 WITA - business day is yesterday (started at 10:00 yesterday)
-            businessDate = new Date(now);
-            businessDate.setDate(businessDate.getDate() - 1);
-        } else if (currentHourWita >= 0 && currentHourWita < BUSINESS_END_HOUR_WITA) {
-            // 00:00 - 04:00 WITA - still in yesterday's business day
-            businessDate = new Date(now);
-            businessDate.setDate(businessDate.getDate() - 1);
-        } else {
-            // Fallback - should not reach here with current logic
-            businessDate = new Date(now);
-            businessDate.setDate(businessDate.getDate() - 1);
-        }
+        const businessDate = new Date(now);
+        businessDate.setDate(businessDate.getDate() - 1);
 
         logger.info(`Generating daily report for business date: ${businessDate.toDateString()} (WITA)`);
         const reportData = await getReportData(businessDate);

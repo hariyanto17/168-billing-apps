@@ -23,6 +23,11 @@ export const updatePaymentTypeSchema = Joi.object({
     paymentType: Joi.string().valid('tunai', 'qris', 'bb').required(),
 });
 
+export const updateSyncStatusSchema = Joi.object({
+    syncStatus: Joi.boolean().required(),
+});
+
 export const validateCreateProductOrder = validateRequest(productOrderSchema);
 export const validateUpdateStatus = validateRequest(updateStatusSchema);
 export const validateUpdatePaymentType = validateRequest(updatePaymentTypeSchema);
+export const validateUpdateSyncStatus = validateRequest(updateSyncStatusSchema);

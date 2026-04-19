@@ -2,7 +2,7 @@ import winston from "winston";
 import dailyRotateFile from "winston-daily-rotate-file";
 
 export const logger = winston.createLogger({
-  level: "error",
+  level: "info",
   format: winston.format.combine(
     winston.format.timestamp({
       format: "YYYY-MM-DD HH:mm:ss",

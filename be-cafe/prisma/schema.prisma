@@ -68,8 +68,8 @@ model Product {
   categoryId String?
   category  ProductCategory? @relation(fields: [categoryId], references: [id])
 
-  kitchenId  String?
-  kitchen   Kitchen?  @relation(fields: [kitchenId], references: [id])
+  kitchenId  String
+  kitchen   Kitchen   @relation(fields: [kitchenId], references: [id])
 
   orderItems ProductOrderItem[]
 }
@@ -82,6 +82,7 @@ model ProductOrder {
   note        String?
   status      ProductOrderStatus @default(pending)
   paymentType PaymentType        @default(tunai)
+  syncStatus  Boolean            @default(false)
   createdAt   DateTime           @default(now())
   updatedAt   DateTime           @updatedAt
 
@@ -92,17 +93,20 @@ model ProductOrder {
 }
 
 model ProductOrderItem {
-  id        String   @id @default(uuid())
+  id        String              @id @default(uuid())
   quantity  Int
   price     Int
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  status    ProductOrderStatus @default(pending)
+  createdAt DateTime            @default(now())
+  updatedAt DateTime          @updatedAt
 
   orderId String
   order   ProductOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   productId String
   product  Product @relation(fields: [productId], references: [id])
+
+  @@index([status])
 }
 
 model User {

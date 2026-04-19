@@ -31,32 +31,7 @@ const fetchTodayPendingOrders = async () => {
             table: true,
             orderItems: {
                 include: {
-                    product: true,
-                },
-            },
-        },
-        orderBy: {
-            createdAt: 'desc',
-        },
-    });
-};
-
-// Fetch today's confirmed orders
-const fetchTodayConfirmedOrders = async () => {
-    const startOfToday = getStartOfToday();
-
-    return prisma.productOrder.findMany({
-        where: {
-            createdAt: {
-                gte: startOfToday,
-            },
-            status: 'confirmed',
-        },
-        include: {
-            table: true,
-            orderItems: {
-                include: {
-                    product: true,
+                    product: { include: { category: true } },
                 },
             },
         },
@@ -89,20 +64,14 @@ export const initializeSocket = (server: any): Server => {
         },
     });
 
-    io.on('connection', async (socket) => {
-        console.log(`📱 Client connected: ${socket.id}`);
+     io.on('connection', async (socket) => {
+         // Send today's pending orders when client connects
+         const pendingOrders = await fetchTodayPendingOrders();
+         socket.emit('today_orders_pending', pendingOrders);
 
-        // Send today's pending orders when client connects
-        const pendingOrders = await fetchTodayPendingOrders();
-        socket.emit('today_orders_pending', pendingOrders);
-
-        // Send today's confirmed orders when client connects
-        const confirmedOrders = await fetchTodayConfirmedOrders();
-        socket.emit('today_orders_confirmed', confirmedOrders);
-
-        socket.on('disconnect', () => {
-            console.log(`📱 Client disconnected: ${socket.id}`);
-        });
+         socket.on('disconnect', () => {
+             // Client disconnected
+         });
 
         // Join room for specific table
         socket.on('join_table', (tableId: string) => {
@@ -135,29 +104,27 @@ const initializePgListen = async () => {
         // Listen for product_order events
         await pgClient.query('LISTEN product_order_event');
 
-        pgClient.on('notification', async (msg) => {
-            if (msg.channel === 'product_order_event') {
-                const data = JSON.parse(msg.payload || '{}');
-                console.log('📡 Received product_order event:', data);
+         pgClient.on('notification', async (msg) => {
+             if (msg.channel === 'product_order_event') {
+                 const data = JSON.parse(msg.payload || '{}');
+                 console.log('📡 Received product_order event:', data);
 
-                // Fetch today's pending and confirmed orders
-                const pendingOrders = await fetchTodayPendingOrders();
-                const confirmedOrders = await fetchTodayConfirmedOrders();
-                console.log(`📊 Found ${pendingOrders.length} pending, ${confirmedOrders.length} confirmed orders today`);
+                 // Fetch today's pending orders
+                 const pendingOrders = await fetchTodayPendingOrders();
+                 console.log(`📊 Found ${pendingOrders.length} pending orders today`);
 
-                // Emit to all connected clients
-                if (io) {
-                    io.emit('new_product_order', data);
-                    io.emit('today_orders_pending', pendingOrders);
-                    io.emit('today_orders_confirmed', confirmedOrders);
+                 // Emit to all connected clients
+                 if (io) {
+                     io.emit('new_product_order', data);
+                     io.emit('today_orders_pending', pendingOrders);
 
-                    // Also emit to specific table room if tableId exists
-                    if (data.tableId) {
-                        io.to(`table_${data.tableId}`).emit('product_order_update', data);
-                    }
-                }
-            }
-        });
+                     // Also emit to specific table room if tableId exists
+                     if (data.tableId) {
+                         io.to(`table_${data.tableId}`).emit('product_order_update', data);
+                     }
+                 }
+             }
+         });
 
         pgClient.on('error', (err) => {
             console.error('❌ PostgreSQL LISTEN error:', err);

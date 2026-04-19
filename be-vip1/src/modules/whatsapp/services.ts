@@ -38,6 +38,7 @@ export const initializeWhatsApp = (onQRCode?: (qr: string) => void): Promise<Cli
                     "--no-zygote",
                     "--disable-gpu",
                 ],
+                protocolTimeout: 60000, // 60 seconds timeout for WhatsApp web connection
             },
         });
 
