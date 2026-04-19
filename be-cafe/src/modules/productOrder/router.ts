@@ -6,12 +6,14 @@ import {
     getProductOrdersByStatus,
     createProductOrder,
     updateProductOrderStatus,
+    updateKitchenGroupStatus,
     updateProductOrderPaymentType,
+    updateProductOrderSyncStatus,
     deleteProductOrder,
     getTodayPendingOrders,
     getTodayOrdersByStatus
 } from './controller';
-import { validateCreateProductOrder, validateUpdateStatus, validateUpdatePaymentType } from './validation';
+import { validateCreateProductOrder, validateUpdateStatus, validateUpdatePaymentType, validateUpdateSyncStatus } from './validation';
 import { catchAsync } from '../../utils/catchAsyc';
 
 const router = Router();
@@ -24,7 +26,9 @@ router.get('/status/:status', catchAsync(getProductOrdersByStatus));
 router.get('/:id', catchAsync(getProductOrder));
 router.post('/', validateCreateProductOrder, catchAsync(createProductOrder));
 router.patch('/:id/status', validateUpdateStatus, catchAsync(updateProductOrderStatus));
+router.patch('/:id/kitchen/:kitchenId/status', validateUpdateStatus, catchAsync(updateKitchenGroupStatus));
 router.patch('/:id/paymentType', validateUpdatePaymentType, catchAsync(updateProductOrderPaymentType));
+router.patch('/:id/syncStatus', validateUpdateSyncStatus, catchAsync(updateProductOrderSyncStatus));
 router.delete('/:id', catchAsync(deleteProductOrder));
 
 export default router;

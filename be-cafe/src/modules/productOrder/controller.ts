@@ -112,6 +112,25 @@ export const updateProductOrderStatus = async (
     );
 };
 
+export const updateKitchenGroupStatus = async (
+    req: Request & { params: { id: string; kitchenId: string } },
+    res: Response,
+    next: NextFunction,
+) => {
+    const { id, kitchenId } = req.params;
+    const { status } = req.body;
+    const result = await productOrderService.updateKitchenGroupStatus(id, kitchenId, status);
+    if (result instanceof AppError) {
+        next(result);
+        return;
+    }
+    return responseHandler.ok(
+        res,
+        result,
+        "Status kitchen group berhasil diubah",
+    );
+};
+
 export const updateProductOrderPaymentType = async (
     req: Request & { params: { id: string } },
     res: Response,
@@ -128,6 +147,25 @@ export const updateProductOrderPaymentType = async (
         res,
         result,
         "Jenis pembayaran pesanan produk berhasil diubah",
+    );
+};
+
+export const updateProductOrderSyncStatus = async (
+    req: Request & { params: { id: string } },
+    res: Response,
+    next: NextFunction,
+) => {
+    const { id } = req.params;
+    const { syncStatus } = req.body;
+    const result = await productOrderService.updateProductOrderSyncStatus(id, syncStatus);
+    if (result instanceof AppError) {
+        next(result);
+        return;
+    }
+    return responseHandler.ok(
+        res,
+        result,
+        "Sync status pesanan produk berhasil diubah",
     );
 };
 
