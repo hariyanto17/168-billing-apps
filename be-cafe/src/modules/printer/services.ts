@@ -1,9 +1,8 @@
 import { AppError } from "../../utils/errorHandler";
-import type { CafeOrderData } from "./validation";
 
 const PRINTER_API_URL = process.env.PRINTER_API_URL || 'http://192.168.1.57:3002';
 
-export const printOrderToPrinter = async (orderData: CafeOrderData) => {
+export const printOrderToPrinter = async (orderData: any) => {
     try {
         const response = await fetch(`${PRINTER_API_URL}/api/print/cafe`, {
             method: 'POST',

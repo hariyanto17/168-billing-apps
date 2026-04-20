@@ -76,6 +76,31 @@ export const getProductOrdersByStatus = async (
     );
 };
 
+export const getProductOrdersFiltered = async (
+    req: Request & { query: { status?: string } },
+    res: Response,
+    next: NextFunction,
+) => {
+    const { status } = req.query;
+
+    let result;
+    if (status) {
+        result = await productOrderService.findProductOrdersByStatus(status);
+    } else {
+        result = await productOrderService.findAllProductOrders();
+    }
+
+    if (result instanceof AppError) {
+        next(result);
+        return;
+    }
+    return responseHandler.ok(
+        res,
+        result,
+        status ? `Berhasil mengambil pesanan produk berdasarkan status ${status}` : "Berhasil mengambil semua pesanan produk",
+    );
+};
+
 export const createProductOrder = async (
     req: Request,
     res: Response,
@@ -223,3 +248,23 @@ export const getTodayPendingOrders = async (
          next(new AppError("BAD_REQUEST", error.message));
      }
  };
+
+export const getProductOrdersBySyncStatus = async (
+    req: Request & { query: { syncStatus: string } },
+    res: Response,
+    next: NextFunction,
+) => {
+    const syncStatus = req.query.syncStatus === 'true';
+    
+    const result = await productOrderService.findProductOrdersBySyncStatus(syncStatus);
+    
+    if (result instanceof AppError) {
+        next(result);
+        return;
+    }
+    return responseHandler.ok(
+        res,
+        result,
+        "Berhasil mengambil pesanan produk berdasarkan sync status",
+    );
+};

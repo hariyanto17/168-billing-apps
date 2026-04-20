@@ -1,18 +1,31 @@
-import { NextFunction, Response } from "express";
+import { NextFunction, Request, Response } from "express";
 import { AppError } from "../../utils/errorHandler";
 import { responseHandler } from "../../utils/responeHandler";
 import { printOrderToPrinter } from "./services";
-import type { CafeOrderRequest } from "../../utils/interface";
+import * as productOrderService from "../productOrder/services";
+
+interface PrintOrderRequest extends Request {
+    body: {
+        id: string;
+    };
+}
 
 export const printCafeOrder = async (
-    req: CafeOrderRequest,
+    req: PrintOrderRequest,
     res: Response,
     next: NextFunction,
 ) => {
     try {
-        const orderData = req.body;
+        const { id } = req.body;
 
-        const result = await printOrderToPrinter(orderData);
+        // Fetch order from database
+        const order = await productOrderService.findProductOrderById(id);
+
+        if (!order) {
+            throw new AppError('NOT_FOUND', 'Pesanan tidak ditemukan');
+        }
+
+        const result = await printOrderToPrinter(order);
 
         return responseHandler.ok(
             res,

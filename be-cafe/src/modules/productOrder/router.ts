@@ -4,6 +4,8 @@ import {
     getProductOrder,
     getProductOrdersByTable,
     getProductOrdersByStatus,
+    getProductOrdersBySyncStatus,
+    getProductOrdersFiltered,
     createProductOrder,
     updateProductOrderStatus,
     updateKitchenGroupStatus,
@@ -19,10 +21,12 @@ import { catchAsync } from '../../utils/catchAsyc';
 const router = Router();
 
 router.get('/', catchAsync(getAllProductOrders));
+router.get('/orders', catchAsync(getProductOrdersFiltered));
 router.get('/today/pending', catchAsync(getTodayPendingOrders));
 router.get('/today/:status', catchAsync(getTodayOrdersByStatus));
 router.get('/table/:tableId', catchAsync(getProductOrdersByTable));
 router.get('/status/:status', catchAsync(getProductOrdersByStatus));
+router.get('/syncStatus', catchAsync(getProductOrdersBySyncStatus));
 router.get('/:id', catchAsync(getProductOrder));
 router.post('/', validateCreateProductOrder, catchAsync(createProductOrder));
 router.patch('/:id/status', validateUpdateStatus, catchAsync(updateProductOrderStatus));

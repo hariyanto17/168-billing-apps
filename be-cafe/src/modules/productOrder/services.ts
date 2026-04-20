@@ -61,7 +61,7 @@ export const findProductOrderById = async (id: string) => {
             },
         },
     });
-    return order ? groupByKitchen(order) : null;
+    return order
 };
 
 export const findProductOrdersByTable = async (tableName: string) => {
@@ -80,6 +80,19 @@ export const findProductOrdersByTable = async (tableName: string) => {
 export const findProductOrdersByStatus = async (status: string) => {
     const orders = await prisma.productOrder.findMany({
         where: { status: status as any },
+        include: {
+            orderItems: {
+                include: { product: { include: { category: true, kitchen: true } } },
+            },
+        },
+        orderBy: { createdAt: 'desc' },
+    });
+    return orders.map(groupByKitchen);
+};
+
+export const findProductOrdersBySyncStatus = async (syncStatus: boolean) => {
+    const orders = await prisma.productOrder.findMany({
+        where: { syncStatus },
         include: {
             orderItems: {
                 include: { product: { include: { category: true, kitchen: true } } },
@@ -187,6 +200,24 @@ export const updateKitchenGroupStatus = async (orderId: string, kitchenId: strin
         where: { id: { in: itemIds } },
         data: { status: status as any },
     });
+    
+    const updatedOrder = await prisma.productOrder.findUnique({
+        where: { id: orderId },
+        include: { orderItems: true },
+    });
+    
+    if (updatedOrder) {
+        const allItemsCompleted = updatedOrder.orderItems.every(
+            (item) => item.status === 'completed'
+        );
+        
+        if (allItemsCompleted && order.status !== 'completed') {
+            await prisma.productOrder.update({
+                where: { id: orderId },
+                data: { status: 'completed' },
+            });
+        }
+    }
     
     return findProductOrderById(orderId);
 };
