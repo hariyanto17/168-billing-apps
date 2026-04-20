@@ -26,6 +26,9 @@ interface RegisterRequest {
   name: string
   email: string
   password: string
+  role?: 'waitersCafe' | 'cashierCafe'
+  fcmToken: string
+  isActive?: boolean
 }
 
 interface RegisterResponse {

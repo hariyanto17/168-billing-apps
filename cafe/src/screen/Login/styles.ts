@@ -81,5 +81,22 @@ export const getStyles = (isDarkMode: boolean, fontSize: FontSizePreference) => 
       color: isDarkMode ? '#9CA3AF' : '#6B7280',
       textAlign: 'center',
     },
+    linkContainer: {
+      flexDirection: 'row',
+      justifyContent: 'center',
+      marginTop: gapLg,
+    },
+    linkText: {
+      fontSize: scaledSm,
+      color: isDarkMode ? '#9CA3AF' : '#6B7280',
+    },
+    linkTextDark: {
+      color: '#9CA3AF',
+    },
+    linkButton: {
+      fontSize: scaledSm,
+      color: '#3B82F6',
+      fontWeight: '600',
+    },
   });
 };

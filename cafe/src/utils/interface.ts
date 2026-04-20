@@ -231,6 +231,7 @@ export const toChartTransaction = (trx: TransactionDoc): TransactionDoc => {
 
 export type RootStackParamList = {
   Login: undefined;
+  Register: undefined;
   MainApp: { role: UserRole };
   Splash: undefined;
 };
@@ -238,6 +239,7 @@ export type RootStackParamList = {
 export type RootTabParamList = {
   HomeScreen: undefined;
   KdsScreen: undefined;
+  WaitersScreen: undefined;
   ProfileScreen: undefined;
 };
 

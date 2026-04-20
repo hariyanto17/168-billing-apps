@@ -50,6 +50,7 @@ export const KdsScreen: React.FC = () => {
   const kdsItems = useMemo(() => {
     const items: Array<{ order: ProductOrder; group: KitchenGroup }> = [];
     const orders = apiOrders.length > 0 ? apiOrders : allOrders;
+    console.log('orders', orders)
     
     orders.forEach(order => {
       // Filter out completed/cancelled orders

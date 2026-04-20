@@ -2,7 +2,7 @@ import { ActivityIndicator, FlatList, StyleSheet, Text, TouchableOpacity, View, 
 import { SafeAreaView } from 'react-native-safe-area-context'
 import React, { useState } from 'react'
 import { useSelector } from 'react-redux'
-import { useGetTodayOrdersByStatusQuery, useSyncProductOrderMutation } from '../../store/api/productOrderApi'
+import { useGetOrdersByStatusQuery, useSyncProductOrderMutation } from '../../store/api/productOrderApi'
 import { ProductOrder } from '../../store/api/productOrderApi'
 import { RootState } from '../../store'
 import { getKitchenColor, getScaledFontSize, getScaledGap } from '../../constant'
@@ -29,7 +29,7 @@ const Home = () => {
     const scaledCardPadding = getScaledGap('lg', fontSize)
     const scaledRowGap = getScaledGap('sm', fontSize)
 
-    const { data: completedOrders, refetch } = useGetTodayOrdersByStatusQuery('completed')
+    const { data: completedOrders, refetch, isError, error } = useGetOrdersByStatusQuery('completed')
     const [syncProductOrder] = useSyncProductOrderMutation()
     const [syncingId, setSyncingId] = useState<string | null>(null)
 
@@ -41,8 +41,16 @@ const Home = () => {
 
     const renderOrderCard = ({ item }: { item: ProductOrder }) => {
         const tableName = item.tableName || item.table?.name || '-'
-        const formatTime = (dateString: string) =>
-            new Date(dateString).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+        const formatDateTime = (dateString: string) => {
+            const date = new Date(dateString)
+            const day = date.getDate()
+            const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agt', 'Sep', 'Okt', 'Nov', 'Des']
+            const month = monthNames[date.getMonth()]
+            const year = date.getFullYear()
+            const hours = String(date.getHours()).padStart(2, '0')
+            const minutes = String(date.getMinutes()).padStart(2, '0')
+            return `${day} ${month} ${year}, ${hours}:${minutes}`
+        }
         const formatCurrency = (amount: number) =>
             new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(amount)
 
@@ -62,7 +70,7 @@ const Home = () => {
             <View style={[styles.card, isTablet && styles.cardTablet, isDarkMode && styles.cardDark]}>
                 <View style={styles.cardHeader}>
                     <Text style={[styles.tableName, isDarkMode && styles.textDark, { fontSize: scaledTableNameSize }]}>{tableName.toUpperCase()}</Text>
-                    <Text style={[styles.cardTime, isDarkMode && styles.textMutedDark, { fontSize: scaledCardTimeSize }]}>{formatTime(item.createdAt)}</Text>
+                    <Text style={[styles.cardTime, isDarkMode && styles.textMutedDark, { fontSize: scaledCardTimeSize }]}>{formatDateTime(item.createdAt)}</Text>
                 </View>
 
                 {item.paymentType && (

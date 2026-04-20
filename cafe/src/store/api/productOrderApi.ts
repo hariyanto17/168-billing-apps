@@ -83,6 +83,12 @@ export const productOrderApi = createApi({
             providesTags: ['ProductOrder'],
         }),
 
+        // Get orders by status
+        getOrdersByStatus: builder.query<ApiResponseSuccess<ProductOrder[]>, string>({
+            query: (status) => `/api/product-orders/orders?status=${status}`,
+            providesTags: ['ProductOrder'],
+        }),
+
         // Get product order by ID
         getProductOrderById: builder.query<ProductOrder, string>({
             query: (id) => `/api/product-orders/${id}`,
@@ -135,6 +141,7 @@ export const {
     useGetTodayPendingOrdersQuery,
     useGetTodayOrdersByStatusQuery,
     useGetAllProductOrdersQuery,
+    useGetOrdersByStatusQuery,
     useGetProductOrderByIdQuery,
     useUpdateOrderStatusMutation,
     useUpdateKitchenStatusMutation,

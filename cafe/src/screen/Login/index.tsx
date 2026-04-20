@@ -37,12 +37,13 @@ export const Login = () => {
       const response = await login({
         email,
         password,
-        fcmToken: fcmToken.length > 0 ? fcmToken : undefined
+        fcmToken: fcmToken.length > 0 ? fcmToken : 'dummy-token',
       }).unwrap();
 
       Alert.alert('Berhasil', 'Login berhasil');
       const backendRole = response.data.user.role;
       const role = backendRole === 'cashierCafe' ? 'cashier' : 'waiters';
+      console.log('Login successful, navigating to MainApp with role:', role)
       navigation.navigate('MainApp', { role });
     } catch (err) {
       console.error('Login error:', err);
@@ -113,6 +114,17 @@ export const Login = () => {
             Masuk
           </Button>
 
+          <View style={styles.linkContainer}>
+            <Text style={[styles.linkText, isDarkMode && styles.linkTextDark]}>
+              Belum punya akun?{' '}
+            </Text>
+            <Text
+              style={styles.linkButton}
+              onPress={() => navigation.navigate('Register')}
+            >
+              Daftar
+            </Text>
+          </View>
 
         </View>
       </View>

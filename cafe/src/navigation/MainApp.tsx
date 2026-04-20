@@ -2,7 +2,8 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import React from 'react';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList, RootTabParamList, UserRole } from '../utils/interface';
-import { HomeScreen, KdsScreen, ProfileScreen } from '../screen/index';
+import { HomeScreen, ProfileScreen, Waiters } from '../screen/index';
+import KdsScreen from '../screen/Kds';
 import BottomNavigator from './components/BottomNavigator';
 
 const Tab = createBottomTabNavigator<RootTabParamList>();
@@ -16,8 +17,24 @@ const MainApp = ({ route }: Props) => {
     if (userRole === 'cashier') {
       return 'KdsScreen';
     }
-    return 'HomeScreen';
+    return 'WaitersScreen';
   };
+
+  const middleScreen = role === 'cashier' ? (
+    <Tab.Screen
+      key="kds"
+      name="KdsScreen"
+      component={KdsScreen}
+      options={{ title: 'KDS' }}
+    />
+  ) : (
+    <Tab.Screen
+      key="waiters"
+      name="WaitersScreen"
+      component={Waiters}
+      options={{ title: 'Waiters' }}
+    />
+  );
 
   return (
     <Tab.Navigator
@@ -32,11 +49,7 @@ const MainApp = ({ route }: Props) => {
         component={HomeScreen}
         options={{ title: 'Home' }}
       />
-      <Tab.Screen
-        name="KdsScreen"
-        component={KdsScreen}
-        options={{ title: 'KDS' }}
-      />
+      {middleScreen}
       <Tab.Screen
         name="ProfileScreen"
         component={ProfileScreen}
