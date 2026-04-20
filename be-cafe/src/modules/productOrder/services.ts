@@ -61,7 +61,7 @@ export const findProductOrderById = async (id: string) => {
             },
         },
     });
-    return order ? groupByKitchen(order) : null;
+    return order
 };
 
 export const findProductOrdersByTable = async (tableName: string) => {
