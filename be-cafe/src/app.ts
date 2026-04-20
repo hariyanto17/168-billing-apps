@@ -15,6 +15,7 @@ import productRouter from "./modules/product/router";
 import productOrderRouter from "./modules/productOrder/router";
 import kitchenRouter from "./modules/kitchen/router";
 import { initializeSocket } from "./utils/socket";
+import printerRouter from "./modules/printer/router";
 
 const app = express();
 const httpServer = createServer(app);
@@ -44,6 +45,7 @@ app.use("/api/product-categories", productCategoryRouter);
 app.use("/api/products", productRouter);
 app.use("/api/product-orders", productOrderRouter);
 app.use("/api/kitchens", kitchenRouter);
+app.use("/api/printer", printerRouter);
 
 app.use(errorHander);
 

@@ -114,3 +114,24 @@ export interface ControlRequest extends Request {
     on: boolean;
   };
 }
+
+export interface CafeOrderRequest extends Request {
+  body: {
+    id: string;
+    customerName: string;
+    tableName: string;
+    paymentType: 'tunai' | 'qris' | 'bb';
+    status: string;
+    totalAmount: number;
+    createdAt: string;
+    updatedAt: string;
+    note?: string;
+    orderItems: {
+      productId: string;
+      productName?: string;
+      quantity: number;
+      price: number;
+      status?: string;
+    }[];
+  };
+}
