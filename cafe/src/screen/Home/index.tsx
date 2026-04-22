@@ -1,11 +1,11 @@
-import { ActivityIndicator, FlatList, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native'
+import { ActivityIndicator, Alert, FlatList, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import React, { useState } from 'react'
 import { useSelector } from 'react-redux'
 import { useGetOrdersByStatusQuery, useSyncProductOrderMutation } from '../../store/api/productOrderApi'
 import { ProductOrder } from '../../store/api/productOrderApi'
 import { RootState } from '../../store'
-import { getKitchenColor, getScaledFontSize, getScaledGap } from '../../constant'
+import { getKitchenColor, getScaledFontSize, getScaledGap, VIP1_BASE_URL } from '../../constant'
 
 const Home = () => {
     const { width: screenWidth } = useWindowDimensions()
@@ -32,11 +32,39 @@ const Home = () => {
     const { data: completedOrders, refetch, isError, error } = useGetOrdersByStatusQuery('completed')
     const [syncProductOrder] = useSyncProductOrderMutation()
     const [syncingId, setSyncingId] = useState<string | null>(null)
+    const [processingId, setProcessingId] = useState<string | null>(null)
 
     const handleRefresh = async () => {
         setRefreshing(true)
         await refetch()
         setRefreshing(false)
+    }
+
+    const handlePrint = async (orderId: string) => {
+        try {
+            setProcessingId(orderId)
+
+            const response = await fetch(`${VIP1_BASE_URL}/api/printer/cafe`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ id: orderId }),
+            })
+
+            if (!response.ok) {
+                throw new Error(`Printer API error: ${response.status}`)
+            }
+
+            const result = await response.json()
+            console.log('Print success:', result)
+            Alert.alert('Berhasil', 'Struk berhasil dikirim ke printer')
+        } catch (error) {
+            console.error('Failed to print order:', error)
+            Alert.alert('Error', 'Gagal mencetak struk. Periksa koneksi printer.')
+        } finally {
+            setProcessingId(null)
+        }
     }
 
     const renderOrderCard = ({ item }: { item: ProductOrder }) => {
@@ -104,23 +132,36 @@ const Home = () => {
 
                 <View style={styles.cardFooter}>
                     <Text style={[styles.totalAmount, isDarkMode && styles.textDark, { fontSize: scaledTotalAmountSize }]}>{formatCurrency(item.totalAmount)}</Text>
-                    {item.syncStatus === false ? (
+                    <View style={styles.cardFooterButtons}>
                         <TouchableOpacity
-                            onPress={handleSync}
-                            disabled={syncingId === item.id}
-                            style={[styles.syncButton, isDarkMode && styles.syncButtonDark, { paddingVertical: Math.max(6, scaledRowGap / 2) }]}
+                            onPress={() => handlePrint(item.id)}
+                            disabled={processingId === item.id}
+                            style={[styles.printButton, isDarkMode && styles.printButtonDark, { paddingVertical: Math.max(6, scaledRowGap / 2) }]}
                         >
-                            {syncingId === item.id ? (
+                            {processingId === item.id ? (
                                 <ActivityIndicator size="small" color="#FFFFFF" />
                             ) : (
-                                <Text style={[styles.syncButtonText, isDarkMode && styles.syncButtonTextDark, { fontSize: scaledButtonTextSize }]}>Sync</Text>
+                                <Text style={[styles.printButtonText, isDarkMode && styles.printButtonTextDark, { fontSize: scaledButtonTextSize }]}>🖨️ Print</Text>
                             )}
                         </TouchableOpacity>
-                    ) : (
-                        <View style={[styles.syncedBadge, isDarkMode && styles.syncedBadgeDark]}>
-                            <Text style={[styles.syncedText, isDarkMode && styles.syncedTextDark, { fontSize: scaledButtonTextSize }]}>Synced</Text>
-                        </View>
-                    )}
+                        {item.syncStatus === false ? (
+                            <TouchableOpacity
+                                onPress={handleSync}
+                                disabled={syncingId === item.id}
+                                style={[styles.syncButton, isDarkMode && styles.syncButtonDark, { paddingVertical: Math.max(6, scaledRowGap / 2) }]}
+                            >
+                                {syncingId === item.id ? (
+                                    <ActivityIndicator size="small" color="#FFFFFF" />
+                                ) : (
+                                    <Text style={[styles.syncButtonText, isDarkMode && styles.syncButtonTextDark, { fontSize: scaledButtonTextSize }]}>Sync</Text>
+                                )}
+                            </TouchableOpacity>
+                        ) : (
+                            <View style={[styles.syncedBadge, isDarkMode && styles.syncedBadgeDark]}>
+                                <Text style={[styles.syncedText, isDarkMode && styles.syncedTextDark, { fontSize: scaledButtonTextSize }]}>Synced</Text>
+                            </View>
+                        )}
+                    </View>
                 </View>
             </View>
         )
@@ -324,10 +365,33 @@ listContent: {
         borderTopWidth: 1,
         borderTopColor: '#E5E7EB',
     },
+    cardFooterButtons: {
+        flexDirection: 'row',
+        gap: 8,
+    },
     totalAmount: {
         fontSize: 14,
         fontWeight: '700',
         color: '#111827',
+    },
+    printButton: {
+        backgroundColor: '#6B7280',
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+        borderRadius: 12,
+        minWidth: 50,
+        alignItems: 'center',
+    },
+    printButtonDark: {
+        backgroundColor: '#4B5563',
+    },
+    printButtonText: {
+        fontSize: 10,
+        fontWeight: '600',
+        color: '#FFFFFF',
+    },
+    printButtonTextDark: {
+        color: '#FFFFFF',
     },
     syncButton: {
         backgroundColor: '#3B82F6',

@@ -2,7 +2,7 @@ import { ActivityIndicator, Alert, FlatList, StyleSheet, Text, TouchableOpacity,
 import { SafeAreaView } from 'react-native-safe-area-context'
 import React, { useState, useEffect } from 'react'
 import { useSelector } from 'react-redux'
-import { useUpdateOrderStatusMutation, ProductOrder } from '../../store/api/productOrderApi'
+import { useUpdateOrderStatusMutation, useUpdateKitchenStatusMutation, ProductOrder } from '../../store/api/productOrderApi'
 import { RootState } from '../../store'
 import { getScaledFontSize, getScaledGap, VIP1_BASE_URL } from '../../constant'
 import useSocket from '../../hooks/useSocket'
@@ -32,6 +32,7 @@ const Waiters = () => {
     // Use KDS hook to get all orders (pending, preparing, ready, completed, cancelled)
     const { isLoading, apiOrders, refetch } = useKdsOrders()
     const [updateOrderStatus] = useUpdateOrderStatusMutation()
+    const [updateKitchenStatus] = useUpdateKitchenStatusMutation()
     const [processingId, setProcessingId] = useState<string | null>(null)
 
     const { socket, isSocketConnected } = useSocket(VIP1_BASE_URL);
@@ -69,10 +70,22 @@ const Waiters = () => {
         return order.kitchenGroups.some((group) => group.status === 'ready' || group.status === 'completed')
     })
 
-    const handleComplete = async (orderId: string) => {
+    const handleComplete = async (order: ProductOrder) => {
         try {
-            setProcessingId(orderId)
-            await updateOrderStatus({ id: orderId, status: 'completed' }).unwrap()
+            setProcessingId(order.id)
+
+            const readyKitchenGroups = (order.kitchenGroups || []).filter(
+                (group) => group.status === 'ready'
+            )
+
+            for (const group of readyKitchenGroups) {
+                await updateKitchenStatus({
+                    orderId: order.id,
+                    kitchenId: group.kitchenId,
+                    status: 'completed',
+                }).unwrap()
+            }
+
             refetch()
         } catch (error) {
             console.error('Failed to update order status:', error)
@@ -82,8 +95,31 @@ const Waiters = () => {
         }
     }
 
-    const handlePrint = (orderId: string) => {
-        console.log('Print struk for order:', orderId)
+    const handlePrint = async (orderId: string) => {
+        try {
+            setProcessingId(orderId)
+
+            const response = await fetch(`${VIP1_BASE_URL}/api/printer/cafe`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ id: orderId }),
+            })
+
+            if (!response.ok) {
+                throw new Error(`Printer API error: ${response.status}`)
+            }
+
+            const result = await response.json()
+            console.log('Print success:', result)
+            Alert.alert('Berhasil', 'Struk berhasil dikirim ke printer')
+        } catch (error) {
+            console.error('Failed to print order:', error)
+            Alert.alert('Error', 'Gagal mencetak struk. Periksa koneksi printer.')
+        } finally {
+            setProcessingId(null)
+        }
     }
 
     const formatDateTime = (dateString: string) => {
@@ -249,8 +285,8 @@ const Waiters = () => {
                             </Text>
                         </TouchableOpacity>
                         <TouchableOpacity
-                            onPress={() => handleComplete(item.id)}
-                            disabled={processingId === item.id || item.status === 'completed' || item.status === 'cancelled'}
+                            onPress={() => handleComplete(item)}
+                            disabled={processingId === item.id || !(item.kitchenGroups?.some(g => g.status === 'ready'))}
                             style={[
                                 styles.completeButton, 
                                 isDarkMode && styles.completeButtonDark, 
