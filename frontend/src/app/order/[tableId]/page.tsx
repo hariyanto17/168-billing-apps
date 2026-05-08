@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useMemo } from 'react'
 import { useParams } from 'next/navigation'
 import Image from 'next/image'
 import {
@@ -24,6 +24,7 @@ export default function OrderPage() {
   // State
   const [cart, setCart] = useState<CartItem[]>([])
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
+  const [searchQuery, setSearchQuery] = useState('')
   const [note, setNote] = useState('')
   const [paymentType, setPaymentType] = useState('tunai')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -38,11 +39,21 @@ export default function OrderPage() {
   const categories: ProductCategory[] = categoriesData?.data || []
   const products: Product[] = productsData?.data || []
 
-  // Filter products by selected category
+  // Filter products by selected category and search query
   const filteredProducts = useMemo(() => {
-    if (!selectedCategory) return products.filter((p) => p.isAvailable)
-    return products.filter((p) => p.categoryId === selectedCategory && p.isAvailable)
-  }, [products, selectedCategory])
+    let result = products.filter((p) => p.isAvailable)
+    
+    if (selectedCategory) {
+      result = result.filter((p) => p.categoryId === selectedCategory)
+    }
+    
+    if (searchQuery) {
+      const query = searchQuery.toLowerCase()
+      result = result.filter((p) => p.name.toLowerCase().includes(query))
+    }
+    
+    return result
+  }, [products, selectedCategory, searchQuery])
 
   // Calculate total
   const totalAmount = useMemo(() => {
@@ -163,17 +174,40 @@ export default function OrderPage() {
       {/* Header */}
       <header className="bg-gray-800 sticky top-0 z-10">
         <div className="container mx-auto px-4 py-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between mb-3">
             <div>
               <h1 className="text-xl font-bold text-white">168 Billiard Cafe</h1>
               <p className="text-gray-400 text-sm">Meja: {tableId}</p>
             </div>
           </div>
+          {/* Search Input */}
+          <div className="relative">
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari produk..."
+              className="w-full bg-gray-700 border border-gray-600 rounded-lg pl-10 pr-4 py-2 text-white placeholder-gray-400 focus:outline-none focus:border-blue-500"
+            />
+            <svg
+              className="w-5 h-5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="2"
+                d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+              />
+            </svg>
+          </div>
         </div>
       </header>
 
       {/* Category Tabs */}
-      <div className="bg-gray-800 border-b border-gray-700 sticky top-16 z-10">
+      <div className="bg-gray-800 border-b border-gray-700 sticky top-24 z-10">
         <div className="container mx-auto px-4 py-3 overflow-x-auto">
           <div className="flex gap-2 min-w-max">
             <button
