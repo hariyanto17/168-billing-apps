@@ -39,6 +39,7 @@ export const createProduct = async (data: any) => {
             imageUrl: data.imageUrl,
             isAvailable: data.isAvailable ?? true,
             categoryId: data.categoryId,
+            kitchenId: data.kitchenId,
         },
     });
 };
@@ -53,6 +54,7 @@ export const updateProduct = async (id: string, data: any) => {
             imageUrl: data.imageUrl,
             isAvailable: data.isAvailable,
             categoryId: data.categoryId,
+            kitchenId: data.kitchenId,
         },
     });
 };

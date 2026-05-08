@@ -46,6 +46,7 @@ export const createUser = async (data: any) => {
         name: data.name,
         password: data.password || '',
         role: data.role || "employee",
+        fcmToken: data.fcmToken || null,
         isActive: data.isActive || false,
       },
     });
@@ -64,6 +65,7 @@ export const updateUser = async (uid: string, data: any) => {
         name: data.name,
         email: data.email,
         role: data.role,
+        fcmToken: data.fcmToken,
         isActive: data.isActive,
       },
     });
@@ -88,12 +90,14 @@ export const upsertUser = async (uid: string, data: any) => {
         name: data.name,
         password: data.password || '',
         role: data.role || "employee",
+        fcmToken: data.fcmToken || null,
         isActive: data.isActive || false,
       },
       update: {
         name: data.name,
         email: data.email,
         role: data.role,
+        fcmToken: data.fcmToken,
         isActive: data.isActive,
       },
     });
@@ -112,6 +116,19 @@ export const deleteUser = async (uid: string) => {
     return user;
   } catch (error) {
     logger.error("Error deleting user:", error);
+    throw error;
+  }
+};
+
+export const updateFcmToken = async (uid: string, fcmToken: string) => {
+  try {
+    const user = await prisma.user.update({
+      where: { uid },
+      data: { fcmToken },
+    });
+    return user;
+  } catch (error) {
+    logger.error("Error updating FCM token:", error);
     throw error;
   }
 };

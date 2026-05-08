@@ -16,6 +16,8 @@ datasource db {
 enum Role {
   admin
   employee
+  cashierCafe
+  waitersCafe
 }
 
 // transaction enum
@@ -46,76 +48,6 @@ enum SuggestionStatus {
   G // Saran positif & perlu ditindaklanjuti
   B // Kritik tidak konstruktif & tidak perlu ditindaklanjuti
   D // Saran positif & sudah ditindaklanjuti
-}
-
-// Product Order Status
-enum ProductOrderStatus {
-  pending // Menunggu konfirmasi
-  confirmed // Dikonfirmasi/kitchen
-  preparing // Sedang disiapkan
-  ready // Siap/selesai
-  completed // Selesai/dibayar
-  cancelled // Dibatalkan
-}
-
-// Product Category
-model ProductCategory {
-  id          String    @id @default(uuid())
-  name        String
-  description String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  products    Product[]
-}
-
-// Product Model
-model Product {
-  id          String   @id @default(uuid())
-  name        String
-  description String?
-  price       Int // Price in smallest currency unit (e.g., rupiah)
-  imageUrl    String?
-  isAvailable Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  categoryId String?
-  category   ProductCategory? @relation(fields: [categoryId], references: [id])
-
-  orderItems ProductOrderItem[]
-}
-
-// Product Order
-model ProductOrder {
-  id          String             @id @default(uuid())
-  tableId     String
-  table       Tables             @relation(fields: [tableId], references: [id])
-  totalAmount Int
-  note        String?
-  status      ProductOrderStatus @default(pending)
-  paymentType PaymentType        @default(tunai)
-  createdAt   DateTime           @default(now())
-  updatedAt   DateTime           @updatedAt
-
-  orderItems ProductOrderItem[]
-
-  @@index([tableId])
-  @@index([status])
-}
-
-// Product Order Item
-model ProductOrderItem {
-  id        String   @id @default(uuid())
-  quantity  Int
-  price     Int // Price per unit at time of order
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  orderId String
-  order   ProductOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
-
-  productId String
-  product   Product @relation(fields: [productId], references: [id])
 }
 
 model Transaction {
@@ -162,6 +94,7 @@ model User {
   password  String // Hashed password
   name      String
   role      Role
+  fcmToken  String?  // FCM token untuk push notification (cashierCafe)
   isActive  Boolean  @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from "express";
-import { getUserByUid, getAllUsers, updateUser, upsertUser } from "./services";
+import { getUserByUid, getAllUsers, updateUser, upsertUser, updateFcmToken } from "./services";
 import { AppError } from "../../utils/errorHandler";
 
 export const verifyUserController = async (
@@ -26,6 +26,7 @@ export const verifyUserController = async (
         email: user.email,
         name: user.name,
         role: user.role,
+        fcmToken: user.fcmToken,
         isActive: user.isActive,
       },
     });
@@ -88,5 +89,39 @@ export const upsertUserController = async (
     });
   } catch (error) {
     next(new AppError("INTERNAL_SERVER_ERROR", "Failed to sync user"));
+  }
+};
+
+/**
+ * Update FCM token - used for cashierCafe app
+ */
+export const updateFcmTokenController = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const { uid } = req.params as { uid: string };
+    const { fcmToken } = req.body;
+
+    if (!fcmToken) {
+      return res.status(400).json({
+        success: false,
+        message: "fcmToken is required",
+      });
+    }
+
+    const user = await updateFcmToken(uid, fcmToken);
+    res.status(200).json({
+      success: true,
+      data: {
+        id: user.id,
+        uid: user.uid,
+        fcmToken: user.fcmToken,
+      },
+      message: "FCM token updated successfully",
+    });
+  } catch (error) {
+    next(new AppError("INTERNAL_SERVER_ERROR", "Failed to update FCM token"));
   }
 };

@@ -1,30 +1,11 @@
 -- Create function to notify new product order
 CREATE OR REPLACE FUNCTION notify_product_order()
-RETURNS trigger AS $$
-DECLARE
-  payload JSON;
-  notification_text TEXT;
+RETURNS trigger AS $
 BEGIN
-  -- Build the notification payload with order items
-  SELECT json_build_object(
-    'id', NEW.id,
-    'tableId', NEW.tableId,
-    'totalAmount', NEW.totalAmount,
-    'note', NEW.note,
-    'status', NEW.status,
-    'createdAt', NEW.createdAt,
-    'updatedAt', NEW.updatedAt
-  ) INTO payload;
-
-  -- Convert to text for pg_notify
-  notification_text = payload::text;
-
-  -- Send notification
-  PERFORM pg_notify('product_order_event', notification_text);
-
+  PERFORM pg_notify('product_order_event', row_to_json(NEW)::text);
   RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$ LANGUAGE plpgsql;
 
 -- Create trigger for INSERT on ProductOrder
 CREATE TRIGGER trigger_product_order_insert
