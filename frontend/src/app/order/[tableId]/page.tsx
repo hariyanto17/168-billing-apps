@@ -172,13 +172,11 @@ export default function OrderPage() {
   return (
     <div className="min-h-screen bg-gray-900 pb-24">
       {/* Header */}
-      <header className="bg-gray-800 sticky top-0 z-10">
-        <div className="container mx-auto px-4 py-4">
-          <div className="flex items-center justify-between mb-3">
-            <div>
-              <h1 className="text-xl font-bold text-white">168 Billiard Cafe</h1>
-              <p className="text-gray-400 text-sm">Meja: {tableId}</p>
-            </div>
+      <header className="bg-gray-800 sticky top-0 z-20">
+        <div className="container mx-auto px-4 py-3">
+          <div className="mb-2">
+            <h1 className="text-xl font-bold text-white">168 Billiard Cafe</h1>
+            <p className="text-gray-400 text-sm">Meja: {tableId}</p>
           </div>
           {/* Search Input */}
           <div className="relative">
@@ -207,7 +205,7 @@ export default function OrderPage() {
       </header>
 
       {/* Category Tabs */}
-      <div className="bg-gray-800 border-b border-gray-700 sticky top-24 z-10">
+      <div className="bg-gray-800 border-b border-gray-700 sticky top-20 z-10">
         <div className="container mx-auto px-4 py-3 overflow-x-auto">
           <div className="flex gap-2 min-w-max">
             <button
