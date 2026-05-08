@@ -176,7 +176,6 @@ export default function OrderPage() {
         <div className="container mx-auto px-4 py-3">
           <div className="mb-2">
             <h1 className="text-xl font-bold text-white">168 Billiard Cafe</h1>
-            <p className="text-gray-400 text-sm">Meja: {tableId}</p>
           </div>
           {/* Search Input */}
           <div className="relative">
