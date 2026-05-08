@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import {
   ActivityIndicator,
   Dimensions,
@@ -16,7 +16,7 @@ import { VIP1_BASE_URL } from '../../constant';
 import { KdsStage, STAGES, STAGE_LABELS, getNextStage, getPrevStage } from './constants';
 import { KdsCard } from './KdsCard';
 import { useKdsOrders, useKdsActions } from './useKdsOrders';
-import { playNewOrderSound } from '../../audio';
+import { playNewOrderSound, playNewOrderVibration } from '../../audio';
 
 export const KdsScreen: React.FC = () => {
   const settings = useSelector((state: RootState) => state.settings);
@@ -46,11 +46,13 @@ export const KdsScreen: React.FC = () => {
   const [stageById, setStageById] = useState<Record<string, KdsStage>>({});
   const [allOrders, setAllOrders] = useState<ProductOrder[]>([]);
 
+  // Track previous orders to detect new ones
+  const prevOrderIdsRef = useRef<Set<string>>(new Set());
+
   // Combine API orders with local state and flatten to kitchen groups
   const kdsItems = useMemo(() => {
     const items: Array<{ order: ProductOrder; group: KitchenGroup }> = [];
     const orders = apiOrders.length > 0 ? apiOrders : allOrders;
-    console.log('orders', orders)
     
     orders.forEach(order => {
       // Filter out completed/cancelled orders
@@ -89,21 +91,48 @@ export const KdsScreen: React.FC = () => {
     }
   }, [kdsItems]);
 
+  // Detect new orders and play sound (same pattern as Waiters)
+  useEffect(() => {
+    const currentOrderIds = new Set<string>()
+    const orders = apiOrders.length > 0 ? apiOrders : allOrders
+
+    orders.forEach(order => {
+      if (order.status !== 'completed' && order.status !== 'cancelled') {
+        currentOrderIds.add(order.id)
+      }
+    })
+
+    const newOrderIds = [...currentOrderIds].filter(
+      id => !prevOrderIdsRef.current.has(id)
+    )
+
+    if (newOrderIds.length > 0) {
+      console.log('[KDS] New orders detected:', newOrderIds);
+      playNewOrderSound()
+      playNewOrderVibration()
+    }
+
+    prevOrderIdsRef.current = currentOrderIds
+  }, [apiOrders, allOrders])
+
   // Listen to socket events
   useEffect(() => {
     if (!socket) return;
 
-    socket.on('new_product_order', (order: ProductOrder) => {
+    const handleNewOrder = (order: ProductOrder) => {
+      console.log('Received new_product_order', order);
       setAllOrders(prev => {
         const exists = prev.some(o => o.id === order.id);
         if (exists) return prev;
         return [order, ...prev];
       });
       playNewOrderSound();
+      playNewOrderVibration();
       refetch();
-    });
+    };
 
-    socket.on('product_order_updated', (order: ProductOrder) => {
+    const handleOrderUpdate = (order: ProductOrder) => {
+      console.log('Received product_order_updated', order);
       setAllOrders(prev => {
         const index = prev.findIndex(o => o.id === order.id);
         if (index >= 0) {
@@ -120,13 +149,16 @@ export const KdsScreen: React.FC = () => {
         setStageById(prev => ({ ...prev, [orderId]: validStatus }));
       }
       refetch();
-    });
+    };
+
+    socket.on('new_product_order', handleNewOrder);
+    socket.on('product_order_updated', handleOrderUpdate);
 
     return () => {
-      socket.off('new_product_order');
-      socket.off('product_order_updated');
+      socket.off('new_product_order', handleNewOrder);
+      socket.off('product_order_updated', handleOrderUpdate);
     };
-  }, [socket, refetch]);
+  }, [socket]);
 
   // Action handlers
   const { handleMove, handleCancel, handleComplete } = useKdsActions({

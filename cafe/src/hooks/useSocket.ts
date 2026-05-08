@@ -13,6 +13,8 @@ const useSocket = (socketUrl: string) => {
       return
     }
 
+    console.log('[Socket] Attempting to connect to:', socketUrl)
+    
     const socketInstance = io(socketUrl, {
       transports: ['polling', 'websocket'],
       reconnection: true,
@@ -25,6 +27,7 @@ const useSocket = (socketUrl: string) => {
     })
 
     socketInstance.on('connect', () => {
+      console.log('[Socket] ✅ Connected to:', socketUrl)
       setIsSocketConnected(true)
       setReconnectAttempt(0)
 

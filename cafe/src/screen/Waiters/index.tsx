@@ -1,18 +1,19 @@
 import { ActivityIndicator, Alert, FlatList, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { useSelector } from 'react-redux'
 import { useUpdateOrderStatusMutation, useUpdateKitchenStatusMutation, ProductOrder } from '../../store/api/productOrderApi'
 import { RootState } from '../../store'
 import { getScaledFontSize, getScaledGap, VIP1_BASE_URL } from '../../constant'
 import useSocket from '../../hooks/useSocket'
 import { useKdsOrders } from '../Kds/useKdsOrders'
+import { playNewOrderVibration, playOrderReadySound } from '../../audio'
 
 const Waiters = () => {
     const { width: screenWidth } = useWindowDimensions()
     const isTablet = screenWidth >= 768
     const numColumns = isTablet ? 2 : 1
-    
+
     const [refreshing, setRefreshing] = useState(false)
     const settings = useSelector((state: RootState) => state.settings)
     const isDarkMode = settings.colorPreference === 'dark'
@@ -37,6 +38,32 @@ const Waiters = () => {
 
     const { socket, isSocketConnected } = useSocket(VIP1_BASE_URL);
 
+    type KitchenGroupKey = `${string}-${string}`
+    const prevReadyKitchenGroupsRef = useRef<Set<KitchenGroupKey>>(new Set())
+
+    useEffect(() => {
+        const currentReadyKitchenGroups = new Set<KitchenGroupKey>()
+
+        apiOrders.forEach(order => {
+            order.kitchenGroups?.forEach(group => {
+                if (group.status === 'ready') {
+                    currentReadyKitchenGroups.add(`${order.id}-${group.kitchenId}`)
+                }
+            })
+        })
+
+        const newReadyKitchenGroups = [...currentReadyKitchenGroups].filter(
+            key => !prevReadyKitchenGroupsRef.current.has(key as KitchenGroupKey)
+        )
+
+        if (newReadyKitchenGroups.length > 0) {
+            playNewOrderVibration();
+            playOrderReadySound()
+        }
+
+        prevReadyKitchenGroupsRef.current = currentReadyKitchenGroups
+    }, [apiOrders])
+
     const handleRefresh = async () => {
         setRefreshing(true)
         await refetch()
@@ -46,12 +73,16 @@ const Waiters = () => {
     // Socket listeners
     useEffect(() => {
         if (!socket) return
+        console.log('[Waiters] Setting up socket listeners');
 
         const handleNewOrder = (_order: ProductOrder) => {
+            console.log('[Waiters] Received new_product_order:', _order);
             refetch()
         }
 
         const handleOrderUpdated = (_order: ProductOrder) => {
+            console.log('[Waiters] Received product_order_updated:', _order);
+            console.log('update')
             refetch()
         }
 
@@ -59,6 +90,7 @@ const Waiters = () => {
         socket.on('product_order_updated', handleOrderUpdated)
 
         return () => {
+            console.log('[Waiters] Removing socket listeners');
             socket.off('new_product_order', handleNewOrder)
             socket.off('product_order_updated', handleOrderUpdated)
         }
@@ -156,7 +188,7 @@ const Waiters = () => {
 
     const renderOrderCard = ({ item }: { item: ProductOrder }) => {
         const tableName = item.tableName || item.table?.name || '-'
-        
+
         // Flatten all kitchen groups with their items
         const allKitchenItems = (item.kitchenGroups || []).flatMap(group =>
             group.items.map(orderItem => ({
@@ -199,11 +231,11 @@ const Waiters = () => {
                             {item.kitchenGroups.map((group, idx) => {
                                 const statusInfo = getKitchenStatusInfo(group.status)
                                 return (
-                                    <View 
-                                        key={group.kitchenId || idx} 
+                                    <View
+                                        key={group.kitchenId || idx}
                                         style={[
                                             styles.kitchenBadge,
-                                            { 
+                                            {
                                                 backgroundColor: isDarkMode ? statusInfo.darkBgColor : statusInfo.bgColor,
                                                 borderColor: statusInfo.color
                                             }
@@ -232,9 +264,9 @@ const Waiters = () => {
 
                 {/* Show items grouped by kitchen status */}
                 {sortedStatuses.map(status => {
-                        const statusInfo = getKitchenStatusInfo(status)
-                        const items = itemsByStatus[status]
-                    
+                    const statusInfo = getKitchenStatusInfo(status)
+                    const items = itemsByStatus[status]
+
                     return (
                         <View key={status} style={styles.statusSection}>
                             <View style={[styles.statusHeader, { borderBottomColor: statusInfo.color }]}>
@@ -247,18 +279,18 @@ const Waiters = () => {
                                 {items.map((orderItem, idx) => (
                                     <View key={orderItem.id || idx} style={styles.itemRow}>
                                         <Text style={[
-                                            styles.itemName, 
+                                            styles.itemName,
                                             isDarkMode && styles.textDark,
                                             status === 'completed' && styles.itemCompleted,
                                             { fontSize: scaledItemNameSize }
                                         ]} numberOfLines={2}>
-                                        {orderItem.product?.name}
-                                        <Text style={[styles.kitchenLabel, isDarkMode && styles.kitchenLabelDark]}>
-                                            {' '}({orderItem.kitchenName})
+                                            {orderItem.product?.name}
+                                            <Text style={[styles.kitchenLabel, isDarkMode && styles.kitchenLabelDark]}>
+                                                {' '}({orderItem.kitchenName})
+                                            </Text>
                                         </Text>
-                                    </Text>
                                         <Text style={[
-                                            styles.itemQty, 
+                                            styles.itemQty,
                                             isDarkMode && styles.textMutedDark,
                                             status === 'completed' && styles.itemCompleted,
                                             { fontSize: scaledItemNameSize }
@@ -288,8 +320,8 @@ const Waiters = () => {
                             onPress={() => handleComplete(item)}
                             disabled={processingId === item.id || !(item.kitchenGroups?.some(g => g.status === 'ready'))}
                             style={[
-                                styles.completeButton, 
-                                isDarkMode && styles.completeButtonDark, 
+                                styles.completeButton,
+                                isDarkMode && styles.completeButtonDark,
                                 (item.status === 'completed' || item.status === 'cancelled') && styles.buttonDisabled,
                                 { paddingVertical: Math.max(6, scaledRowGap / 2) }
                             ]}

@@ -58,8 +58,11 @@ export const Register = () => {
       Alert.alert('Berhasil', 'Pendaftaran berhasil. Silakan login.');
       navigation.navigate('Login');
     } catch (err) {
+      const errorMessage = typeof err === 'object' && err !== null && 'data' in err
+        ? String((err as any).data?.message || 'Pendaftaran gagal')
+        : 'Terjadi kesalahan';
       console.error('Register error:', err);
-      Alert.alert('Error', 'Pendaftaran gagal. Email mungkin sudah terdaftar.');
+      Alert.alert('Error', errorMessage);
     }
   };
 
