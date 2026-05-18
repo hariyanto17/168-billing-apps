@@ -251,6 +251,7 @@ export default function OrderPage() {
                     <Image
                       src={product.imageUrl}
                       alt={product.name}
+                        quality={20}
                       fill
                       className="object-cover"
                     />
