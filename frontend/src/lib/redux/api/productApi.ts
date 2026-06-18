@@ -206,8 +206,18 @@ export const productOrderApi = createApi({
     baseQuery: fetchBaseQuery({
         baseUrl: VIP_BASE_URL,
     }),
-    tagTypes: ['ProductOrder'],
+    tagTypes: ['Product', 'ProductCategory', 'ProductOrder'],
     endpoints: (builder) => ({
+        getOrderProducts: builder.query<ApiResponse<Product[]>, void>({
+            query: () => '/api/product-orders/products',
+            providesTags: ['Product'],
+        }),
+
+        getOrderProductCategories: builder.query<ApiResponse<ProductCategory[]>, void>({
+            query: () => '/api/product-orders/products/categories',
+            providesTags: ['ProductCategory'],
+        }),
+
         // Create order
         createOrder: builder.mutation<ProductOrder, CreateOrderPayload>({
             query: (payload) => ({
@@ -245,6 +255,8 @@ export const {
 } = productCategoryApi
 
 export const {
+    useGetOrderProductsQuery,
+    useGetOrderProductCategoriesQuery,
     useCreateOrderMutation,
     useGetOrdersByTableQuery,
 } = productOrderApi

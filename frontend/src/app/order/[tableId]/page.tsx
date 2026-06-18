@@ -4,8 +4,8 @@ import { useState, useEffect, useMemo } from 'react'
 import { useParams } from 'next/navigation'
 import Image from 'next/image'
 import {
-  useGetCategoriesQuery,
-  useGetProductsQuery,
+  useGetOrderProductsQuery,
+  useGetOrderProductCategoriesQuery,
   useCreateOrderMutation,
   Product,
   ProductCategory,
@@ -31,8 +31,8 @@ export default function OrderPage() {
   const [showCart, setShowCart] = useState(false)
 
   // API calls
-  const { data: categoriesData } = useGetCategoriesQuery()
-  const { data: productsData } = useGetProductsQuery()
+  const { data: categoriesData } = useGetOrderProductCategoriesQuery()
+  const { data: productsData } = useGetOrderProductsQuery()
   const [createOrder] = useCreateOrderMutation()
 
   const categories: ProductCategory[] = categoriesData?.data || []
