@@ -76,60 +76,60 @@ const io = new Server(httpServer, {
     // console.log("\n=== Periodic: Fetching reservations from VIP-1 ===\n");
     await fetchAndStoreReservations();
   }, RESERVATION_FETCH_INTERVAL);
-})();
 
-// ===== HELPER FUNCTIONS =====
+  // ===== HELPER FUNCTIONS =====
 
-/**
- * Broadcast state ke semua client yang terhubung
- */
-const broadcast = () => {
-  const state = getPublicStateWithPayment();
-  // Loop melalui setiap tableId dalam state
-  for (const tableId in state) {
-    // Pastikan itu adalah properti milik objek itu sendiri
-    if (Object.prototype.hasOwnProperty.call(state, tableId)) {
-      // Kirim event dengan nama tableId dan payload state untuk meja tersebut
-      io.emit(tableId, state[tableId]);
+  /**
+   * Broadcast state ke semua client yang terhubung
+   */
+  const broadcast = () => {
+    const state = getPublicStateWithPayment();
+    // Loop melalui setiap tableId dalam state
+    for (const tableId in state) {
+      // Pastikan itu adalah properti milik objek itu sendiri
+      if (Object.prototype.hasOwnProperty.call(state, tableId)) {
+        // Kirim event dengan nama tableId dan payload state untuk meja tersebut
+        io.emit(tableId, state[tableId]);
+      }
     }
-  }
-};
+  };
 
-// ===== API ROUTES =====
-app.use("/api", printerRoutes);
+  // ===== API ROUTES =====
+  app.use("/api", printerRoutes);
 
-// ===== SETUP SOCKET HANDLERS =====
-setupSocketHandlers(io, broadcast);
+  // ===== SETUP SOCKET HANDLERS =====
+  setupSocketHandlers(io, broadcast);
 
-// ===== SETUP STATE PERSISTENCE =====
-// Load state dari file saat startup
-loadStateFromFile(broadcast, io);
+  // ===== SETUP STATE PERSISTENCE =====
+  // Load state dari file saat startup (setelah serial port terbuka)
+  await loadStateFromFile(broadcast, io);
 
-// ===== SETUP BROADCAST LOOP =====
-// Broadcast setiap X interval jika ada relay yang aktif
-setInterval(async () => {
-  // Check for auto turn-on reservations FIRST (this may turn on relays)
-  await checkAndAutoTurnOnReservations(broadcast, io);
+  // ===== SETUP BROADCAST LOOP =====
+  // Broadcast setiap X interval jika ada relay yang aktif
+  setInterval(async () => {
+    // Check for auto turn-on reservations FIRST (this may turn on relays)
+    await checkAndAutoTurnOnReservations(broadcast, io);
 
-  // THEN broadcast the updated state to all clients
-  broadcast();
-  saveStateToFile();
-}, BROADCAST_INTERVAL);
+    // THEN broadcast the updated state to all clients
+    broadcast();
+    saveStateToFile();
+  }, BROADCAST_INTERVAL);
 
-// ===== START SERVER =====
-httpServer.listen(Number(SERVER_PORT), SERVER_HOST, () => {
-  console.log(`\n✅ Server VIP-1 is running on http://${SERVER_HOST}:${SERVER_PORT}\n`);
-});
+  // ===== START SERVER =====
+  httpServer.listen(Number(SERVER_PORT), SERVER_HOST, () => {
+    console.log(`\n✅ Server VIP-1 is running on http://${SERVER_HOST}:${SERVER_PORT}\n`);
+  });
 
-// ===== GRACEFUL SHUTDOWN =====
-process.on("SIGINT", () => {
-  console.log("\n=> Server shutting down...");
-  saveStateToFile();
-  process.exit(0);
-});
+  // ===== GRACEFUL SHUTDOWN =====
+  process.on("SIGINT", () => {
+    console.log("\n=> Server shutting down...");
+    saveStateToFile();
+    process.exit(0);
+  });
 
-process.on("SIGTERM", () => {
-  console.log("\n=> Server shutting down...");
-  saveStateToFile();
-  process.exit(0);
-});
+  process.on("SIGTERM", () => {
+    console.log("\n=> Server shutting down...");
+    saveStateToFile();
+    process.exit(0);
+  });
+})();

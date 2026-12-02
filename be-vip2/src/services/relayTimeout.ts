@@ -109,7 +109,7 @@ export const handleRelayTimeout = async (
             );
 
             const dataToSave = {
-                customerName: relay.customerName,
+                customerName: relay.customerName || '',
                 switch: relay.relay,
                 startTime: relay.startTime,
                 endTime: new Date(),

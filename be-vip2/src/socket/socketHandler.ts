@@ -48,14 +48,10 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       return;
     }
 
-    // Validate customerName when turning relay ON
+    // Use 'org' as default if customerName is not provided
     if (on && (!data.customerName || !data.customerName.trim())) {
-      logger.error("[Socket] 'control_relay' event missing 'customerName' when turning relay ON. Aborting.");
-      // Emit error back to client - use io to emit to the specific table room
-      if (io && tableId) {
-        io.to(tableId).emit('relay_error', { tableId, error: 'Nama customer tidak boleh kosong' });
-      }
-      return;
+      logger.info("[Socket] 'control_relay' event missing 'customerName', using 'org' as default.");
+      data.customerName = 'org';
     }
 
     // Route to VIP-1 if location is vip1, otherwise handle locally

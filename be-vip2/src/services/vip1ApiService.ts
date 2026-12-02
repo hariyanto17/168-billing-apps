@@ -64,15 +64,15 @@ export const saveTransaction = async (
         const minutes = Math.floor((durationSeconds % 3600) / 60);
         const peiceHour = hours > 0 ? Math.round(data.totalAmount / (hours + minutes / 60)) : data.totalAmount;
 
-        printerService({
-            cashierName: data.cashierName || "system",
-            customerName: data.customerName || "Guest",
-            peiceHour,
-            runningTimeSeconds: durationSeconds,
-            totalAmount: data.totalAmount,
-            roomName,
-            table: data.switch?.toString() || "",
-        });
+        // printerService({
+        //     cashierName: data.cashierName || "system",
+        //     customerName: data.customerName || "Guest",
+        //     peiceHour,
+        //     runningTimeSeconds: durationSeconds,
+        //     totalAmount: data.totalAmount,
+        //     roomName,
+        //     table: data.switch?.toString() || "",
+        // });
 
         return { success: true, id: transactionId };
     } catch (error: any) {

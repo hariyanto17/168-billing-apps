@@ -157,3 +157,134 @@ export const printerService = ({ cashierName, customerName, peiceHour, runningTi
     isPrinterAvailable = false;
   }
 };
+
+
+export interface CafeOrderData {
+  id: string;
+  customerName: string | null;
+  tableName: string;
+  paymentType: string;
+  status: string;
+  totalAmount: number;
+  createdAt: string;
+  updatedAt: string;
+  note: string | null;
+  orderItems: Array<{
+    id: string;
+    quantity: number;
+    price: number;
+    status: string;
+    product: {
+      id: string;
+      name: string;
+      description: string;
+      price: number;
+      imageUrl: string;
+    };
+  }>;
+}
+
+export const printerCafeService = (orderData: CafeOrderData) => {
+
+
+    // Always try to initialize if not available
+  if (!isPrinterAvailable || !device || !printer) {
+    try {
+      device = new escpos.USB();
+      printer = new escpos.Printer(device);
+      isPrinterAvailable = true;
+      console.log("✅ Printer berhasil di-initialize.");
+    } catch (error) {
+      console.error("❌ Gagal mencetak: Printer tidak ditemukan.");
+      isPrinterAvailable = false;
+      device = null;
+      printer = null;
+      return;
+    }
+  }
+
+  try {
+    device.open((error: Error) => {
+      if (error) {
+        console.error("❌ Gagal membuka koneksi printer:", error);
+        device = null;
+        printer = null;
+        isPrinterAvailable = false;
+        return;
+      }
+
+      const imagePath = path.resolve("src/assets/logo.png");
+
+      setPaperWidth(printer!);
+
+      escpos.Image.load(imagePath, (image: any) => {
+        // ================= LOGO =================
+        printer!.align("CT");
+        printer!.image(image, "D24");
+
+        // ================= HEADER =================
+        printer!
+          .feed(1)
+          .text("168 BILLIARD & CAFE")
+          .text("Jl. Jend. Sudirman")
+          .text("Kabupaten Bone")
+          .text("WA Admin: 085175174604")
+          .text("--------------------------------");
+
+        // ================= INFO =================
+        printer!.align("LT");
+        printer!.text(`Tanggal : ${new Date(orderData.createdAt).toLocaleString("id-ID")}`);
+        printer!.text(`Meja    : ${orderData.tableName}`);
+        printer!.text(`Bayar   : ${orderData.paymentType}`);
+        printer!.text("--------------------------------");
+
+        // ================= BILLING =================
+        const maxLineWidth = 32;
+        orderData.orderItems.forEach((item) => {
+          const itemTotal = item.quantity * item.price;
+          const itemLine = `${item.quantity}x ${item.product.name}`;
+          const priceLine = `Rp ${itemTotal.toLocaleString("id-ID")}`;
+          const spaces = maxLineWidth - itemLine.length - priceLine.length;
+          const padding = spaces > 0 ? " ".repeat(spaces) : " ";
+          printer!.text(itemLine + padding + priceLine);
+        });
+        printer!.text("--------------------------------");
+
+        // ================= TOTAL =================
+        printer!.align("RT");
+        printer!.text(`TOTAL : Rp ${orderData.totalAmount.toLocaleString("id-ID")}`);
+        printer!.text("--------------------------------");
+
+        const printFooter = () => {
+          printer!.align("CT");
+          printer!
+            .feed(1)
+            .text("Terima kasih")
+            .text("Selamat datang kembali")
+            .feed(3)
+            .cut()
+            .close();
+          console.log('[Printer] ✅ Print complete, paper cut');
+        };
+
+        if (orderData.paymentType === "qris") {
+          const qrisImagePath = path.resolve("src/assets/qris-cafe.png");
+          escpos.Image.load(qrisImagePath, (qrisImage: any) => {
+            printer!.align("CT");
+            printer!.image(qrisImage, "D24");
+            printer!.feed(1);
+            printFooter();
+          });
+        } else {
+          printFooter();
+        }
+      });
+    });
+  } catch (error) {
+    console.error("❌ Gagal mengakses printer:", error);
+    device = null;
+    printer = null;
+    isPrinterAvailable = false;
+  }
+
+};

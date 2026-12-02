@@ -31,52 +31,78 @@ export const initializeSerialPort = async (): Promise<SerialPort | null> => {
     return null;
   }
 
+  // If port is already open, return immediately
+  if (port && port.isOpen) {
+    return port;
+  }
+
   const portPath = DEFAULT_PORT;
 
-  try {
-    // Close existing port if any
-    if (port && port.isOpen) {
+  return new Promise((resolve) => {
+    let resolved = false;
+
+    const doInit = () => {
       try {
-        port.removeAllListeners();
-        port.close();
-      } catch (e) {
-        // Ignore close errors
+        // Close existing port if any
+        if (port && port.isOpen) {
+          try {
+            port.removeAllListeners();
+            port.close();
+          } catch (e) {
+            // Ignore close errors
+          }
+        }
+
+        port = new SerialPort({
+          path: portPath,
+          baudRate: SERIAL_BAUD_RATE,
+          autoOpen: true,
+        });
+
+        console.log(`Mencoba membuka serial port: ${portPath}`);
+
+        port.on("open", () => {
+          if (resolved) return;
+          resolved = true;
+          console.log(`=> Serial port TERBUKA: ${portPath}`);
+          reconnectAttempts = 0; // Reset counter on successful connection
+          if (reconnectTimer) {
+            clearTimeout(reconnectTimer);
+            reconnectTimer = null;
+          }
+          resolve(port);
+        });
+
+        port.on("error", async (err) => {
+          logger.error("[Serial] Serial port ERROR: " + (err.message || err));
+          // Don't attempt reconnect on error, wait for close event or resolve
+          if (!resolved) {
+            resolved = true;
+            resolve(null);
+          }
+        });
+
+        port.on("close", () => {
+          logger.warn("Serial port ditutup, akan mencoba reconnect...");
+          if (!resolved) {
+            resolved = true;
+            resolve(null);
+          }
+          attemptReconnect();
+        });
+      } catch (err) {
+        if (!resolved) {
+          resolved = true;
+          logger.error("!!! Gagal inisialisasi serial port:", (err as Error).message);
+          attemptReconnect();
+          resolve(null);
+        }
       }
-    }
+    };
 
-    port = new SerialPort({
-      path: portPath,
-      baudRate: SERIAL_BAUD_RATE,
-      autoOpen: true,
-    });
-
-    console.log(`Mencoba membuka serial port: ${portPath}`);
-
-    port.on("open", () => {
-      console.log(`=> Serial port TERBUKA: ${portPath}`);
-      reconnectAttempts = 0; // Reset counter on successful connection
-      if (reconnectTimer) {
-        clearTimeout(reconnectTimer);
-        reconnectTimer = null;
-      }
-    });
-
-    port.on("error", async (err) => {
-      logger.error("[Serial] Serial port ERROR: " + (err.message || err));
-      // Don't attempt reconnect on error, wait for close event
-    });
-
-    port.on("close", () => {
-      logger.warn("Serial port ditutup, akan mencoba reconnect...");
-      attemptReconnect();
-    });
-
-    return port;
-  } catch (err) {
-    logger.error("!!! Gagal inisialisasi serial port:", (err as Error).message);
-    attemptReconnect();
-    return null;
-  }
+    // Small delay to allow any previous port to fully close
+    setTimeout(doInit, 500);
+  });
 };
 
 export const getSerialPort = (): SerialPort | null => port;

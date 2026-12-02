@@ -18,38 +18,63 @@ import { mode } from "../config/constants";
  * Handles direct communication with relay hardware via serial port
  */
 
+const BROKEN_RELAYS = [
+    BROKEN_RELAY_1,
+    BROKEN_RELAY_2,
+    BROKEN_RELAY_3,
+    BROKEN_RELAY_4,
+    BROKEN_RELAY_5,
+    BROKEN_RELAY_6,
+    BROKEN_RELAY_7,
+    BROKEN_RELAY_8,
+];
+
+/**
+ * Wait for serial port to become available with retry
+ */
+const waitForSerialPort = async (relayNumber: number): Promise<import("serialport").SerialPort> => {
+    const port = getSerialPort();
+    if (port && port.isOpen) {
+        return port;
+    }
+
+    logger.info(`[Hardware] Serial port belum terbuka untuk relay ${relayNumber}, menunggu...`);
+
+    // Retry every 500ms for up to 10 seconds
+    for (let i = 0; i < 20; i++) {
+        await new Promise(resolve => setTimeout(resolve, 500));
+        const retryPort = getSerialPort();
+        if (retryPort && retryPort.isOpen) {
+            logger.info(`[Hardware] Serial port terbuka setelah ${(i + 1) * 500}ms, melanjutkan relay ${relayNumber}`);
+            return retryPort;
+        }
+    }
+
+    throw new Error("Serial port tidak terbuka setelah menunggu 10 detik.");
+};
+
 export const sendRelay = (relayNumber: number, on: boolean): Promise<void> => {
-    return new Promise((resolve, reject) => {
+    return new Promise(async (resolve, reject) => {
         // Skip hardware commands in development mode
         if (mode === "development") {
             logger.info(`[Relay] 🔧 Development mode - mock relay ${relayNumber} ${on ? 'ON' : 'OFF'}`);
             return resolve();
         }
 
-        const port = getSerialPort();
-
-        if (!port || !port.isOpen) {
-            logger.error(`[Hardware] Serial port tidak terbuka untuk relay ${relayNumber}`);
-            return reject(new Error("Perintah gagal: Serial port tidak terbuka."));
+        // Wait for serial port to be ready
+        let port;
+        try {
+            port = await waitForSerialPort(relayNumber);
+        } catch (err) {
+            return reject(err);
         }
 
         if (relayNumber < 1 || relayNumber > RELAY_COUNT) {
             return reject(new Error(`Nomor relay harus 1..${RELAY_COUNT}`));
         }
 
-        const brokenRelays = [
-            BROKEN_RELAY_1,
-            BROKEN_RELAY_2,
-            BROKEN_RELAY_3,
-            BROKEN_RELAY_4,
-            BROKEN_RELAY_5,
-            BROKEN_RELAY_6,
-            BROKEN_RELAY_7,
-            BROKEN_RELAY_8,
-        ];
-
         let targetRelay = relayNumber;
-        if (brokenRelays[relayNumber - 1]) {
+        if (BROKEN_RELAYS[relayNumber - 1]) {
             targetRelay = relayNumber + RELAY_COUNT;
             logger.info(`[Hardware] Relay ${relayNumber} rusak, switch ke ${targetRelay}`);
         }
