@@ -5,9 +5,11 @@
   "author": "Hari",
   "license": "MIT",
   "scripts": {
-    "build": "rm -rf dist && tsc",
+    "build": "rm -rf dist && tsc && mkdir -p dist/local-be/src/db/migrations && cp -R src/db/migrations/. dist/local-be/src/db/migrations/",
     "start": "node dist/local-be/src/app.js",
     "dev": "ts-node src/app.ts",
+    "pretest": "npm run build",
+    "test": "node --test test/*.test.js",
     "seed:accounts": "ts-node src/scripts/createInitialAccounts.ts"
   },
   "dependencies": {

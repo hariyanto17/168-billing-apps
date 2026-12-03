@@ -29,6 +29,10 @@ import authRoutes from "./routes/authRoutes";
 import printerRoutes from "./routes/printerRoutes";
 import { initializeDatabase } from "./db/initializeDatabase";
 import { validateAuthConfig } from "./services/authService";
+import {
+  importLegacyRelayState,
+  restoreBillingSessionLinks,
+} from "./services/billingPersistence";
 
 // ===== INITIALIZE APP =====
 const app = express();
@@ -56,6 +60,10 @@ const io = new Server(httpServer, {
 
   validateAuthConfig();
   await initializeDatabase();
+  const importedRelayCount = await importLegacyRelayState();
+  if (importedRelayCount > 0) {
+    console.info(`[Database] Imported ${importedRelayCount} legacy relay records.`);
+  }
 
   // Initialize Serial Port
   await initializeSerialPort();
@@ -98,6 +106,7 @@ const io = new Server(httpServer, {
   // ===== SETUP STATE PERSISTENCE =====
   // Load state dari file saat startup (setelah serial port terbuka)
   await loadStateFromFile(broadcast, io);
+  await restoreBillingSessionLinks();
 
   // ===== SETUP BROADCAST LOOP =====
   // Broadcast setiap X interval jika ada relay yang aktif

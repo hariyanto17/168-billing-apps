@@ -23,8 +23,8 @@ export const SERVER_HOST = (process.env.SERVER_HOST || "0.0.0.0").replace(
 export const mode = process.env.NODE_ENV || "production";
 
 export const BROKEN_RELAY_1 = false;
-export const BROKEN_RELAY_2 = true;
-export const BROKEN_RELAY_3 = true;
+export const BROKEN_RELAY_2 = false;
+export const BROKEN_RELAY_3 = false;
 export const BROKEN_RELAY_4 = false;
 export const BROKEN_RELAY_5 = false;
 export const BROKEN_RELAY_6 = false;

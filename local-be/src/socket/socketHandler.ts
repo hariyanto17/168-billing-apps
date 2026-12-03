@@ -1,5 +1,6 @@
-import { ControlRelay } from "@shared-types/index";
+import { ControlRelay, RelayData } from "@shared-types/index";
 import { getSafeDate } from "../../../shared/utils/getSafeDate";
+import { randomUUID } from "crypto";
 import { Server, Socket } from "socket.io";
 import { logger } from "../services/logger";
 import {
@@ -16,6 +17,12 @@ import {
 } from "../services/relayState";
 import { handleRelayOff } from "../services/transactionHelper";
 import { getPublicStateWithPayment } from "../utils/stateHelpers";
+import {
+  activateBillingSession,
+  cancelBillingSession,
+  prepareBillingSession,
+  transferBillingSession,
+} from "../services/billingPersistence";
 
 export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
   const controlRelay = async (data: ControlRelay) => {
@@ -59,14 +66,81 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
     // Handle local VIP-2 relays
     const allRelayState = getRelayState();
     // The updateRelayState will create if not exists, so no need for a guard here.
+    let hardwareSuccess = false;
+    let preparedSession:
+      | (Omit<RelayData, "timer"> & { billingSessionId: string })
+      | null = null;
+    let sessionPrepared = false;
+    let isNewSession = false;
 
     try {
       // 1. Bersihkan timer lama jika ada
       clearRelayTimer(tableId);
       const key = tableId;
+      const currentState = allRelayState[key];
+      const now = new Date();
+      const isExistingSession =
+        on && isExtension && Boolean(currentState?.on);
+      if (isExistingSession && !currentState?.billingSessionId) {
+        throw new Error(
+          `Active relay ${tableId} has no persisted billing session.`
+        );
+      }
+      const billingSessionId = on
+        ? isExistingSession
+          ? currentState!.billingSessionId!
+          : randomUUID()
+        : currentState?.billingSessionId;
+      let newStartTime =
+        isExistingSession && currentState?.startTime
+          ? currentState.startTime
+          : now;
+      let targetEndTime: Date | null = currentState?.endTime ?? null;
+
+      if (
+        on &&
+        typeof finalDuration === "number" &&
+        finalDuration > 0 &&
+        Number.isFinite(finalDuration)
+      ) {
+        targetEndTime = new Date(
+          isExtension &&
+            currentState?.endTime &&
+            currentState.endTime.getTime() > Date.now()
+            ? currentState.endTime.getTime() + finalDuration
+            : Date.now() + finalDuration
+        );
+      } else if (on && finalDuration === Infinity) {
+        targetEndTime = null;
+      }
+
+      if (on) {
+        preparedSession = {
+          billingSessionId: billingSessionId!,
+          on: true,
+          endTime: targetEndTime,
+          startTime: newStartTime,
+          pricingTiers: data.pricingTiers,
+          promos: data.promos,
+          customerName: data.customerName || "org",
+          tableId,
+          relay,
+          location: "vip2",
+          promoId: selectedPromoId ?? undefined,
+          selectedPromoId,
+          paymentType: data.paymentType,
+          paymentOption: data.paymentOption,
+          cashierName: data.cashierName,
+        };
+        isNewSession = !isExistingSession;
+        if (isNewSession) {
+          await prepareBillingSession(preparedSession);
+          sessionPrepared = true;
+        }
+      }
+
       // 2. Kirim perintah ke hardware dengan retry
       let retryCount = 0;
-      let hardwareSuccess = false;
 
       while (retryCount < 3 && !hardwareSuccess) {
         try {
@@ -84,22 +158,46 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
         }
       }
 
+      if (on) {
+        const activatedAt = new Date();
+        if (!isExistingSession) {
+          newStartTime = activatedAt;
+        }
+        if (
+          typeof finalDuration === "number" &&
+          finalDuration > 0 &&
+          Number.isFinite(finalDuration)
+        ) {
+          targetEndTime = new Date(
+            isExtension &&
+              currentState?.endTime &&
+              currentState.endTime.getTime() > activatedAt.getTime()
+              ? currentState.endTime.getTime() + finalDuration
+              : activatedAt.getTime() + finalDuration
+          );
+        }
+      }
+
       updateRelayState(key, { on });
 
       if (on) {
-        // Relay dihidupkan - backend mencatat startTime sekarang
-        const now = new Date();
-        const currentState = allRelayState[key];
-
-        // Jika extend waktu dan relay sedang menyala, pertahankan startTime lama
-        const newStartTime =
-          isExtension && currentState?.on && currentState?.startTime
-            ? currentState.startTime
-            : now;
-
         updateRelayState(key, {
           ...data,
           startTime: newStartTime,
+          endTime: targetEndTime,
+          billingSessionId: billingSessionId!,
+          selectedPromoId,
+        });
+        await activateBillingSession({
+          ...preparedSession!,
+          ...getRelayState()[key],
+          billingSessionId: billingSessionId!,
+          on: true,
+          endTime: targetEndTime,
+          startTime: newStartTime,
+          tableId,
+          relay,
+          location: "vip2",
         });
       } else {
         // Relay dimatikan manual - use helper to calculate and save transaction
@@ -107,25 +205,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       }
 
       // 3. Jika ON dan ada durasi, set timer baru
-      if (
-        on &&
-        typeof finalDuration === "number" &&
-        finalDuration > 0 &&
-        Number.isFinite(finalDuration)
-      ) {
-        let targetEndTime = new Date(Date.now() + finalDuration);
-
-        // Jika extend, tambahkan durasi ke endTime yang sudah ada (jika masih valid)
-        const currentRelay = allRelayState[key];
-        if (
-          isExtension &&
-          currentRelay &&
-          currentRelay.endTime &&
-          currentRelay.endTime.getTime() > Date.now()
-        ) {
-          targetEndTime = new Date(currentRelay.endTime.getTime() + finalDuration);
-        }
-
+      if (on && targetEndTime) {
         const delay = Math.max(0, targetEndTime.getTime() - Date.now());
 
         const timer = setTimeout(() => {
@@ -135,9 +215,6 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
         // Store timer in relayTimers map (not persisted to file)
         setRelayTimer(key, timer);
 
-        updateRelayState(key, {
-          endTime: targetEndTime,
-        });
       } else if (on && finalDuration === Infinity) {
         // Open-ended duration for local VIP-2 relays - clear any existing timer and set endTime to null
         clearRelayTimer(key);
@@ -157,13 +234,30 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       // Cleanup: Clear timer yang mungkin sudah di-set
       clearRelayTimer(tableId);
 
-      // Reset state ke kondisi aman jika hardware command gagal
-      if (!err.message?.includes('Hardware command failed')) {
-        // Jika bukan hardware error, reset state
+      if (sessionPrepared && isNewSession && preparedSession) {
+        try {
+          await cancelBillingSession(
+            preparedSession,
+            err.message || "Relay failed to start."
+          );
+        } catch (cancelError) {
+          logger.error("[Database] Failed to cancel pending billing session:", cancelError);
+        }
+      }
+
+      if (on && hardwareSuccess) {
+        try {
+          await sendRelay(relay, false);
+        } catch (recoveryError) {
+          logger.error(`[Recovery] Failed to turn off relay ${relay}:`, recoveryError);
+        }
         resetRelay(tableId);
         saveStateToFile();
         broadcastFn();
-      } else {
+      } else if (!on && hardwareSuccess) {
+        saveStateToFile();
+        broadcastFn();
+      } else if (err.message?.includes('Hardware command failed')) {
         // Jika hardware error, coba sync state dengan hardware actual
         logger.warn(`[Recovery] Hardware command failed for relay ${tableId}, attempting state recovery...`);
         try {
@@ -175,6 +269,10 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
         } catch (recoveryErr) {
           logger.error(`[Recovery] Failed to recover relay ${relay}:`, recoveryErr);
         }
+      } else {
+        resetRelay(tableId);
+        saveStateToFile();
+        broadcastFn();
       }
     }
   };
@@ -251,6 +349,16 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
 
             // Reset state meja asal (tanpa memicu transaksi baru)
             resetRelay(fromTableId);
+
+            await transferBillingSession(fromTableId, {
+              ...sourceData,
+              tableId: toTableId,
+              relay: toRelayNumber,
+              location: "vip2",
+              on: true,
+              endTime: sourceData.endTime,
+              startTime: sourceData.startTime || now,
+            });
 
             // Set timer baru untuk relay tujuan
             const endTime = getSafeDate(sourceData.endTime);

@@ -3,6 +3,8 @@ import { logger } from "./logger";
 import { getRelayState, resetRelay } from "./relayState";
 import { sendRelay } from "./relayHardware";
 import { saveStateToFile } from "./relayStatePersistence";
+import { handleRelayOff } from "./transactionHelper";
+import { updateRelayState } from "./relayState";
 
 export const handleRelayTimeout = async (
   key: string,
@@ -28,9 +30,16 @@ export const handleRelayTimeout = async (
 
     if (!hardwareSuccess) {
       logger.error(`[Timeout] Relay ${key} could not be turned off after 3 attempts.`);
+      resetRelay(key);
+    } else {
+      updateRelayState(key, { on: false });
+      try {
+        await handleRelayOff(key, relay.relay, relay.location);
+      } catch (error) {
+        logger.error(`[Timeout] Could not persist billing session for ${key}:`, error);
+      }
     }
   } finally {
-    resetRelay(key);
     saveStateToFile();
     broadcastFn();
   }

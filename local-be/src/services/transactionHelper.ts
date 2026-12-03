@@ -1,5 +1,6 @@
 import { logger } from "./logger";
 import { getRelayState, resetRelay } from "./relayState";
+import { completeBillingSession } from "./billingPersistence";
 
 export const handleRelayOff = async (
   tableId: string,
@@ -10,6 +11,14 @@ export const handleRelayOff = async (
   if (!relayData?.startTime) {
     logger.warn(
       `[Relay] ${location} relay ${relayNumber} turned off without a recorded start time.`
+    );
+  }
+
+  if (relayData?.billingSessionId) {
+    await completeBillingSession(tableId);
+  } else {
+    logger.warn(
+      `[Relay] ${location} relay ${relayNumber} has no persisted billing session.`
     );
   }
 

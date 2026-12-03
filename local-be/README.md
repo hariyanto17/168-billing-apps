@@ -1,5 +1,24 @@
 # Backend Configuration Guide
 
+## PostgreSQL Billing Persistence
+
+The local backend applies versioned SQL migrations during startup. Build from
+`local-be/` so the migration files are copied beside the compiled backend:
+
+```bash
+npm run build
+npm start
+```
+
+On the first startup after this migration, the backend imports the existing
+`data/relay-state.json` into PostgreSQL once and keeps the file unchanged.
+Active relay sessions, completed transactions, and payments are then stored in
+PostgreSQL. The focused persistence test uses the configured local database:
+
+```bash
+npm test
+```
+
 ## 1. Setup Port USB Persisten (Ubuntu/Linux)
 
 Agar port USB mikrokontroler tidak berubah-ubah (misalnya dari `ttyUSB0` ke `ttyUSB1`) setelah restart, kita perlu membuat aturan **udev** untuk memberikan nama tetap (alias), misalnya `/dev/ttyRelay`.

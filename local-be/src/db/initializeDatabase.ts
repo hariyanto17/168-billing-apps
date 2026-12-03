@@ -1,4 +1,5 @@
 import { pool } from "./pool";
+import { runMigrations } from "./migrate";
 
 export const initializeDatabase = async () => {
   await pool.query(`
@@ -12,4 +13,5 @@ export const initializeDatabase = async () => {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+  await runMigrations();
 };

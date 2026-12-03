@@ -25,7 +25,9 @@ export interface RelayData {
     relay: number;
     location: PlayInLocation;
     promoId?: string
+    selectedPromoId?: string | null
     previousTransactionId?: string | null;
+    billingSessionId?: string;
     paymentType: PaymentType
     paymentOption: PaymentOption;
     cashierName: string;

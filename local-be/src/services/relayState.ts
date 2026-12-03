@@ -79,6 +79,8 @@ export const resetRelay = (key: string): void => {
     }
     relayState[key].customerName = null;
     relayState[key].promoId = undefined;
+    relayState[key].selectedPromoId = undefined;
+    relayState[key].billingSessionId = undefined;
     relayState[key].previousTransactionId = undefined;
     relayState[key].paymentType = "bb";
     relayState[key].paymentOption = 'now';
