@@ -1,28 +1,16 @@
-# 168 Billing Apps
+# Local Billing Apps
 
-Aplikasi billing untuk VIP-1 dan VIP-2 billiard rooms dengan PostgreSQL database.
+Aplikasi billing lokal. Integrasi API ke VIP-1 dan PS sudah dihapus; fitur frontend yang memerlukan API tersebut tidak tersedia.
 
 ## 🏗️ Arsitektur
 
 ```
-┌─────────────────────────────────────────────────────┐
-│                   Frontend (VIP-2)                  │
-│              Next.js - Port 3000                    │
-│         Single Socket.io Connection                 │
-└────────────┬────────────────────────────────────────┘
-             │
-             ├─ Socket.io ──────────────────────┐
-             │                                  │
-             │                                  ↓
-┌────────────▼────────────┐      ┌─────────────────────────┐
-│   Backend VIP-1         │      │   Backend VIP-2         │
-│   Port: 3001            │◄─────│   Port: 2104            │
-│   - PostgreSQL          │ API  │   - Socket.io Server    │
-│   - REST API Only       │      │   - State Tracking      │
-│   - Relay VIP-1         │      │   - Relay VIP-2         │
-│                         │      │   - Printer (Local)     │
-└─────────────────────────┘      └─────────────────────────┘
+Local employee FE :3000 ─┐
+Frontend          :3030 ─┼── Socket.IO/API VIP-2 :4000
+                         └── Relay & printer lokal
 ```
+
+`local-be` menggunakan PostgreSQL untuk autentikasi admin dan employee. Status relay disimpan secara lokal di `local-be/data/relay-state.json`.
 
 ## 🚀 Quick Start
 
@@ -32,88 +20,73 @@ Aplikasi billing untuk VIP-1 dan VIP-2 billiard rooms dengan PostgreSQL database
 npm run install:all
 ```
 
-### 2. Setup Database (Backend VIP-1)
+### 2. Configure Environment Variables
 
-```bash
-# Copy .env example
-cd backend-vip-1
-cp .env.example .env
-
-# Edit .env with your PostgreSQL credentials
-# Then run migrations
-npm run prisma:migrate
-
-# (Optional) Open Prisma Studio to view/edit data
-npm run prisma:studio
-```
-
-### 3. Configure Environment Variables
-
-**Backend VIP-1** (`backend-vip-1/.env`):
-
-```bash
-DATABASE_URL="postgresql://postgres:password@localhost:5432/billiard_kasir"
-NODE_ENV="development"
-SERVER_PORT=3001
-```
-
-**Backend VIP-2** (`backend/.env`):
+**Backend lokal** (`local-be/.env`):
 
 ```bash
 NODE_ENV="development"
-VIP_BACKEND_URL="http://localhost:3001"
-SERVER_PORT=2104
+SERVER_PORT=4000
+PGHOST=127.0.0.1
+PGPORT=5432
+PGDATABASE=api_relay_auth
+PGUSER=api_relay_app
+PGPASSWORD=""
+JWT_SECRET="isi-random-secret-minimal-32-karakter"
 ```
 
-**Frontend** (`frontend/.env.local`):
+Database `api_relay_auth` dan role `api_relay_app` harus tersedia. Tabel akun dibuat otomatis oleh backend saat startup. Setelah konfigurasi database:
 
 ```bash
-NEXT_PUBLIC_VIP1_BACKEND_URL="http://localhost:3001"
-NEXT_PUBLIC_SOCKET_VIP2_URL="http://localhost:2104"
+npm run seed:accounts
 ```
 
-### 4. Run All Services
+Perintah tersebut membuat akun awal `admin@local.test` dan `employee@local.test` dengan password sementara yang dicetak sekali di terminal.
+
+**Frontend employee** (`local-fe/.env.local`) dan **frontend** (`frontend/.env.local`):
 
 ```bash
-# Run all services (VIP-1 Backend, VIP-2 Backend, Frontend)
+NEXT_PUBLIC_API_URL="http://localhost:4000/api"
+NEXT_PUBLIC_SOCKET_VIP2_URL="http://localhost:4000"
+```
+
+### 3. Run All Services
+
+```bash
+# Run all local services (local backend and both frontends)
 npm run dev
 
-# Or run backend services only
+# Or run the local backend only
 npm run dev:backend
 
 # Or run individual services
-npm run dev:vip1      # Backend VIP-1 only
-npm run dev:vip2      # Backend VIP-2 only
-npm run dev:frontend  # Frontend only
+npm run dev:local-be  # Local backend only
+npm run dev:local-fe  # Employee frontend only
+npm run dev:frontend  # Admin frontend only
 ```
 
 ## 📦 Project Structure
 
 ```
-168-billing-apps/
-├── backend-vip-1/          # VIP-1 Backend (PostgreSQL + REST API)
-│   ├── prisma/             # Database schema & migrations
+local-billing-apps/
+├── local-be/               # Local backend (Socket.io + PostgreSQL auth)
 │   ├── src/
-│   │   ├── modules/        # API modules (auth, tables, promos, etc)
-│   │   ├── config/         # Configuration files
-│   │   └── utils/          # Utilities
-│   └── package.json
-│
-├── backend/                # VIP-2 Backend (Socket.io + Printer)
-│   ├── src/
-│   │   ├── services/       # Services (relay, printer, vip1ApiService)
+│   │   ├── services/       # Relay, printer, and local state services
 │   │   ├── socket/         # Socket.io handlers
 │   │   └── config/         # Configuration files
 │   ├── data/
 │   │   └── relay-state.json  # State tracking for all relays
 │   └── package.json
 │
-├── frontend/               # Frontend (Next.js)
+├── local-fe/               # Frontend employee (Next.js)
 │   ├── src/
 │   │   ├── app/            # Next.js app router
 │   │   ├── components/     # React components
 │   │   ├── lib/            # Redux, APIs
 │   │   └── hooks/          # Custom hooks
+│   └── package.json
+│
+├── frontend/               # Frontend (Next.js)
 │   └── package.json
 │
 └── package.json            # Root package.json (this file)
@@ -134,78 +107,32 @@ Aplikasi di-set untuk development mode yang akan:
 
 ```bash
 npm run dev              # Run all services concurrently
-npm run dev:backend      # Run both backend services only
-npm run dev:vip1         # Run VIP-1 backend only
-npm run dev:vip2         # Run VIP-2 backend only
-npm run dev:frontend     # Run frontend only
+npm run dev:backend      # Run local backend only
+npm run dev:local-be     # Run local backend only
+npm run dev:local-fe     # Run employee frontend only
+npm run dev:frontend     # Run admin frontend only
+npm run seed:accounts        # Create initial admin and employee accounts
 npm run install:all      # Install dependencies for all services
 npm run build:all        # Build all services for production
-npm run prisma:generate  # Generate Prisma client
-npm run prisma:migrate   # Run database migrations
-npm run prisma:studio    # Open Prisma Studio
 ```
 
 ## 🔐 Default Ports
 
-- **Frontend**: http://localhost:3000
-- **Backend VIP-1**: http://localhost:3001
-- **Backend VIP-2**: http://localhost:2104
+- **Frontend employee**: http://localhost:3000
+- **Frontend**: http://localhost:3030
+- **Local backend API**: http://localhost:4000
 
-## 🗄️ Database Management
+## 📡 Backend Events
 
-### Create New Migration
-
-```bash
-cd backend-vip-1
-npx prisma migrate dev --name your_migration_name
-```
-
-### Reset Database (Development Only)
-
-```bash
-cd backend-vip-1
-npx prisma migrate reset
-```
-
-### View Database
-
-```bash
-npm run prisma:studio
-```
-
-## 📡 API Endpoints
-
-### Backend VIP-1 (Port 3001)
-
-- `POST /api/auth/login` - User login
-- `POST /api/auth/register` - User registration
-- `GET /api/tables` - Get all tables
-- `GET /api/promos` - Get all promos
-- `GET /api/reservations` - Get all reservations
-- `POST /api/relay/control` - Control VIP-1 relay
-- `GET /transaction` - Get all transactions
-- `POST /transaction` - Create transaction
-
-### Backend VIP-2 (Port 2104)
+### Local backend (Port 4000)
 
 - Socket.io Events:
-  - `control_relay` - Control relay (VIP-1 or VIP-2)
+  - `control_relay` - Control local VIP-2 relay
   - `request_initial_state` - Request relay states
-  - `transfer_relay` - Transfer relay operation
+  - `transfer_table` - Transfer relay operation between initialized VIP-2 tables
   - `resolve_payment` - Resolve pending payment
-  - `sync_reservations` - Sync reservations
 
 ## 🔄 Data Flow
-
-### Relay Control VIP-1
-
-```
-Frontend → Socket (VIP-2) → VIP-1 REST API → Hardware
-                ↓
-         Track in relay-state.json
-                ↓
-         Broadcast to Frontend
-```
 
 ### Relay Control VIP-2
 
@@ -217,66 +144,48 @@ Frontend → Socket (VIP-2) → Local Hardware (STM32)
          Broadcast to Frontend
 ```
 
-### Authentication
-
-```
-Frontend → VIP-1 REST API → PostgreSQL
-```
-
-### Transactions
-
-```
-Frontend → Socket (VIP-2) → VIP-1 REST API → PostgreSQL
-                                    ↓
-                              Print Receipt (VIP-2)
-```
+Login menggunakan akun PostgreSQL lokal. Fitur data lain yang memerlukan API VIP-1/PS tetap dinonaktifkan. Relay sessions are not saved as transactions.
 
 ## 🐛 Troubleshooting
 
 ### Port Already in Use
 
 ```bash
-# Kill process on port 3001
-lsof -ti:3001 | xargs kill -9
+# Kill process on port 4000
+lsof -ti:4000 | xargs kill -9
 
-# Kill process on port 2104
-lsof -ti:2104 | xargs kill -9
-
-# Kill process on port 3000
+# Kill process on port 3000 (employee frontend)
 lsof -ti:3000 | xargs kill -9
+
+# Kill process on port 3030 (frontend)
+lsof -ti:3030 | xargs kill -9
 ```
-
-### Database Connection Error
-
-1. Pastikan PostgreSQL sudah running
-2. Check DATABASE_URL di `backend-vip-1/.env`
-3. Test connection: `psql -U postgres -h localhost`
 
 ### Socket.io Connection Failed
 
-1. Pastikan Backend VIP-2 sudah running
-2. Check NEXT_PUBLIC_SOCKET_VIP2_URL di `frontend/.env.local`
+1. Pastikan local backend sudah berjalan
+2. Check NEXT_PUBLIC_SOCKET_VIP2_URL di `local-fe/.env.local`
 3. Check browser console untuk error details
 
 ## 📝 Production Deployment
 
-### Backend VIP-1 (Server)
+### Local backend
 
 ```bash
-cd backend-vip-1
+cd local-be
 npm run build
 NODE_ENV=production npm start
 ```
 
-### Backend VIP-2 (Kasir)
+### Frontend employee
 
 ```bash
-cd backend
+cd local-fe
 npm run build
-NODE_ENV=production npm start
+npm start
 ```
 
-### Frontend (Kasir)
+### Frontend
 
 ```bash
 cd frontend
@@ -287,9 +196,8 @@ npm start
 ## 🎯 Tips
 
 1. **Development tanpa Hardware**: Set `NODE_ENV=development` untuk skip hardware
-2. **Monitor Logs**: Check `backend/logs/` dan `backend-vip-1/logs/` untuk debugging
-3. **Relay State**: Monitor `backend/data/relay-state.json` untuk tracking relay status
-4. **Database Changes**: Selalu run `prisma:generate` setelah schema changes
+2. **Monitor Logs**: Check log backend di `local-be/` untuk debugging
+3. **Relay State**: Monitor `local-be/data/relay-state.json` untuk tracking relay status
 
 ## 📄 License
 

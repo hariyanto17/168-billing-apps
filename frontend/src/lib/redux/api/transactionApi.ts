@@ -1,9 +1,7 @@
 import { ApiResponse, ApiResponseSuccess } from '@/utils/interface'
-import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
+import { createApi } from '@reduxjs/toolkit/query/react'
 import { Transaction } from '@shared-types/transaction'
-
-const VIP1_BASE_URL =
-  process.env.NEXT_PUBLIC_VIP1_BACKEND_URL || 'http://localhost:3001'
+import { disabledRemoteBaseQuery } from './disabledRemoteBaseQuery'
 
 
 
@@ -22,9 +20,7 @@ export interface SplitPaymentRequest {
 
 export const transactionApi = createApi({
   reducerPath: 'transactionApi',
-  baseQuery: fetchBaseQuery({
-    baseUrl: `${VIP1_BASE_URL}/api`,
-  }),
+  baseQuery: disabledRemoteBaseQuery,
   tagTypes: ['Transaction'],
   endpoints: (builder) => ({
 

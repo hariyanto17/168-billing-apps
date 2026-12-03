@@ -36,7 +36,7 @@ const Layout = ({ children, navItems }: LayoutProps) => {
   useEffect(() => {
     // Now that PersistGate handles loading, this check is reliable.
     // If there's no user, redirect.
-    if (!user && pathname !== '/auth/signin') {
+    if ((!user || user.role !== 'admin') && pathname !== '/auth/signin') {
       handleLogout()
     }
   }, [user, router, pathname, handleLogout])

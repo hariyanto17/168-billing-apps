@@ -1,8 +1,6 @@
 import { ApiResponseSuccess } from '@/utils/interface'
-import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
-
-const VIP_BASE_URL =
-    process.env.NEXT_PUBLIC_VIP1_BACKEND_URL || 'http://localhost:3001'
+import { createApi } from '@reduxjs/toolkit/query/react'
+import { disabledRemoteBaseQuery } from './disabledRemoteBaseQuery'
 
 export interface PricingTier {
     id: string
@@ -17,9 +15,7 @@ export type CreateNewPricingTierRequest = Omit<PricingTier, 'tableIds' | 'id'>
 
 export const pricingTierApi = createApi({
     reducerPath: 'pricingTierApi',
-    baseQuery: fetchBaseQuery({
-        baseUrl: VIP_BASE_URL,
-    }),
+    baseQuery: disabledRemoteBaseQuery,
     tagTypes: ['PricingTier'],
     endpoints: (builder) => ({
         getPricingTiers: builder.query<ApiResponseSuccess<PricingTier[]>, void>({

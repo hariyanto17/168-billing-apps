@@ -1,8 +1,6 @@
 import { ApiResponseSuccess } from '@/utils/interface'
-import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
-
-const VIP_BASE_URL =
-    process.env.NEXT_PUBLIC_VIP1_BACKEND_URL || 'http://localhost:3001'
+import { createApi } from '@reduxjs/toolkit/query/react'
+import { disabledRemoteBaseQuery } from './disabledRemoteBaseQuery'
 
 
 export interface Reservation {
@@ -44,9 +42,7 @@ export interface CreateReservationRequest {
 
 export const reservationApi = createApi({
     reducerPath: 'reservationApi',
-    baseQuery: fetchBaseQuery({
-        baseUrl: VIP_BASE_URL,
-    }),
+    baseQuery: disabledRemoteBaseQuery,
     tagTypes: ['Reservation'],
     endpoints: (builder) => ({
         // Reservations

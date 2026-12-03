@@ -1,26 +1,37 @@
 module.exports = {
     apps: [{
-        name: "be-vip2",
-        script: "node dist/be-vip2/src/app.js",
+        name: "local-be",
+        script: "node dist/local-be/src/app.js",
         env: {
-            PORT: 3002,
-            HOST: "0.0.0.0"
+            SERVER_PORT: 4000,
+            SERVER_HOST: "0.0.0.0"
         },
         exp_backoff_restart_delay: 100,
         max_restarts: 10,
-        cwd: "/home/cashier/app/api-relay/be-vip2"
+        cwd: "/home/cashier/app/api-relay/local-be"
     },
     {
-        name: "fe-vip2",
+        name: "local-fe",
         script: "yarn",
         args: "start -H 0.0.0.0 -p 3000",
         env: {
-            NEXT_PUBLIC_VIP1_BACKEND_URL: "http://192.168.1.57:3001",
-            NEXT_PUBLIC_SOCKET_VIP1_URL: "http://192.168.1.57:3001",
-            NEXT_PUBLIC_SOCKET_VIP2_URL: "http://192.168.1.57:3002"
+            NEXT_PUBLIC_API_URL: "http://192.168.1.57:4000/api",
+            NEXT_PUBLIC_SOCKET_VIP2_URL: "http://192.168.1.57:4000"
         },
         exp_backoff_restart_delay: 100,
         max_restarts: 10,
-        cwd: "/home/cashier/app/api-relay/frontend-employee"
+        cwd: "/home/cashier/app/api-relay/local-fe"
+    },
+    {
+        name: "frontend",
+        script: "yarn",
+        args: "start -H 0.0.0.0 -p 3030",
+        env: {
+            NEXT_PUBLIC_API_URL: "http://192.168.1.57:4000/api",
+            NEXT_PUBLIC_SOCKET_VIP2_URL: "http://192.168.1.57:4000"
+        },
+        exp_backoff_restart_delay: 100,
+        max_restarts: 10,
+        cwd: "/home/cashier/app/api-relay/frontend"
     }]
 }

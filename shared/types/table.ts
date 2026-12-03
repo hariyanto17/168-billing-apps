@@ -1,34 +1,13 @@
-// Utility: get valid transfer targets for a table, based on PlayInLocation rules
-// - VIP-1 can move to VIP-2
-// - PS cannot move to VIP, VIP cannot move to VIP
+// Only initialized VIP-2 tables can be transfer targets.
 export function getValidTransferTargets(
     fromTable: Table,
     allTables?: Table[]
 ): Table[] {
-    if (!allTables || !Array.isArray(allTables)) return [];
-    let filtered: Table[] = [];
-    if (fromTable.type === 'ps') {
-        // PS can only move to other PS tables
-        filtered = allTables.filter(
-            (t) => t.type === 'ps' && t.id !== fromTable.id
-        );
-        // Sort by switch number ascending
-        return filtered.sort((a, b) => a.switch - b.switch);
-    } else {
-        // VIP-1 and VIP-2 can move to any VIP-1 or VIP-2 table (not PS)
-        filtered = allTables.filter(
-            (t) => t.type !== 'ps' && t.id !== fromTable.id
-        );
-        // VIP-1 first (switch 1-8), then VIP-2 (switch 1-3)
-        return filtered.sort((a, b) => {
-            if (a.type === b.type) {
-                return a.switch - b.switch;
-            }
-            if (a.type === 'vip1' && b.type === 'vip2') return -1;
-            if (a.type === 'vip2' && b.type === 'vip1') return 1;
-            return 0;
-        });
-    }
+    if (fromTable.type !== 'vip2' || !Array.isArray(allTables)) return [];
+
+    return allTables
+        .filter((table) => table.type === 'vip2' && table.id !== fromTable.id)
+        .sort((a, b) => a.switch - b.switch);
 }
 import { PlayInLocation } from "./common";
 import { PricingTier } from "./pricingTier";

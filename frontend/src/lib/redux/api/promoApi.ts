@@ -1,18 +1,14 @@
 import { ApiResponseSuccess } from '@/utils/interface'
-import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
+import { createApi } from '@reduxjs/toolkit/query/react'
 import { Promo } from '@shared-types/index';
-
-const VIP_BASE_URL =
-    process.env.NEXT_PUBLIC_VIP1_BACKEND_URL || 'http://localhost:3001'
+import { disabledRemoteBaseQuery } from './disabledRemoteBaseQuery'
 
 
 
 
 export const promoApi = createApi({
     reducerPath: 'promoApi',
-    baseQuery: fetchBaseQuery({
-        baseUrl: VIP_BASE_URL,
-    }),
+    baseQuery: disabledRemoteBaseQuery,
     tagTypes: ['Promo'],
     endpoints: (builder) => ({
         // Promos

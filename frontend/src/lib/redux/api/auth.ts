@@ -1,12 +1,10 @@
 import { ApiResponseSuccess } from '@/utils/interface'
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
 
-const VIP1_BASE_URL =
-  process.env.NEXT_PUBLIC_VIP1_BACKEND_URL || 'http://localhost:3001'
-
 interface LoginRequest {
   email: string
   password: string
+  expectedRole: 'admin' | 'employee'
 }
 
 interface LoginResponse {
@@ -25,7 +23,6 @@ interface RegisterRequest {
   name: string
   email: string
   password: string
-  role?: 'admin' | 'employee'
 }
 
 interface RegisterResponse {
@@ -35,7 +32,8 @@ interface RegisterResponse {
 export const authApi = createApi({
   reducerPath: 'auth',
   baseQuery: fetchBaseQuery({
-    baseUrl: `${VIP1_BASE_URL}/api`,
+    baseUrl:
+      process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api',
   }),
   endpoints: (builder) => ({
     login: builder.mutation<ApiResponseSuccess<LoginResponse>, LoginRequest>({

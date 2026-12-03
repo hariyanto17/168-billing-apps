@@ -1,7 +1,5 @@
-import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
-
-const VIP_BASE_URL =
-    process.env.NEXT_PUBLIC_VIP1_BACKEND_URL || 'http://localhost:3001'
+import { createApi } from '@reduxjs/toolkit/query/react'
+import { disabledRemoteBaseQuery } from './disabledRemoteBaseQuery'
 
 // Types
 export interface Product {
@@ -62,9 +60,7 @@ interface ApiResponse<T> {
 // Product API
 export const productApi = createApi({
     reducerPath: 'productApi',
-    baseQuery: fetchBaseQuery({
-        baseUrl: VIP_BASE_URL,
-    }),
+    baseQuery: disabledRemoteBaseQuery,
     tagTypes: ['Product'],
     endpoints: (builder) => ({
         // Get all products
@@ -119,9 +115,7 @@ export const productApi = createApi({
 // Product Category API
 export const productCategoryApi = createApi({
     reducerPath: 'productCategoryApi',
-    baseQuery: fetchBaseQuery({
-        baseUrl: VIP_BASE_URL,
-    }),
+    baseQuery: disabledRemoteBaseQuery,
     tagTypes: ['ProductCategory'],
     endpoints: (builder) => ({
         // Get all categories
@@ -167,65 +161,6 @@ export const productCategoryApi = createApi({
     }),
 })
 
-// Product Order API
-export interface OrderItem {
-    productId: string
-    quantity: number
-    price: number
-}
-
-export interface CreateOrderPayload {
-    tableId: string
-    note?: string
-    items: OrderItem[]
-}
-
-export interface ProductOrder {
-    id: string
-    tableId: string
-    totalAmount: number
-    status: 'pending' | 'confirmed' | 'preparing' | 'ready' | 'completed' | 'cancelled'
-    note?: string
-    createdAt: string
-    updatedAt: string
-    table?: {
-        id: string
-        name: string
-    }
-    orderItems?: {
-        id: string
-        productId: string
-        quantity: number
-        price: number
-        product?: Product
-    }[]
-}
-
-export const productOrderApi = createApi({
-    reducerPath: 'productOrderApi',
-    baseQuery: fetchBaseQuery({
-        baseUrl: VIP_BASE_URL,
-    }),
-    tagTypes: ['ProductOrder'],
-    endpoints: (builder) => ({
-        // Create order
-        createOrder: builder.mutation<ProductOrder, CreateOrderPayload>({
-            query: (payload) => ({
-                url: '/api/product-orders',
-                method: 'POST',
-                body: payload,
-            }),
-            invalidatesTags: ['ProductOrder'],
-        }),
-
-        // Get orders by table
-        getOrdersByTable: builder.query<ApiResponse<ProductOrder[]>, string>({
-            query: (tableId) => `/api/product-orders/table/${tableId}`,
-            providesTags: ['ProductOrder'],
-        }),
-    }),
-})
-
 // Export hooks
 export const {
     useGetProductsQuery,
@@ -243,8 +178,3 @@ export const {
     useUpdateCategoryMutation,
     useDeleteCategoryMutation,
 } = productCategoryApi
-
-export const {
-    useCreateOrderMutation,
-    useGetOrdersByTableQuery,
-} = productOrderApi
