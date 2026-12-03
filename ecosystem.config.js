@@ -32,6 +32,6 @@ module.exports = {
         },
         exp_backoff_restart_delay: 100,
         max_restarts: 10,
-        cwd: "/home/cashier/app/api-relay/frontend"
+        cwd: "/home/cashier/app/api-relay/cloud-fe"
     }]
 }

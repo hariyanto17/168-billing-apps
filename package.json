@@ -3,14 +3,14 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "concurrently -k -p \"[{name}]\" -n \"LOCAL_BE,LOCAL_FE,FRONTEND\" -c \"cyan.bold,green.bold,magenta.bold\" \"npm run dev:local-be\" \"npm run dev:local-fe\" \"npm run dev:frontend\"",
+    "dev": "concurrently -k -p \"[{name}]\" -n \"LOCAL_BE,LOCAL_FE,CLOUD_FE\" -c \"cyan.bold,green.bold,magenta.bold\" \"npm run dev:local-be\" \"npm run dev:local-fe\" \"npm run dev:frontend\"",
     "dev:local-be": "cd local-be && npm run dev",
     "dev:local-fe": "cd local-fe && NEXT_PUBLIC_API_URL=http://localhost:4000/api NEXT_PUBLIC_SOCKET_VIP2_URL=http://localhost:4000 npm run dev",
-    "dev:frontend": "cd frontend && NEXT_PUBLIC_API_URL=http://localhost:4000/api NEXT_PUBLIC_SOCKET_VIP2_URL=http://localhost:4000 npm run dev",
+    "dev:frontend": "cd cloud-fe && NEXT_PUBLIC_API_URL=http://localhost:4000/api NEXT_PUBLIC_SOCKET_VIP2_URL=http://localhost:4000 npm run dev",
     "dev:backend": "npm run dev:local-be",
     "seed:accounts": "cd local-be && npm run seed:accounts",
-    "install:all": "npm install && cd local-be && npm install && cd ../local-fe && npm install && cd ../frontend && npm install",
-    "build:all": "cd local-be && npm run build && cd ../local-fe && npm run build && cd ../frontend && npm run build"
+    "install:all": "npm install && cd local-be && npm install && cd ../local-fe && npm install && cd ../cloud-fe && npm install",
+    "build:all": "cd local-be && npm run build && cd ../local-fe && npm run build && cd ../cloud-fe && npm run build"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"

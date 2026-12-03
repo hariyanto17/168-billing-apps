@@ -6,7 +6,7 @@ Aplikasi billing lokal. Integrasi API ke VIP-1 dan PS sudah dihapus; fitur front
 
 ```
 Local employee FE :3000 ─┐
-Frontend          :3030 ─┼── Socket.IO/API VIP-2 :4000
+Admin frontend    :3030 ─┼── Socket.IO/API VIP-2 :4000
                          └── Relay & printer lokal
 ```
 
@@ -43,7 +43,7 @@ npm run seed:accounts
 
 Perintah tersebut membuat akun awal `admin@local.test` dan `employee@local.test` dengan password sementara yang dicetak sekali di terminal.
 
-**Frontend employee** (`local-fe/.env.local`) dan **frontend** (`frontend/.env.local`):
+**Frontend employee** (`local-fe/.env.local`) dan **admin frontend** (`cloud-fe/.env.local`):
 
 ```bash
 NEXT_PUBLIC_API_URL="http://localhost:4000/api"
@@ -86,11 +86,15 @@ local-billing-apps/
 │   │   └── hooks/          # Custom hooks
 │   └── package.json
 │
-├── frontend/               # Frontend (Next.js)
+├── cloud-fe/               # Admin frontend (Next.js)
+│   └── package.json
+├── cloud-be/               # Backend source copy for separate cloud configuration
 │   └── package.json
 │
 └── package.json            # Root package.json (this file)
 ```
+
+`cloud-be` is a source copy of `local-be` and is not included in local startup scripts. Local environment secrets, data, logs, dependencies, and build output are not copied; configure its environment independently before deploying it.
 
 ## 🛠️ Development Mode
 
@@ -119,7 +123,7 @@ npm run build:all        # Build all services for production
 ## 🔐 Default Ports
 
 - **Frontend employee**: http://localhost:3000
-- **Frontend**: http://localhost:3030
+- **Admin frontend**: http://localhost:3030
 - **Local backend API**: http://localhost:4000
 
 ## 📡 Backend Events
@@ -157,7 +161,7 @@ lsof -ti:4000 | xargs kill -9
 # Kill process on port 3000 (employee frontend)
 lsof -ti:3000 | xargs kill -9
 
-# Kill process on port 3030 (frontend)
+# Kill process on port 3030 (admin frontend)
 lsof -ti:3030 | xargs kill -9
 ```
 
@@ -185,10 +189,10 @@ npm run build
 npm start
 ```
 
-### Frontend
+### Admin frontend
 
 ```bash
-cd frontend
+cd cloud-fe
 npm run build
 npm start
 ```

@@ -4,7 +4,7 @@
 # Digunakan setelah mengubah .env
 
 echo "🔨 Building frontend..."
-cd /home/cashier/Documents/168-billing-apps/frontend
+cd /home/cashier/Documents/168-billing-apps/cloud-fe
 yarn build
 
 if [ $? -eq 0 ]; then
