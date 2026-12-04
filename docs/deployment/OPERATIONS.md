@@ -3,6 +3,9 @@
 Version: 1.0
 Last updated: 2026-12-04
 
+The public hostnames in this guide are staging-only. Production hostnames and
+production process configuration have not been provided.
+
 Only run these operations after identifying the server's PM2 account, process
 names, environment files, database target, and tunnel configuration. The
 repository does not describe the actual production host.
@@ -47,8 +50,31 @@ is a routing check, not a full database-health check:
 ```bash
 curl --silent --show-error --output /dev/null \
   --write-out 'HTTP %{http_code}\n' \
-  https://<api-host>/api/auth/me
+  https://alvaro-api.planetsinemaid.com/api/auth/me
 ```
+
+For an internal origin check, use the verified Cloud BE port exported for the
+production PM2 template:
+
+```bash
+BE_PORT="${ALVARO_CLOUD_BE_PORT:?set the verified Cloud BE port}"
+curl --silent --show-error --output /dev/null \
+  --write-out 'HTTP %{http_code}\n' \
+  "http://127.0.0.1:${BE_PORT}/api/auth/me"
+```
+
+The public and internal requests should both reach the same API and return
+HTTP 401 without a session cookie. Check the Cloud FE separately at
+the verified internal port:
+
+```bash
+FE_PORT="${ALVARO_CLOUD_FE_PORT:?set the verified Cloud FE port}"
+curl --silent --show-error --output /dev/null \
+  --write-out 'HTTP %{http_code}\n' \
+  "http://127.0.0.1:${FE_PORT}/auth/signin"
+```
+
+There is no dedicated health endpoint.
 
 Use PM2 startup logs to confirm `validateAuthConfig()` and Prisma connection
 completed. Check PostgreSQL reachability separately with the approved private
@@ -67,8 +93,8 @@ npx prisma migrate status
 
 ## User and transaction operations
 
-- Admin sign-in: `https://<admin-host>/auth/signin`.
-- User management UI: `https://<admin-host>/admin/users`.
+- Admin sign-in: `https://alvaro.planetsinemaid.com/auth/signin`.
+- User management UI: `https://alvaro.planetsinemaid.com/admin/users`.
 - Sales reports use the Cloud admin dashboard and
   `GET /api/reports/sales?from=<ISO>&to=<ISO>[&branchId=<uuid>]`.
 - Local synchronization sends authorized events to the Cloud API; Cloud has no

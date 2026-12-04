@@ -5,9 +5,11 @@ Last updated: 2026-12-04
 
 ## Configuration present in the repository
 
-The only ecosystem file is
-[`ecosystem.config.js`](../../ecosystem.config.js). It defines all four
-Development applications, not a Cloud-only production stack.
+[`ecosystem.config.js`](../../ecosystem.config.js) defines all four
+Development applications, not a Cloud-only staging stack. A separate
+[`ecosystem.staging.example.config.js`](../../ecosystem.staging.example.config.js)
+is a Cloud-only staging template; it is not connected to a server and has not
+been started.
 
 | PM2 name | Script/args | Bind/port | Environment notes |
 |---|---|---|---|
@@ -21,11 +23,12 @@ processes set `NODE_ENV=development`. The BE script runs compiled output but
 still points to the Development database. **Never start this ecosystem file on
 a public production server.**
 
-No production PM2 process file, production user, working directory, log-file
-override, or PM2 version is supplied by the repository. Do not overwrite or
-replace a server's existing PM2 configuration. Prepare and review a
-production-specific configuration with placeholders resolved by the server
-owner before release.
+No live staging PM2 process, staging user, working directory, log-file
+override, or PM2 version has been inspected. The staging template requires
+`ALVARO_CLOUD_FE_PORT` and `ALVARO_CLOUD_BE_PORT`; it refuses to load unless
+both are supplied as valid, distinct port numbers. Set them only after
+checking availability on the target Ubuntu server. Do not overwrite or replace
+a server's existing PM2 configuration.
 
 ## Start scripts defined by the packages
 
@@ -42,9 +45,34 @@ next start -p 3030
 ```
 
 These are package scripts; they have not been tested under PM2 on the target
-server. Use a production-specific PM2 config that sets `NODE_ENV=production`,
-the approved production API origin, and loopback bind addresses. Do not rely on
-the development ecosystem's values.
+server. Use the staging example only after checking ports and reviewing the
+live PM2/systemd state. It runs with `NODE_ENV=production` for optimized
+Next.js behavior and Secure cookies, but points only to staging hostnames. The
+Cloud FE's `NEXT_PUBLIC_API_URL` must be set to
+`https://alvaro-api.planetsinemaid.com` before building; setting it only in
+PM2 at runtime cannot change an already-built frontend.
+
+## Port allocation before deployment
+
+The preferred ports are Cloud FE `3030` and Cloud BE `4040`; neither is
+verified available on the target server. Before starting either process:
+
+1. Inspect the listening sockets and existing owners on Ubuntu, for example
+   with `sudo ss -ltnp`.
+2. Inspect `pm2 status` and relevant systemd services; do not terminate or
+   alter an existing process to free a port.
+3. Use a free preferred port where available. If occupied, select a different
+   confirmed-free port and export it as `ALVARO_CLOUD_FE_PORT` or
+   `ALVARO_CLOUD_BE_PORT`.
+4. Use the same selected value in the PM2 config, Cloudflare Tunnel origin,
+   and internal health-check command. Keep the public hostnames and the
+   frontend's public API origin unchanged.
+
+The staging template binds both processes to `127.0.0.1`. It contains no
+database password or signing key; inject Cloud BE database/auth secrets through
+the protected server environment or its ignored `.env` file.
+Do not use this staging template for production; production hostnames and a
+production-specific configuration have not been provided.
 
 ## Routine PM2 commands
 

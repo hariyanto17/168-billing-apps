@@ -41,7 +41,9 @@ Record and verify the Yarn version; it is not pinned by `package.json`.
 Inject production environment values securely as described in
 [ENVIRONMENT.md](./ENVIRONMENT.md). Do not use Development database names,
 origins, signing keys, or bootstrap values. Set `NODE_ENV=production`,
-`SERVER_HOST=127.0.0.1`, and approved internal service ports.
+`SERVER_HOST=127.0.0.1`, and ports verified free on the target Ubuntu server.
+The preferred Cloud FE/BE ports are `3030`/`4040`, but their availability is
+not known from this repository.
 
 Build Cloud BE:
 
@@ -59,11 +61,13 @@ Build Cloud FE with its public API URL set **before** the build:
 
 ```bash
 cd <release>/cloud-fe
-NEXT_PUBLIC_API_URL="https://<api-host>/api" yarn build
+NEXT_PUBLIC_API_URL="https://<approved-production-api-origin>" yarn build
 ```
 
-The value is included in client-side output. Do not put credentials in the
-URL. Confirm the generated build uses the intended public host before release.
+The Cloud FE adds `/api` to this origin. The value is included in client-side
+output. Do not put credentials in the URL. Confirm the generated build uses
+the approved production host before release. The `planetsinemaid.com` hostnames
+documented in `CLOUDFLARE.md` are staging-only and must not be used here.
 
 ## 4. Back up, verify target, and migrate
 
@@ -86,19 +90,23 @@ stop without changing schema.
 
 ## 5. Start and verify Cloud services
 
-The repository does not include a production PM2 ecosystem file. Create or
-approve a server-specific production process definition only after auditing
-the existing PM2 state; see [PM2.md](./PM2.md).
+There is no production PM2 template in this repository. The
+[`ecosystem.staging.example.config.js`](../../ecosystem.staging.example.config.js)
+is staging-only and must not be used for production. Create and review a
+production-specific configuration after auditing the existing PM2 state and
+verifying both selected ports; see [PM2.md](./PM2.md).
 
 Expected package start scripts:
 
 - Cloud BE: `npm start` (`node dist/cloud-be/src/app.js`)
-- Cloud FE: `yarn start` (`next start -p 3030`)
+- Cloud FE: `yarn start` (`next start -p 3030`; production PM2 template
+  supplies its verified port and loopback hostname directly to Next.js)
 
 Run behind a production PM2 configuration with both services bound to loopback.
-Use [CLOUDFLARE.md](./CLOUDFLARE.md) to route the FE and API hostnames through
-the tunnel. Verify PM2 status/logs, Cloudflare tunnel health, CORS, cookies, and
-the protected API response as described in
+Configure the existing production tunnel with separately approved production
+hostnames and verified ports. [CLOUDFLARE.md](./CLOUDFLARE.md) documents
+staging only. Verify PM2 status/logs, Cloudflare tunnel health, CORS, cookies,
+and the protected API response as described in
 [OPERATIONS.md](./OPERATIONS.md).
 
 ## 6. First administrator

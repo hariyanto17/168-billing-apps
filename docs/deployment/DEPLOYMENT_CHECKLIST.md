@@ -12,6 +12,9 @@ No server deployment was performed while writing it.
   and deployment window.
 - [ ] Inspect existing processes, PM2 state, systemd services, tunnel
   configuration, ports, Git working tree, and backup status.
+- [ ] On the target Ubuntu server, inspect whether ports `3030` and `4040` are
+  listening. If occupied, do not stop the owner; select confirmed-free
+  alternatives and record the selected Cloud FE/BE ports.
 - [ ] Confirm OS release, CPU architecture, Node/npm/Yarn/PM2/PostgreSQL/
   `cloudflared` versions and available resources.
 - [ ] Confirm no command or environment will target `api_relay_cloud_test`,
@@ -26,10 +29,13 @@ No server deployment was performed while writing it.
 - [ ] Approve/pin Node.js and package-manager versions.
 - [ ] Resolve the missing tracked Cloud BE lockfile before claiming
   reproducible production dependency installation.
-- [ ] Create and review a production-only PM2 configuration; do not use
-  [`ecosystem.config.js`](../../ecosystem.config.js).
-- [ ] Confirm actual Cloud FE and API hostnames, same-site relationship, DNS
-  zone, and `CLOUD_FE_ORIGIN`.
+- [ ] Create and review a production-only PM2 configuration after verifying
+  ports. Do not use the development
+  [`ecosystem.config.js`](../../ecosystem.config.js) or the staging-only
+  [`ecosystem.staging.example.config.js`](../../ecosystem.staging.example.config.js).
+- [ ] Obtain approved production FE/API hostnames and the production DNS zone.
+  The `alvaro.planetsinemaid.com` and `alvaro-api.planetsinemaid.com` hosts are
+  staging-only and must not be used for production.
 - [ ] Approve a replacement for the temporarily retained legacy-branded image
   host before changing the Cloud FE allowlist.
 - [ ] Design and approve a production-safe first-administrator provisioning
@@ -51,7 +57,7 @@ No server deployment was performed while writing it.
 - [ ] Restrict PostgreSQL to local/private application access.
 - [ ] Install `cloudflared` using official instructions; verify its version.
 - [ ] Configure firewall: restrict SSH; allow required outbound tunnel traffic;
-  do not expose ports 5432, 3030, or 4040 publicly.
+  do not expose PostgreSQL or Cloud FE/BE origin ports publicly.
 - [ ] Back up any pre-existing server configuration before editing it.
 
 ## Gate 3 — Secrets and app configuration
@@ -62,10 +68,12 @@ No server deployment was performed while writing it.
   password without exposing values.
 - [ ] Set `NODE_ENV=production`, `SERVER_HOST=127.0.0.1`, and the approved
   internal `SERVER_PORT`.
-- [ ] Set exact `CLOUD_FE_ORIGIN=https://<admin-host>`.
-- [ ] Set `NEXT_PUBLIC_API_URL=https://<api-host>/api` before Cloud FE build.
-- [ ] Configure Local BE's `CLOUD_API_URL=https://<api-host>` and matching
-  public signing key through its independent approved deployment process.
+- [ ] Set `CLOUD_FE_ORIGIN` to the exact approved production FE origin.
+- [ ] Set `NEXT_PUBLIC_API_URL` to the approved production API origin before
+  the Cloud FE build; the FE adds `/api` to the origin.
+- [ ] Configure Local BE's `CLOUD_API_URL` to the approved production API
+  origin and its matching public signing key through its independent approved
+  deployment process.
 - [ ] Confirm no bootstrap variables or Development signing credentials are
   active in production.
 
@@ -89,10 +97,9 @@ No server deployment was performed while writing it.
 - [ ] Start only the reviewed production Cloud BE and Cloud FE PM2 processes.
 - [ ] Verify both bind to loopback; verify Cloud BE startup connected to DB and
   passed auth-key validation.
-- [ ] Create/verify Cloudflare Tunnel route for `admin.<domain>` to
-  `http://127.0.0.1:3030`.
-- [ ] Create/verify Cloudflare Tunnel route for `api.<domain>` to
-  `http://127.0.0.1:4040`.
+- [ ] Add/verify routes on the existing Cloudflare Tunnel using the approved
+  production FE/API hostnames and verified Cloud FE/BE loopback ports. Do not
+  reuse the staging hostnames.
 - [ ] Confirm the API route preserves `/api`.
 - [ ] Confirm tunnel credentials are protected and the tunnel starts at boot
   without overwriting an existing service.
@@ -103,8 +110,9 @@ No server deployment was performed while writing it.
 - [ ] `pm2 status` shows intended Cloud processes online.
 - [ ] Cloudflare reports the tunnel healthy.
 - [ ] FE hostname serves HTTPS and sign-in page.
-- [ ] Unauthenticated `GET https://<api-host>/api/auth/me` returns the expected
-  HTTP 401; no `/health` endpoint is expected.
+- [ ] An unauthenticated `GET` to the approved production API
+  `/api/auth/me` returns the expected HTTP 401; no `/health` endpoint is
+  expected.
 - [ ] Browser login, cookie flags, CORS, logout, and protected `/admin/users`
   flow are verified with an approved test account.
 - [ ] Cloud API sales report and a test Local transaction synchronization are
@@ -117,7 +125,8 @@ No server deployment was performed while writing it.
 
 ## Completion status
 
-This checklist is not complete. The repository has no production PM2 config,
-Cloudflare config/domain, production database identity, reproducible Cloud BE
-lockfile, or production-safe first-admin procedure. Do not claim the application
-is deployed until all gates pass on the approved server.
+This checklist is not complete. Target-server port availability, existing
+Cloudflare Tunnel state, production database identity, reproducible Cloud BE
+lockfile, and production-safe first-admin procedure remain unverified or
+unresolved. Do not claim the application is deployed until all gates pass on
+the approved server.

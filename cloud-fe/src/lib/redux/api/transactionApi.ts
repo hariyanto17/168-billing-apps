@@ -1,4 +1,5 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
+import { CLOUD_API_BASE_URL } from './baseUrl'
 import { Transaction } from '@shared-types/transaction'
 import { ApiResponseSuccess } from '@/utils/interface'
 
@@ -108,7 +109,7 @@ const transformTransactions = (
 export const transactionApi = createApi({
   reducerPath: 'transactionApi',
   baseQuery: fetchBaseQuery({
-    baseUrl: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4040/api',
+    baseUrl: CLOUD_API_BASE_URL,
     credentials: 'include',
   }),
   tagTypes: ['Transaction'],

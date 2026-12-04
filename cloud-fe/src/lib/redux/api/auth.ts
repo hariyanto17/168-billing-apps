@@ -1,4 +1,5 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
+import { CLOUD_API_BASE_URL } from './baseUrl'
 
 export interface CloudAuthUser {
   id: string
@@ -20,7 +21,7 @@ interface SuccessEnvelope<T> {
 export const authApi = createApi({
   reducerPath: 'auth',
   baseQuery: fetchBaseQuery({
-    baseUrl: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4040/api',
+    baseUrl: CLOUD_API_BASE_URL,
     credentials: 'include',
   }),
   endpoints: (builder) => ({

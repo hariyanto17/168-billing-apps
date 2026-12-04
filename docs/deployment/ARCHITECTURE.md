@@ -16,7 +16,7 @@ Cloudflare DNS / edge
   +------------------------------+
   |                              |
   v                              v
-Cloud FE :3030              Cloud BE :4040
+Cloud FE :<verified-port>   Cloud BE :<verified-port>
 Next.js                    Express /api
                                  |
                                  | Prisma 7 + @prisma/adapter-pg
@@ -31,9 +31,10 @@ Cashier computer (independent)
                       Cloud BE public API
 ```
 
-The ports above match the development PM2 configuration and Cloud environment
-example. Production ports and hostnames are not provisioned in the repository;
-confirm them with the server owner before publishing routes.
+Preferred staging ports are Cloud FE `3030` and Cloud BE `4040`; their
+availability on the Ubuntu server is unverified. Confirm selected ports before
+publishing routes. Staging hostnames are
+`alvaro.planetsinemaid.com` and `alvaro-api.planetsinemaid.com`.
 
 ## Responsibilities
 
@@ -63,10 +64,12 @@ database or Local signing secret.
    the cookie, active administrator, session epoch, organization mapping, and
    required permission.
 
-For separate FE and API hostnames, use sibling hostnames under the same
-registrable domain (for example `admin.<domain>` and `api.<domain>`). The FE
-must send credentialed requests, and `CLOUD_FE_ORIGIN` must exactly match the
-FE origin. The current cookie has no explicit `Domain` attribute.
+For staging, the sibling HTTPS hosts are `alvaro.planetsinemaid.com` and
+`alvaro-api.planetsinemaid.com`; they are same-site under
+`planetsinemaid.com`. Production hostnames have not been provided. In either
+environment, the FE sends credentialed requests, and `CLOUD_FE_ORIGIN` must
+exactly equal that environment's FE origin. The Secure cookie is host-only
+with no explicit `Domain` attribute.
 
 ### Cloud-to-Local
 

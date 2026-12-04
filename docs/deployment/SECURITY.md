@@ -12,6 +12,10 @@ security certification or penetration test.
   least 32 UTF-8 bytes.
 - The `cloud_session` cookie is HttpOnly, SameSite=Strict, host-only, and has a
   12-hour maximum age. `Secure` is added only when `NODE_ENV=production`.
+- Cloud FE requests use `credentials: include`. The FE and API production
+  hostnames are sibling HTTPS origins under `planetsinemaid.com`, so they are
+  same-site for `SameSite=Strict`; credentialed CORS must still allow only the
+  exact FE origin.
 - Middleware checks the administrator account is active and validates the
   current auth/session epochs on protected API requests.
 - Admin routes additionally check organization mapping and permissions.
@@ -37,14 +41,16 @@ issue reports, terminal output, and client-side `NEXT_PUBLIC_*` variables.
 
 ## Network, CORS, and cookies
 
-- Set `SERVER_HOST=127.0.0.1` behind `cloudflared`; source default is
-  `0.0.0.0`.
-- Set `CLOUD_FE_ORIGIN` to the exact HTTPS Cloud FE origin. CORS permits
-  credentialed requests from this single configured origin.
+- Set `SERVER_HOST=127.0.0.1` behind `cloudflared`; Cloud BE now defaults to
+  loopback.
+- For staging, set `CLOUD_FE_ORIGIN=https://alvaro.planetsinemaid.com`. For
+  production, use the separately approved production FE origin. CORS permits
+  credentialed requests from this single configured origin; never use `*`.
+- The staging Cloud FE API origin is
+  `https://alvaro-api.planetsinemaid.com`; FE API clients add `/api`. Obtain
+  and configure a separate production API origin before production builds.
 - Set `NODE_ENV=production` so session cookies receive `Secure`.
-- FE and API hostnames should be same-site sibling hostnames under one
-  registrable domain because cookies use SameSite=Strict and have no explicit
-  Domain attribute.
+- Keep the cookie host-only; do not broaden it with a `Domain` attribute.
 - Keep PostgreSQL private. Do not expose Cloud FE/BE origin ports publicly;
   Cloudflare Tunnel is outbound from the server.
 - Protect SSH and allow only the approved Cloudflare Tunnel egress and
@@ -52,10 +58,14 @@ issue reports, terminal output, and client-side `NEXT_PUBLIC_*` variables.
 
 ## Development and production boundaries
 
-Never reuse the Development database, signing secrets, origins, or bootstrap
-values. `cloud-be/.env.example` is explicitly Development configuration.
-`ecosystem.config.js` sets `NODE_ENV=development` and references
-`api_relay_cloud_test`; it must not be used on a public server.
+Never reuse the Development database, signing secrets, or bootstrap values.
+`cloud-be/.env.example` retains Development values for local work and includes
+commented production overrides. `ecosystem.config.js` sets
+`NODE_ENV=development` and references `api_relay_cloud_test`; it must not be
+used on a public server. The
+[`ecosystem.staging.example.config.js`](../../ecosystem.staging.example.config.js)
+is staging-only and must not be used for production. No production PM2
+configuration is supplied.
 
 Both Cloud bootstrap scripts are restricted to the local Development DB or an
 isolated test schema. There is no supported production initial-admin process
@@ -71,7 +81,7 @@ production. Resolve this as a reviewed release prerequisite.
 - Cloud FE Next config allows remote images only from a hardcoded
   legacy-branded host under `/images/**`, retained temporarily to avoid
   breaking product images. Replace it only after the new host is approved.
-- Cloud FE `.env.example` points to Local BE port 4000, not Cloud BE port 4040.
+- Target-server availability of the preferred ports 3030/4040 is unverified.
 - No Cloud health endpoint is implemented.
 - `cloud-fe/src/config/firebase.ts` references Firebase public config, but the
   module is not imported by the current Cloud FE source audit. Cloud sign-in
@@ -85,7 +95,7 @@ production. Resolve this as a reviewed release prerequisite.
 - [ ] Production secrets are unique, injected securely, and not logged.
 - [ ] Cloud FE build contains only the approved public API URL.
 - [ ] Cookie Secure, CORS origin, and same-site hostnames are verified in a
-  real browser over HTTPS.
+  real browser over HTTPS at the separately approved production hostnames.
 - [ ] PostgreSQL accepts traffic only from approved private hosts.
 - [ ] Tunnel credentials are protected and the origin ports are not public.
 - [ ] Login/API rate limiting and monitoring have an approved design.

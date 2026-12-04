@@ -51,10 +51,14 @@ backup retention before sizing production.
   requests to loopback services; opening origin ports to the Internet is not
   required.
 - Bind Cloud FE and Cloud BE to loopback for the tunnel origin. The Cloud BE
-  defaults to `0.0.0.0` if `SERVER_HOST` is omitted, so set
-  `SERVER_HOST=127.0.0.1`.
-- Do not expose PostgreSQL port `5432`, Cloud FE `3030`, or Cloud BE `4040`
-  publicly.
+  defaults to `127.0.0.1`; keep `SERVER_HOST=127.0.0.1` explicitly in
+  production.
+- Do not expose PostgreSQL port `5432`, Cloud FE/BE origin ports `3030` and
+  `4040`, or any selected alternate origin ports publicly.
+- Preferred Cloud FE/BE ports are `3030` and `4040`, but target-server
+  availability is unverified. Inspect sockets and process owners on Ubuntu
+  before deployment; if occupied, select other free ports without stopping
+  existing services and keep PM2, Tunnel origins, and health checks aligned.
 - Restrict SSH to an approved administrator source range.
 - Allow the outbound DNS/HTTPS required for package operations and Cloudflare
   Tunnel. Cloudflare documents tunnel connectivity on TCP/UDP port `7844`;

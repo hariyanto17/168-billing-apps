@@ -10,10 +10,11 @@ evidence that a server has been deployed. No production resources were accessed.
 
 ## Status and deployment gates
 
-The repository contains a development PM2 ecosystem file, but no production
-PM2 configuration, Cloudflare Tunnel configuration, production hostnames, or
-production database settings. Do not start a public deployment until the open
-items in [DEPLOYMENT_CHECKLIST.md](./DEPLOYMENT_CHECKLIST.md) are resolved.
+The repository contains a development PM2 ecosystem file and a production
+configuration example, but no verified production server state, Cloudflare
+Tunnel configuration, or production database identity. Do not start a public
+deployment until the open items in
+[DEPLOYMENT_CHECKLIST.md](./DEPLOYMENT_CHECKLIST.md) are resolved.
 
 Important current constraints:
 
@@ -25,9 +26,17 @@ Important current constraints:
   workflow in the current source.
 - The Cloud BE package lockfile is ignored and not tracked. A clean checkout
   does not have a reproducible npm dependency lock.
-- `cloud-fe/.env.example` points its API URL to port `4000`, the Local BE port.
-  The Cloud BE is configured for port `4040` in the Cloud examples and PM2
-  development config. Set the Cloud API URL explicitly for every build.
+- Staging public URLs are
+  `https://alvaro.planetsinemaid.com` (Cloud FE) and
+  `https://alvaro-api.planetsinemaid.com` (Cloud BE). The FE appends `/api` to
+  its configured public API origin.
+- Preferred internal Cloud FE/BE ports are `3030` and `4040`, respectively.
+  Their availability on the target Ubuntu server has not been checked.
+  Confirm ports before deployment and align PM2, Tunnel origins, and health
+  checks if alternatives are required.
+- `cloud-fe/.env.example` keeps a local Cloud BE origin at port `4040`; set the
+  staging public API origin before each staging FE build. These hostnames are
+  not production endpoints.
 - There is no Cloud API health endpoint. See
   [OPERATIONS.md](./OPERATIONS.md) for safe checks.
 - Ubuntu, PostgreSQL, PM2, and production resource versions/sizes are not

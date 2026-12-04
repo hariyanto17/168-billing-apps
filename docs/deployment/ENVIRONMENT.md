@@ -12,13 +12,13 @@ production values or print secrets.
 | Variable | Required? | Purpose / consumer |
 |---|---|---|
 | `NODE_ENV` | Required operationally | Set to `production` for a deployment. `cloud-be/src/middleware/auth.ts` adds the cookie `Secure` attribute only in production. |
-| `SERVER_HOST` | Optional in code; set explicitly in production | Bind address. Code defaults to `0.0.0.0`; set `127.0.0.1` behind Cloudflare Tunnel. |
-| `SERVER_PORT` | Optional in code; set explicitly | HTTP port. Code defaults to `4000`; repository Cloud configuration uses `4040`. |
-| `CLOUD_FE_ORIGIN` | Optional in code; set explicitly | Exact browser FE origin for credentialed CORS. Default: `http://localhost:3030`. Production value should be `https://<admin-host>` with no path/trailing slash. |
+| `SERVER_HOST` | Optional in code; set explicitly in production | Bind address. Code defaults to `127.0.0.1`; keep loopback behind Cloudflare Tunnel. |
+| `SERVER_PORT` | Optional in code; set explicitly | HTTP port. Code defaults to the preferred Cloud BE port `4040`; production must use the port verified free on the target server. |
+| `CLOUD_FE_ORIGIN` | Optional in code; set explicitly | Exact browser FE origin for credentialed CORS. Default: `http://localhost:3030`. Staging value: `https://alvaro.planetsinemaid.com`, without a path or trailing slash. |
 | `BUSINESS_TIMEZONE` | Optional | Branch/configuration business timezone. Default: `Asia/Makassar`. Use an explicit valid IANA timezone. |
-| `PGHOST` | Required | PostgreSQL host. Required by Prisma initialization and Prisma config. |
+| `PGHOST` | Required | Private Cloud PostgreSQL host. Use a private address or loopback; never expose PostgreSQL publicly. |
 | `PGPORT` | Required for Prisma CLI/config | PostgreSQL port. Prisma config requires it; runtime adapter falls back to `5432`. |
-| `PGDATABASE` | Required | Cloud database name. Must not be a Development database in production. |
+| `PGDATABASE` | Required | Dedicated Cloud environment database. Staging and production must use separate databases; never use a Development database in either hosted environment. |
 | `PGUSER` | Required | Dedicated Cloud database role. Current source uses it for both runtime and migrations. |
 | `PGPASSWORD` | Conditional | Database password. Use a secret manager or protected env; source passes it to the PostgreSQL adapter when set. |
 | `PGOPTIONS` | Optional | Extra PostgreSQL connection options. Primarily used by isolated tests; leave unset in production unless explicitly reviewed. |
@@ -54,8 +54,8 @@ and [`bootstrapOrganization.ts`](../../cloud-be/src/scripts/bootstrapOrganizatio
 
 | Variable | Required? | Purpose / consumer |
 |---|---|---|
-| `NEXT_PUBLIC_API_URL` | Required for production builds | Public Cloud API base URL, including `/api`, e.g. `https://<api-host>/api`. It is compiled into client JavaScript and is not secret. The code fallback is `http://localhost:4040/api`. |
-| `NEXT_PUBLIC_SOCKET_VIP2_URL` | No current Cloud consumer found | Present in `cloud-fe/.env.example`, but not referenced by Cloud FE source. Do not configure a Cloud Socket.IO route based on this sample alone. |
+| `NEXT_PUBLIC_API_URL` | Required for hosted builds | Staging Cloud API origin: `https://alvaro-api.planetsinemaid.com`. It is compiled into client JavaScript and is not secret. Cloud FE adds `/api` when constructing RTK Query URLs. The development fallback is `http://localhost:4040`. Production API hostname is not yet specified. |
+| `NEXT_PUBLIC_SOCKET_VIP2_URL` | Not used | No Cloud FE source consumer exists; no Cloud Socket.IO route is required. |
 | `NEXT_PUBLIC_FIREBASE_API_KEY` | Not required by current Cloud login flow | Referenced by `src/config/firebase.ts`; no import of that module was found in the Cloud FE source audit. If that module is reintroduced, provide a Firebase web-app config. These are public client values, not server secrets. |
 | `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` | Same as above | Firebase web-app configuration field. |
 | `NEXT_PUBLIC_FIREBASE_PROJECT_ID` | Same as above | Firebase web-app configuration field. |
@@ -64,21 +64,45 @@ and [`bootstrapOrganization.ts`](../../cloud-be/src/scripts/bootstrapOrganizatio
 | `NEXT_PUBLIC_FIREBASE_APP_ID` | Same as above | Firebase web-app configuration field. |
 | `NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID` | Same as above | Firebase web-app configuration field. |
 
-The Cloud FE's current `.env.example` sets `NEXT_PUBLIC_API_URL` to port
-`4000`, which is the Local BE port. Do not copy that value for Cloud deployment.
-The Cloud API code falls back to port `4040`. Set the public API URL before
-building; changing `NEXT_PUBLIC_API_URL` requires a new FE build.
+The Cloud FE `.env.example` keeps a development-only Cloud API origin at
+`http://localhost:4040`; it no longer points at the Local BE on port `4000`.
+For staging builds, set `NEXT_PUBLIC_API_URL` to the exact staging API origin
+above. The FE appends `/api`, matching the Cloud BE route mount. This public
+value is embedded in the build, so changing it requires a new FE build. Do not
+use the staging hostnames as production endpoints.
 
-`cloud-fe/next.config.js` also hardcodes the remote image allowlist host
-an existing hardcoded legacy-branded host for `/images/**`. It is being
-retained temporarily to avoid breaking remote product images. Replace it only
-after an approved production image hostname is available; changing the
-allowlist requires rebuilding Cloud FE.
+`cloud-fe/next.config.js` still hardcodes the legacy-branded remote image host
+for `/images/**`. It is being retained temporarily to avoid breaking remote
+product images. Replace it only after an approved production image hostname is
+available; changing the allowlist requires rebuilding Cloud FE.
+
+## Staging origins and port selection
+
+| Staging component | Public URL | Tunnel origin |
+|---|---|---|
+| Cloud FE | `https://alvaro.planetsinemaid.com` | `http://127.0.0.1:<verified-cloud-fe-port>` |
+| Cloud BE | `https://alvaro-api.planetsinemaid.com` | `http://127.0.0.1:<verified-cloud-be-port>` |
+
+Preferred internal ports are Cloud FE `3030` and Cloud BE `4040`. Their
+availability has **not** been checked on the target Ubuntu server. Before
+deployment, inspect listening sockets and existing PM2/systemd services. If a
+preferred port is occupied, do not stop its owner; choose another confirmed
+free port and use it consistently in the staging PM2 configuration,
+Cloudflare Tunnel origin, and health-check commands. The public URLs above
+must not change.
+
+The Cloud BE does not require a separate public-origin environment variable:
+`CLOUD_FE_ORIGIN` controls its credentialed CORS allowlist, while the FE and
+Local BE use the staging API URL for browser requests and synchronization.
+Production hostnames and production database identity must be supplied
+separately before production deployment.
 
 ## Local-to-Cloud coordination
 
-Set `CLOUD_API_URL=https://<api-host>` in the **Local BE** environment. The
-Local services append `/api/...` paths. Local also requires
+Set `CLOUD_API_URL=https://alvaro-api.planetsinemaid.com` in the **staging**
+Local BE environment when testing Cloud synchronization. The Local services
+append `/api/...` paths. Production Local deployments must use the separately
+approved production Cloud API hostname. Local also requires
 `CLOUD_AUTH_SIGNING_PUBLIC_KEY_BASE64`, containing the Cloud signing public key.
 These are not Cloud BE variables; see
 [`local-be/.env.example`](../../local-be/.env.example).
