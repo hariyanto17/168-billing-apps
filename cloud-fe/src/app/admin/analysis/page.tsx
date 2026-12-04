@@ -99,18 +99,7 @@ const Analysis = () => {
         <DailyIncomeBarChart transactions={transactions} />
         <HourlyVisitsChart transactions={transactions} />
         <DayOfWeekVisitsChart transactions={transactions} />
-        <PopularTableBarChart
-          transactions={transactions}
-          transactionType="PS"
-        />
-        <PopularTableBarChart
-          transactions={transactions}
-          transactionType="vip1"
-        />
-        <PopularTableBarChart
-          transactions={transactions}
-          transactionType="vip2"
-        />
+        <PopularTableBarChart transactions={transactions} />
       </div>
     </div>
   )

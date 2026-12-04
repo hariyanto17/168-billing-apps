@@ -73,21 +73,36 @@ export default function DatePicker({
   }
 
   return (
-    <div className="w-full max-w-sm rounded-xl bg-white shadow-lg">
-      <div className="relative flex justify-center bg-gray-100 px-2">
-        <div className="pointer-events-none absolute top-1/2 right-0 left-0 h-9 -translate-y-1/2 rounded-lg bg-white shadow" />
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Pilih tanggal"
+      className="bg-secondary-dark w-full max-w-sm overflow-hidden rounded-2xl border border-cyan-800/50 shadow-2xl shadow-cyan-950/40"
+    >
+      <div className="bg-primary-dark/70 relative flex justify-center px-2">
+        <div className="pointer-events-none absolute top-1/2 right-2 left-2 h-9 -translate-y-1/2 rounded-lg border border-cyan-400/20 bg-cyan-400/10" />
 
         <WheelColumn items={dayItems} value={day} onChange={setDay} />
         <WheelColumn items={monthItems} value={month} onChange={setMonth} />
         <WheelColumn items={years} value={year} onChange={setYear} />
       </div>
-      <div className="flex items-center justify-between border-b px-4 py-3">
-        <button onClick={onCancel} className="font-medium text-blue-500">
-          Cancel
+      <div className="flex items-center justify-between border-t border-cyan-950/70 px-4 py-3">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded-lg px-3 py-2 text-sm font-medium text-gray-300 transition hover:bg-cyan-950/50 hover:text-cyan-200 focus-visible:outline-2 focus-visible:outline-cyan-400"
+        >
+          Batal
         </button>
-        <span className="font-semibold">Select Date</span>
-        <button onClick={handleConfirm} className="font-semibold text-blue-500">
-          OK
+        <span className="text-accent-silver text-sm font-semibold">
+          Pilih tanggal
+        </span>
+        <button
+          type="button"
+          onClick={handleConfirm}
+          className="rounded-lg bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400 focus-visible:outline-2 focus-visible:outline-cyan-200"
+        >
+          Pilih
         </button>
       </div>
     </div>

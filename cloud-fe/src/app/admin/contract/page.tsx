@@ -10,14 +10,30 @@ import { RootState } from '@/lib/redux/store'
 import Input from '@/components/input'
 import Button from '@/components/button'
 import InputSelect from '@/components/inputSelect'
-import DatePicker from '@/components/DatePicker'
-import { toDDMMYYYY } from '@/utils/toYYYYMMDD'
+import DateTimePicker from '@/components/ui/DateTimePicker'
+
+type ContractDateField = 'createdAt' | 'dob' | 'effectiveDate' | 'endDate'
+
+const toDatePickerValue = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+
+const parseDatePickerValue = (value: string | null) => {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+
+  const [year, month, day] = value.split('-').map(Number)
+  const date = new Date(year, month - 1, day)
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return null
+  }
+  return date
+}
 
 const Contract = () => {
   const [showForm, setshowForm] = useState(true)
-  const [focusDatepicker, setFocusDatepicker] = useState<string | undefined>(
-    undefined
-  )
   const [imageUrl, setImageUrl] = useState('')
   const [isMobile, setIsMobile] = useState(false)
   const { currentUser } = useSelector((state: RootState) => state.user)
@@ -45,6 +61,15 @@ const Contract = () => {
     endDate: new Date(),
     salary: 1000000,
   })
+
+  const handleContractDateChange = (
+    field: ContractDateField,
+    value: string | null
+  ) => {
+    const date = parseDatePickerValue(value)
+    if (!date) return
+    setFormData((previous) => ({ ...previous, [field]: date }))
+  }
 
   useEffect(() => {
     const appLogoUrl = `${window.location.origin}/images/app-logo.png`
@@ -98,16 +123,13 @@ const Contract = () => {
           className="mb-5 flex flex-col gap-5"
           onSubmit={handleSubmit(onSubmit)}
         >
-          <Input
+          <DateTimePicker
+            mode="date"
             label="Tanggal Pembuatan Kontrak"
-            value={toDDMMYYYY(formData.createdAt)}
-            name="createdAt"
-            onChange={handleChange}
-            error={errors.dob}
-            onFocus={() => {
-              setFocusDatepicker('createdAt')
-            }}
-            readOnly
+            value={toDatePickerValue(formData.createdAt)}
+            onChange={(value) => handleContractDateChange('createdAt', value)}
+            error={errors.createdAt}
+            required
           />
           <Input
             label="Penanggung jawab"
@@ -165,16 +187,13 @@ const Contract = () => {
             onChange={handleChange}
             error={errors.PlaceofBirth}
           />
-          <Input
+          <DateTimePicker
+            mode="date"
             label="Tanggal Lahir"
-            value={toDDMMYYYY(formData.dob)}
-            name="dob"
-            onChange={handleChange}
+            value={toDatePickerValue(formData.dob)}
+            onChange={(value) => handleContractDateChange('dob', value)}
             error={errors.dob}
-            onFocus={() => {
-              setFocusDatepicker('dob')
-            }}
-            readOnly
+            required
           />
           <Input
             label="Alamat"
@@ -190,27 +209,23 @@ const Contract = () => {
             onChange={handleChange}
             error={errors.idNumber}
           />
-          <Input
+          <DateTimePicker
+            mode="date"
             label="Tanggal Berlaku"
-            value={toDDMMYYYY(formData.effectiveDate)}
-            name="effectiveDate"
-            onChange={handleChange}
-            error={errors.dob}
-            onFocus={() => {
-              setFocusDatepicker('effectiveDate')
-            }}
-            readOnly
+            value={toDatePickerValue(formData.effectiveDate)}
+            onChange={(value) =>
+              handleContractDateChange('effectiveDate', value)
+            }
+            error={errors.effectiveDate}
+            required
           />
-          <Input
+          <DateTimePicker
+            mode="date"
             label="Tanggal Berakhir"
-            value={toDDMMYYYY(formData.endDate)}
-            name="endDate"
-            onChange={handleChange}
-            error={errors.dob}
-            onFocus={() => {
-              setFocusDatepicker('endDate')
-            }}
-            readOnly
+            value={toDatePickerValue(formData.endDate)}
+            onChange={(value) => handleContractDateChange('endDate', value)}
+            error={errors.endDate}
+            required
           />
           <Input
             label="Gaji Pokok"
@@ -224,23 +239,6 @@ const Contract = () => {
             {isSubmitting ? 'Tunggu sebentar' : 'Buat Kontrak'}
           </Button>
         </form>
-
-        {focusDatepicker !== undefined && (
-          <div className="fixed inset-0 z-10 flex items-end justify-center bg-transparent">
-            <DatePicker
-              value={formData.dob}
-              onCancel={() => setFocusDatepicker(undefined)}
-              onConfirm={(d) => {
-                console.log('focusDatepicker', focusDatepicker)
-                setFormData((prev) => ({
-                  ...prev,
-                  [focusDatepicker]: d,
-                }))
-                setFocusDatepicker(undefined)
-              }}
-            />
-          </div>
-        )}
       </div>
     )
   }
@@ -248,7 +246,7 @@ const Contract = () => {
   return (
     <div>
       <button
-        className="text-accent-silver fixed right-8 bottom-8 rounded-md border border-purple-800 px-4 py-2 font-bold"
+        className="text-accent-silver fixed right-8 bottom-8 rounded-md border border-cyan-800 px-4 py-2 font-bold transition hover:border-cyan-400 hover:text-cyan-200"
         onClick={() => {
           setshowForm(true)
           resetForm()

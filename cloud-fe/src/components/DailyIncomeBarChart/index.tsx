@@ -17,12 +17,10 @@ interface DailyIncomeBarChartProps {
 
 interface DailyData {
   date: string
-  PS: number
-  vip1: number
-  vip2: number
-  PSduration: number
-  vip1duration: number
-  vip2duration: number
+  Meja: number
+  Produk: number
+  Mejaduration: number
+  Produkduration: number
 }
 
 const DailyIncomeBarChart = ({ transactions }: DailyIncomeBarChartProps) => {
@@ -101,21 +99,25 @@ const DailyIncomeBarChart = ({ transactions }: DailyIncomeBarChartProps) => {
     })
 
     // 1. Proses Data: Agregasi pendapatan dan durasi per hari berdasarkan tipe transaksi
-    const incomeByDateAndType: Record<string, Record<string, number>> = {}
-    const durationByDateAndType: Record<string, Record<string, number>> = {}
+    const incomeByDateAndType: Record<
+      string,
+      Record<'Meja' | 'Produk', number>
+    > = {}
+    const durationByDateAndType: Record<
+      string,
+      Record<'Meja' | 'Produk', number>
+    > = {}
 
     filteredTransactions.forEach((trx) => {
       const trxDate = getTrxDate(trx)
       const dateStr = toYYYYMMDD(trxDate)
       // Use transactionType if available, otherwise fall back to location
-      const type = (trx.transactionType || trx.location) as
-        | 'PS'
-        | 'vip1'
-        | 'vip2'
+      const location = (trx.transactionType || trx.location || '').toLowerCase()
+      const type = location === 'ps' ? 'Produk' : 'Meja'
 
       if (!incomeByDateAndType[dateStr]) {
-        incomeByDateAndType[dateStr] = { PS: 0, vip1: 0, vip2: 0 }
-        durationByDateAndType[dateStr] = { PS: 0, vip1: 0, vip2: 0 }
+        incomeByDateAndType[dateStr] = { Meja: 0, Produk: 0 }
+        durationByDateAndType[dateStr] = { Meja: 0, Produk: 0 }
       }
       incomeByDateAndType[dateStr][type] =
         (incomeByDateAndType[dateStr][type] || 0) + trx.totalAmount
@@ -126,12 +128,10 @@ const DailyIncomeBarChart = ({ transactions }: DailyIncomeBarChartProps) => {
     const data: DailyData[] = Object.entries(incomeByDateAndType)
       .map(([date, income]) => ({
         date,
-        PS: income.PS || 0,
-        vip1: income.vip1 || 0,
-        vip2: income.vip2 || 0,
-        PSduration: durationByDateAndType[date].PS || 0,
-        vip1duration: durationByDateAndType[date].vip1 || 0,
-        vip2duration: durationByDateAndType[date].vip2 || 0,
+        Meja: income.Meja || 0,
+        Produk: income.Produk || 0,
+        Mejaduration: durationByDateAndType[date].Meja || 0,
+        Produkduration: durationByDateAndType[date].Produk || 0,
       }))
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
 
@@ -177,11 +177,11 @@ const DailyIncomeBarChart = ({ transactions }: DailyIncomeBarChartProps) => {
 
     const x1 = d3
       .scaleBand()
-      .domain(['PS', 'vip1', 'vip2'])
+      .domain(['Meja', 'Produk'])
       .range([0, x0.bandwidth()])
       .padding(0.05)
 
-    const maxIncome = d3.max(data, (d) => Math.max(d.PS, d.vip1, d.vip2)) || 0
+    const maxIncome = d3.max(data, (d) => Math.max(d.Meja, d.Produk)) || 0
 
     const y = d3.scaleLinear().domain([0, maxIncome]).range([height, 0])
 
@@ -223,14 +223,10 @@ const DailyIncomeBarChart = ({ transactions }: DailyIncomeBarChartProps) => {
       .text('Tanggal')
 
     // 5. Definisikan warna untuk setiap tipe
-    const colors = {
-      PS: '#a7f3d0', // accent-light (cyan)
-      vip1: '#60a5fa', // blue
-      vip2: '#f87171', // red
-    }
+    const colors = { Meja: '#60a5fa', Produk: '#a7f3d0' }
 
     // 6. Gambar Grouped Bars
-    const types: ('PS' | 'vip1' | 'vip2')[] = ['PS', 'vip1', 'vip2']
+    const types: ('Meja' | 'Produk')[] = ['Meja', 'Produk']
 
     chart
       .selectAll('g.date-group')
@@ -247,7 +243,7 @@ const DailyIncomeBarChart = ({ transactions }: DailyIncomeBarChartProps) => {
       .append('rect')
       .attr('x', (d) => x1(d.type)!)
       .attr('width', x1.bandwidth())
-      .attr('fill', (d) => colors[d.type as 'PS' | 'vip1' | 'vip2'])
+      .attr('fill', (d) => colors[d.type as 'Meja' | 'Produk'])
       .attr('y', height)
       .attr('height', 0)
       .on('mouseover', function (event, d) {
@@ -274,42 +270,36 @@ const DailyIncomeBarChart = ({ transactions }: DailyIncomeBarChartProps) => {
 
     // 7. Hitung rata-rata pendapatan dan durasi per tipe transaksi
     const averagesByType = {
-      PS: data.reduce((sum, d) => sum + d.PS, 0) / data.length || 0,
-      vip1: data.reduce((sum, d) => sum + d.vip1, 0) / data.length || 0,
-      vip2: data.reduce((sum, d) => sum + d.vip2, 0) / data.length || 0,
+      Meja: data.reduce((sum, d) => sum + d.Meja, 0) / data.length || 0,
+      Produk: data.reduce((sum, d) => sum + d.Produk, 0) / data.length || 0,
     }
 
     const averageDurationByType = {
-      PS:
-        data.reduce((sum, d) => sum + d.PSduration, 0) / data.length / 3600 ||
+      Meja:
+        data.reduce((sum, d) => sum + d.Mejaduration, 0) /
+          data.length /
+          3600 ||
         0, // Konversi dari detik ke jam
-      vip1:
-        data.reduce((sum, d) => sum + d.vip1duration, 0) / data.length / 3600 ||
-        0,
-      vip2:
-        data.reduce((sum, d) => sum + d.vip2duration, 0) / data.length / 3600 ||
+      Produk:
+        data.reduce((sum, d) => sum + d.Produkduration, 0) /
+          data.length /
+          3600 ||
         0,
     }
 
-    // 8. Gambar 3 garis rata-rata berdasarkan tipe transaksi
+    // 8. Gambar garis rata-rata berdasarkan kategori transaksi
     const averageLineStyle = [
       {
-        type: 'PS',
-        color: '#a7f3d0',
-        average: averagesByType.PS,
-        duration: averageDurationByType.PS,
-      },
-      {
-        type: 'vip1',
+        type: 'Meja',
         color: '#60a5fa',
-        average: averagesByType.vip1,
-        duration: averageDurationByType.vip1,
+        average: averagesByType.Meja,
+        duration: averageDurationByType.Meja,
       },
       {
-        type: 'vip2',
-        color: '#f87171',
-        average: averagesByType.vip2,
-        duration: averageDurationByType.vip2,
+        type: 'Produk',
+        color: '#a7f3d0',
+        average: averagesByType.Produk,
+        duration: averageDurationByType.Produk,
       },
     ]
 
@@ -381,23 +371,16 @@ const DailyIncomeBarChart = ({ transactions }: DailyIncomeBarChartProps) => {
             <div className="flex items-center gap-2">
               <div
                 className="h-3 w-3 rounded-full"
-                style={{ backgroundColor: '#a7f3d0' }}
-              ></div>
-              <span className="text-sm text-gray-300">PS</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div
-                className="h-3 w-3 rounded-full"
                 style={{ backgroundColor: '#60a5fa' }}
               ></div>
-              <span className="text-sm text-gray-300">VIP 1</span>
+              <span className="text-sm text-gray-300">Meja</span>
             </div>
             <div className="flex items-center gap-2">
               <div
                 className="h-3 w-3 rounded-full"
-                style={{ backgroundColor: '#f87171' }}
+                style={{ backgroundColor: '#a7f3d0' }}
               ></div>
-              <span className="text-sm text-gray-300">VIP 2</span>
+              <span className="text-sm text-gray-300">Produk</span>
             </div>
           </div>
         </div>

@@ -1,6 +1,6 @@
 'use client'
 
-import { TransactionDoc, getSafeDate } from '@/utils/interface'
+import { TransactionDoc } from '@/utils/interface'
 import React, { useEffect, useRef, useState } from 'react'
 import * as d3 from 'd3'
 
@@ -11,7 +11,6 @@ interface TransactionDetail extends TransactionDoc {
 
 interface PopularTableBarChartProps {
   transactions: TransactionDetail[]
-  transactionType?: 'PS' | 'vip1' | 'vip2'
 }
 
 interface TableData {
@@ -20,30 +19,13 @@ interface TableData {
   count: number
 }
 
-const PopularTableBarChart = ({
-  transactions,
-  transactionType,
-}: PopularTableBarChartProps) => {
+const PopularTableBarChart = ({ transactions }: PopularTableBarChartProps) => {
   const svgRef = useRef<SVGSVGElement | null>(null)
   const containerRef = useRef<HTMLDivElement | null>(null)
   const tooltipRef = useRef<HTMLDivElement | null>(null)
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 })
 
-  // Tentukan title berdasarkan transaction type
-  const getTitleAndLabel = () => {
-    switch (transactionType) {
-      case 'PS':
-        return { title: 'PlayStation Paling Laris', label: 'PS' }
-      case 'vip1':
-        return { title: 'Meja Billiard VIP 1 Paling Laris', label: 'Meja' }
-      case 'vip2':
-        return { title: 'Meja Billiard VIP 2 Paling Laris', label: 'Meja' }
-      default:
-        return { title: 'Meja/Mesin Paling Laris', label: 'Meja' }
-    }
-  }
-
-  const { title, label } = getTitleAndLabel()
+  const title = 'Meja Paling Laris'
 
   // Helper function untuk ekstrak nomor dari tableNumber
   const extractTableNumber = (table: any) => {
@@ -95,14 +77,10 @@ const PopularTableBarChart = ({
       return
 
     // 1. Proses Data: Agregasi jumlah transaksi per meja/mesin
-    let filteredTransactions = transactions
-
-    // Filter berdasarkan transaction type jika ada
-    if (transactionType) {
-      filteredTransactions = transactions.filter(
-        (trx) => (trx.transactionType || trx.location) === transactionType
-      )
-    }
+    const filteredTransactions = transactions.filter(
+      (trx) =>
+        (trx.transactionType || trx.location || '').toLowerCase() !== 'ps'
+    )
 
     // Jika tidak ada data yang terfilter, tampilkan pesan
     if (filteredTransactions.length === 0) {
@@ -114,7 +92,7 @@ const PopularTableBarChart = ({
         .attr('y', 50)
         .style('fill', '#9ca3af')
         .style('font-size', '14px')
-        .text('Tidak ada data untuk tipe transaksi ini')
+        .text('Belum ada data meja')
       return
     }
 
@@ -195,7 +173,7 @@ const PopularTableBarChart = ({
         tooltip
           .style('opacity', 1)
           .html(
-            `${label} <strong>${d.displayName}</strong><br/><strong>${d.count}</strong> kunjungan`
+            `Meja <strong>${d.displayName}</strong><br/><strong>${d.count}</strong> kunjungan`
           )
       })
       .on('mousemove', function (event) {
@@ -212,7 +190,7 @@ const PopularTableBarChart = ({
       .delay((d, i) => i * 50) // Jeda agar bar muncul berurutan
       .attr('y', (d) => y(d.count))
       .attr('height', (d) => height - y(d.count))
-  }, [transactions, dimensions, transactionType])
+  }, [transactions, dimensions])
 
   return (
     <div

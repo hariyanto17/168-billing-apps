@@ -13,37 +13,43 @@ const FinanceComponent = () => {
   const { currentUser: user } = useSelector((state: RootState) => state.user)
   const router = useRouter()
   const [branchId, setBranchId] = useState('')
-  const { data: branches = [], isError: branchesError } = useGetBranchesQuery()
+  const {
+    data: branches = [],
+    isLoading: branchesLoading,
+    isError: branchesError,
+  } = useGetBranchesQuery()
+  const reportBranchId = branchId || branches[0]?.id
 
   const {
     data: paymentsResponse,
     isLoading,
     error,
-  } = useGetTransactionsQuery({ branchId: branchId || undefined })
+  } = useGetTransactionsQuery(
+    { branchId: reportBranchId },
+    { skip: !reportBranchId }
+  )
 
   useErrorHandler(isLoading, error)
+
+  useEffect(() => {
+    if (!branchId && branches.length) setBranchId(branches[0].id)
+  }, [branchId, branches])
 
   // State for daily aggregated data
   const [dailyData, setDailyData] = useState<{
     [date: string]: {
-      vip1: { tunai: number; qris: number; bb: number }
-      vip2: { tunai: number; qris: number; bb: number }
-      ps: { tunai: number; qris: number; bb: number }
+      meja: { tunai: number; qris: number }
+      produk: { tunai: number; qris: number }
       total: number
     }
   }>({})
 
   // States for weekly totals
   const [weeklyTotals, setWeeklyTotals] = useState({
-    vip1Tunai: 0,
-    vip1Qris: 0,
-    vip1Bb: 0,
-    vip2Tunai: 0,
-    vip2Qris: 0,
-    vip2Bb: 0,
-    productTunai: 0,
-    productQris: 0,
-    productBb: 0,
+    mejaTunai: 0,
+    mejaQris: 0,
+    produkTunai: 0,
+    produkQris: 0,
     grandTotal: 0,
   })
 
@@ -63,24 +69,18 @@ const FinanceComponent = () => {
 
     const aggregatedData: {
       [date: string]: {
-        vip1: { tunai: number; qris: number; bb: number }
-        vip2: { tunai: number; qris: number; bb: number }
-        ps: { tunai: number; qris: number; bb: number }
+        meja: { tunai: number; qris: number }
+        produk: { tunai: number; qris: number }
         total: number
       }
     } = {}
 
     // Initialize weekly totals
     const totals = {
-      vip1Tunai: 0,
-      vip1Qris: 0,
-      vip1Bb: 0,
-      vip2Tunai: 0,
-      vip2Qris: 0,
-      vip2Bb: 0,
-      productTunai: 0,
-      productQris: 0,
-      productBb: 0,
+      mejaTunai: 0,
+      mejaQris: 0,
+      produkTunai: 0,
+      produkQris: 0,
       grandTotal: 0,
     }
 
@@ -90,9 +90,8 @@ const FinanceComponent = () => {
       date.setDate(oneMonthAgo.getDate() + i)
       const dateString = toYYYYMMDD(date) // Use helper for consistency
       aggregatedData[dateString] = {
-        vip1: { tunai: 0, qris: 0, bb: 0 },
-        vip2: { tunai: 0, qris: 0, bb: 0 },
-        ps: { tunai: 0, qris: 0, bb: 0 },
+        meja: { tunai: 0, qris: 0 },
+        produk: { tunai: 0, qris: 0 },
         total: 0,
       }
     }
@@ -115,50 +114,30 @@ const FinanceComponent = () => {
         const dateString = toYYYYMMDD(transactionDate)
         if (aggregatedData[dateString]) {
           const daily = aggregatedData[dateString]
-          // Use 'location' field from API (vip1, vip2, ps)
-          const transactionLocation = tx.location?.toLowerCase() || 'vip2'
+          const transactionLocation = tx.location?.toLowerCase()
           const recordedPayments = tx.payments ?? []
-          const paidAmount = recordedPayments.reduce(
-            (sum, payment) => sum + payment.amount,
-            0
-          )
           const paymentEntries =
             recordedPayments.length > 0
-              ? [
-                  ...recordedPayments,
-                  ...(tx.paymentStatus !== 'paid' && paidAmount < tx.totalAmount
-                    ? [
-                        {
-                          paymentType: 'bb' as const,
-                          amount: tx.totalAmount - paidAmount,
-                        },
-                      ]
-                    : []),
-                ]
+              ? recordedPayments
               : [{ paymentType: tx.paymentType, amount: tx.totalAmount }]
 
           for (const payment of paymentEntries) {
             const amount = payment.amount
             const paymentType = payment.paymentType
-            if (transactionLocation === 'vip1') {
-              daily.vip1[paymentType] += amount
-              if (paymentType === 'tunai') totals.vip1Tunai += amount
-              else if (paymentType === 'qris') totals.vip1Qris += amount
-              else totals.vip1Bb += amount
-            } else if (transactionLocation === 'vip2') {
-              daily.vip2[paymentType] += amount
-              if (paymentType === 'tunai') totals.vip2Tunai += amount
-              else if (paymentType === 'qris') totals.vip2Qris += amount
-              else totals.vip2Bb += amount
-            } else if (transactionLocation === 'ps') {
-              daily.ps[paymentType] += amount
-              if (paymentType === 'tunai') totals.productTunai += amount
-              else if (paymentType === 'qris') totals.productQris += amount
-              else totals.productBb += amount
+            if (paymentType !== 'tunai' && paymentType !== 'qris') continue
+
+            if (transactionLocation === 'ps') {
+              daily.produk[paymentType] += amount
+              if (paymentType === 'tunai') totals.produkTunai += amount
+              else totals.produkQris += amount
+            } else {
+              daily.meja[paymentType] += amount
+              if (paymentType === 'tunai') totals.mejaTunai += amount
+              else totals.mejaQris += amount
             }
+            daily.total += amount
+            totals.grandTotal += amount
           }
-          daily.total += tx.totalAmount
-          totals.grandTotal += tx.totalAmount
         }
       })
     }
@@ -173,7 +152,7 @@ const FinanceComponent = () => {
       return
     }
     router.push(
-      `/admin/transaction/${date}${branchId ? `?branchId=${encodeURIComponent(branchId)}` : ''}`
+      `/admin/transaction/${date}${reportBranchId ? `?branchId=${encodeURIComponent(reportBranchId)}` : ''}`
     )
   }
 
@@ -185,7 +164,7 @@ const FinanceComponent = () => {
     return `Rp ${amount.toLocaleString('id-ID')}`
   }
 
-  if (isLoading) {
+  if (isLoading || branchesLoading) {
     return (
       <div className="container mx-auto flex h-screen items-center justify-center py-8">
         <h1 className="text-accent-silver text-4xl font-bold">
@@ -200,79 +179,40 @@ const FinanceComponent = () => {
       <h1 className="text-accent-silver mb-8 text-center text-4xl font-bold">
         Data Pemasukan
       </h1>
-      <label className="mb-6 flex max-w-md flex-col gap-2 text-sm text-gray-300">
-        Cabang laporan
-        <select
-          className="rounded border border-gray-600 bg-gray-800 p-2 text-white"
-          value={branchId}
-          onChange={(event) => setBranchId(event.target.value)}
-        >
-          <option value="">Semua cabang</option>
-          {branches.map((branch) => (
-            <option key={branch.id} value={branch.id}>
-              {branch.code} — {branch.name}
-            </option>
-          ))}
-        </select>
-      </label>
       {branchesError && (
         <p className="mb-4 text-red-300">Gagal memuat daftar cabang.</p>
       )}
 
       <div className="mb-8 flex flex-wrap gap-6">
-        {weeklyTotals.vip1Tunai > 0 && (
+        {weeklyTotals.mejaTunai > 0 && (
           <div className="card min-w-[200px] flex-1 p-5 text-center">
-            <p className="mb-2 text-sm text-gray-400">VIP 1 (Tunai) 1 Bulan</p>
+            <p className="mb-2 text-sm text-gray-400">Meja (Tunai) 1 Bulan</p>
             <p className="text-2xl font-bold text-white">
-              {formatCurrency(weeklyTotals.vip1Tunai)}
+              {formatCurrency(weeklyTotals.mejaTunai)}
             </p>
           </div>
         )}
-        {weeklyTotals.vip1Qris > 0 && (
+        {weeklyTotals.mejaQris > 0 && (
           <div className="card min-w-[200px] flex-1 p-5 text-center">
-            <p className="mb-2 text-sm text-gray-400">VIP 1 (QRIS) 1 Bulan</p>
+            <p className="mb-2 text-sm text-gray-400">Meja (QRIS) 1 Bulan</p>
             <p className="text-2xl font-bold text-white">
-              {formatCurrency(weeklyTotals.vip1Qris)}
+              {formatCurrency(weeklyTotals.mejaQris)}
             </p>
           </div>
         )}
-        {weeklyTotals.vip2Tunai > 0 && (
+        {weeklyTotals.produkTunai > 0 && (
           <div className="card min-w-[200px] flex-1 p-5 text-center">
-            <p className="mb-2 text-sm text-gray-400">VIP 2 (Tunai) 1 Bulan</p>
+            <p className="mb-2 text-sm text-gray-400">Produk (Tunai) 1 Bulan</p>
             <p className="text-2xl font-bold text-white">
-              {formatCurrency(weeklyTotals.vip2Tunai)}
+              {formatCurrency(weeklyTotals.produkTunai)}
             </p>
           </div>
         )}
-        {weeklyTotals.vip2Qris > 0 && (
+        {weeklyTotals.produkQris > 0 && (
           <div className="card min-w-[200px] flex-1 p-5 text-center">
-            <p className="mb-2 text-sm text-gray-400">VIP 2 (QRIS) 1 Bulan</p>
+            <p className="mb-2 text-sm text-gray-400">Produk (QRIS) 1 Bulan</p>
             <p className="text-2xl font-bold text-white">
-              {formatCurrency(weeklyTotals.vip2Qris)}
-            </p>
-          </div>
-        )}
-        {weeklyTotals.productTunai > 0 && (
-          <div className="card min-w-[200px] flex-1 p-5 text-center">
-            <p className="mb-2 text-sm text-gray-400">PS (Tunai) 1 Bulan</p>
-            <p className="text-2xl font-bold text-white">
-              {formatCurrency(weeklyTotals.productTunai)}
-            </p>
-          </div>
-        )}
-        {weeklyTotals.productQris > 0 && (
-          <div className="card min-w-[200px] flex-1 p-5 text-center">
-            <p className="mb-2 text-sm text-gray-400">PS (QRIS) 1 Bulan</p>
-            <p className="text-2xl font-bold text-white">
-              {formatCurrency(weeklyTotals.productQris)}
-            </p>
-          </div>
-        )}
-        {weeklyTotals.productBb > 0 && (
-          <div className="card min-w-[200px] flex-1 p-5 text-center">
-            <p className="mb-2 text-sm text-gray-400">PS (BB) 1 Bulan</p>
-            <p className="text-2xl font-bold text-white">
-              {formatCurrency(weeklyTotals.productBb)}
+              {formatCurrency(weeklyTotals.produkQris)}
             </p>
           </div>
         )}
@@ -310,57 +250,27 @@ const FinanceComponent = () => {
 
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-400">VIP 1 (Tunai)</span>
+                  <span className="text-sm text-gray-400">Meja (Tunai)</span>
                   <span className="text-gray-200">
-                    {formatCurrency(data.vip1.tunai)}
+                    {formatCurrency(data.meja.tunai)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-400">VIP 1 (QRIS)</span>
+                  <span className="text-sm text-gray-400">Meja (QRIS)</span>
                   <span className="text-gray-200">
-                    {formatCurrency(data.vip1.qris)}
+                    {formatCurrency(data.meja.qris)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-400">VIP 1 (BB)</span>
+                  <span className="text-sm text-gray-400">Produk (Tunai)</span>
                   <span className="text-gray-200">
-                    {formatCurrency(data.vip1.bb)}
+                    {formatCurrency(data.produk.tunai)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-400">VIP 2 (Tunai)</span>
+                  <span className="text-sm text-gray-400">Produk (QRIS)</span>
                   <span className="text-gray-200">
-                    {formatCurrency(data.vip2.tunai)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-400">VIP 2 (QRIS)</span>
-                  <span className="text-gray-200">
-                    {formatCurrency(data.vip2.qris)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-400">VIP 2 (BB)</span>
-                  <span className="text-gray-200">
-                    {formatCurrency(data.vip2.bb)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-400">PS (Tunai)</span>
-                  <span className="text-gray-200">
-                    {formatCurrency(data.ps.tunai)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-400">PS (QRIS)</span>
-                  <span className="text-gray-200">
-                    {formatCurrency(data.ps.qris)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-400">PS (BB)</span>
-                  <span className="text-gray-200">
-                    {formatCurrency(data.ps.bb)}
+                    {formatCurrency(data.produk.qris)}
                   </span>
                 </div>
               </div>

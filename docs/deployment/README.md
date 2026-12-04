@@ -34,9 +34,10 @@ Important current constraints:
   Their availability on the target Ubuntu server has not been checked.
   Confirm ports before deployment and align PM2, Tunnel origins, and health
   checks if alternatives are required.
-- `cloud-fe/.env.example` keeps a local Cloud BE origin at port `4040`; set the
-  staging public API origin before each staging FE build. These hostnames are
-  not production endpoints.
+- `cloud-fe/.env.example` currently selects the staging public API origin.
+  For local development, use the Cloud BE origin at port `4040`. Staging
+  hostnames are not production endpoints; confirm the target origin before
+  each build.
 - There is no Cloud API health endpoint. See
   [OPERATIONS.md](./OPERATIONS.md) for safe checks.
 - Ubuntu, PostgreSQL, PM2, and production resource versions/sizes are not

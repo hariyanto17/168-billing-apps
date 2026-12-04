@@ -53,8 +53,8 @@ const SignIn = () => {
   }
 
   return (
-    <div className="">
-      <div className="bg-secondary-dark rounded-xl p-8 shadow-lg">
+    <div>
+      <div className="rounded-2xl border border-cyan-800/40 bg-secondary-dark/90 p-6 shadow-2xl shadow-cyan-950/30 sm:p-8">
         <div className="pb-6 text-center">
           <h1 className="text-accent-silver mb-2 text-3xl font-bold">
             Sign In

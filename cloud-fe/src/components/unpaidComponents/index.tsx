@@ -4,17 +4,29 @@ import Input from '@/components/input'
 import { useGetUnpaidTransactionsQuery } from '@/lib/redux/api/transactionApi'
 import { useGetBranchesQuery } from '@/lib/redux/api/usersApi'
 import { Transaction } from '@shared-types/transaction'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 const Unpaid = () => {
   const [branchId, setBranchId] = useState('')
   const [searchCustomer, setSearchCustomer] = useState('')
-  const { data: branches = [], isError: branchesError } = useGetBranchesQuery()
+  const {
+    data: branches = [],
+    isLoading: branchesLoading,
+    isError: branchesError,
+  } = useGetBranchesQuery()
+  const reportBranchId = branchId || branches[0]?.id
   const {
     data: transactionsResponse,
     isLoading,
     isError,
-  } = useGetUnpaidTransactionsQuery({ branchId: branchId || undefined })
+  } = useGetUnpaidTransactionsQuery(
+    { branchId: reportBranchId },
+    { skip: !reportBranchId }
+  )
+
+  useEffect(() => {
+    if (!branchId && branches.length) setBranchId(branches[0].id)
+  }, [branchId, branches])
 
   const transactions = useMemo(
     () => transactionsResponse?.data ?? [],
@@ -50,7 +62,7 @@ const Unpaid = () => {
     [filteredTransactions]
   )
 
-  if (isLoading) {
+  if (branchesLoading || isLoading) {
     return (
       <div className="container mx-auto py-4 text-center text-white">
         Memuat transaksi belum lunas...
@@ -74,22 +86,7 @@ const Unpaid = () => {
         Laporan Cloud bersifat baca-saja. Pembayaran tetap dicatat di Local BE
         dan dikirim melalui sinkronisasi transaksi.
       </p>
-      <div className="grid gap-4 md:grid-cols-2">
-        <label className="flex flex-col gap-2 text-sm text-gray-300">
-          Cabang
-          <select
-            className="rounded border border-gray-600 bg-gray-800 p-2 text-white"
-            value={branchId}
-            onChange={(event) => setBranchId(event.target.value)}
-          >
-            <option value="">Semua cabang</option>
-            {branches.map((branch) => (
-              <option key={branch.id} value={branch.id}>
-                {branch.code} — {branch.name}
-              </option>
-            ))}
-          </select>
-        </label>
+      <div className="grid gap-4">
         <Input
           placeholder="Cari nama customer"
           value={searchCustomer}
@@ -107,9 +104,6 @@ const Unpaid = () => {
                 0
               )
               const outstanding = Math.max(transaction.totalAmount - paid, 0)
-              const branchName =
-                branches.find((branch) => branch.id === transaction.branchId)?.name ??
-                'Cabang tidak diketahui'
               return (
                 <article
                   key={transaction.id}
@@ -119,7 +113,7 @@ const Unpaid = () => {
                     {transaction.customerName || 'Tanpa nama customer'}
                   </h3>
                   <p className="mt-1 text-sm text-gray-400">
-                    Cabang: {branchName} · Meja #{transaction.switch}
+                    Meja #{transaction.switch}
                   </p>
                   <p className="text-sm text-gray-400">
                     Kasir: {transaction.cashierName} · Status: {transaction.paymentStatus}

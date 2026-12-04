@@ -1,0 +1,83 @@
+# Fitur Admin, Konfigurasi, dan UI
+
+Dokumen ini mencatat perubahan pada halaman admin Cloud, laporan, sinkronisasi
+konfigurasi meja, tema antarmuka, dan komponen pemilih tanggal.
+
+## Konfigurasi meja
+
+- Halaman `/admin/table` mengelola daftar meja, nama meja, dan nomor berurutan
+  mulai dari 1. Pilihan kategori PlayStation/VIP tidak lagi digunakan pada
+  CRUD meja.
+- Batas jumlah meja berasal dari `MAX_TABLE_COUNT` pada Cloud BE. Nilai
+  default adalah 16; nilai selain bilangan bulat positif membuat server gagal
+  memulai agar konfigurasi yang tidak valid tidak diterima.
+- Menambah atau mengubah meja di halaman merupakan perubahan draft. Tombol
+  **Simpan Perubahan Meja** menerbitkan konfigurasi baru ke Cloud BE.
+- Data meja disimpan bersama konfigurasi rilis yang ditandatangani, di kolom
+  JSONB `configuration_releases.payload`. Tabel
+  `branch_configuration_state` menunjuk rilis terbaru cabang. Ini bukan tabel
+  database terpisah untuk setiap meja.
+- Cloud BE memvalidasi ID unik, nama yang tidak kosong, nomor berurutan, dan
+  batas jumlah meja. Rilis lama yang belum mempunyai daftar meja tetap
+  didukung.
+- Local BE menggunakan daftar meja dari konfigurasi yang tersinkronisasi.
+  Jika rilis lama belum menyertakan daftar itu, Local BE tetap menyediakan
+  fallback meja relay yang sudah ada.
+- Endpoint `GET /configuration/table-limit` memberikan batas meja kepada
+  frontend admin. Endpoint konfigurasi rilis yang sudah ada menerbitkan dan
+  memuat daftar meja bersama konfigurasi harga dan promo.
+
+## Laporan keuangan dan analisis
+
+- Laporan keuangan menggabungkan lokasi `ps` sebagai **Produk** dan lokasi
+  lainnya sebagai **Meja**.
+- Pemasukan hanya menghitung pembayaran **Tunai** dan **QRIS**; kategori
+  pembayaran lain tidak ditambahkan ke total tersebut.
+- Halaman analisis menampilkan kategori **Meja** dan **Produk**, serta satu
+  grafik **Meja Paling Laris**. Data transaksi tetap menjadi sumber grafik.
+- Cloud sales report menyertakan lokasi transaksi agar frontend dapat
+  mengelompokkan pemasukan dan analisis dengan benar.
+
+## Cabang dan navigasi admin
+
+- Halaman admin yang memerlukan cabang memilih cabang pertama secara otomatis;
+  pemanggilan API tetap menggunakan ID cabang tersebut.
+- Dropdown cabang dan label nama/kode cabang yang statis disembunyikan.
+- Tautan Reservation, Kontrak karyawan, dan Kotak saran dihapus dari sidebar.
+  File halaman terkait tetap dipertahankan.
+
+## Tema antarmuka
+
+- Halaman admin dan autentikasi menggunakan palet navy, biru, dan cyan.
+- Tema menyelaraskan latar, kartu, tabel, form, fokus input, sidebar, dan
+  tombol. Tombol aksi menyesuaikan lebar konten dan tetap dibatasi pada lebar
+  wadah di layar kecil.
+- Layout admin menyediakan padding responsif dan area konten yang dapat
+  digulir; halaman login dan pendaftaran menggunakan tema autentikasi yang sama.
+
+## Komponen `DateTimePicker`
+
+Komponen reusable berada di
+`cloud-fe/src/components/ui/DateTimePicker.tsx`. Komponen menggunakan tema
+aplikasi dan menyediakan:
+
+- Mode `date`, `month`, `time`, dan `datetime`.
+- Props terkontrol: `value` dan `onChange`, dengan opsi `label`, `placeholder`,
+  `error`, `disabled`, `required`, `minDate`, `maxDate`, dan `className`.
+- Format keluaran: `YYYY-MM-DD` untuk tanggal, `YYYY-MM` untuk bulan, `HH:mm`
+  untuk waktu, dan `YYYY-MM-DDTHH:mm` untuk tanggal-waktu.
+- Kalender, kontrol waktu, batas tanggal, tombol batal/pilih, serta penutupan
+  melalui klik di luar popover atau tombol Escape.
+
+Halaman kontrak karyawan menggunakan mode `date` dan mengubah hasil tanggal
+menjadi objek `Date` sebelum memperbarui field formulir.
+
+## Environment dan verifikasi
+
+- `cloud-be/.env.example` mendokumentasikan `MAX_TABLE_COUNT=16`.
+- `cloud-fe/.env.example` saat ini memilih origin API staging
+  `https://alvaro-api.planetsinemaid.com`. Untuk pengembangan lokal, gunakan
+  origin Cloud BE lokal `http://localhost:4040`. Host staging bukan endpoint
+  produksi.
+- Frontend diverifikasi dengan `tsc --noEmit`, `npm run build`, dan pemeriksaan
+  Prettier pada file pemilih tanggal.

@@ -452,6 +452,7 @@ export const getCloudSalesReport = async (
       branchId: true,
       tableId: true,
       relayNumber: true,
+      location: true,
       cashierName: true,
       customerName: true,
       startTime: true,

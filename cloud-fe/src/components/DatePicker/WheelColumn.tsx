@@ -59,7 +59,7 @@ export const WheelColumn = ({ items, value, onChange }: WheelColumnProps) => {
         <div
           key={item.value}
           className={`flex h-9 snap-center items-center justify-center text-sm transition-colors duration-200 ${
-            item.value === value ? 'font-bold text-black' : 'text-gray-400'
+            item.value === value ? 'font-bold text-cyan-100' : 'text-gray-400'
           }`}
         >
           {item.label}

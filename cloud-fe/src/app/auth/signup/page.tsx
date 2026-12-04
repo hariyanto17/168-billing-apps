@@ -1,7 +1,7 @@
 import Link from 'next/link'
 
 const Signup = () => (
-  <div className="bg-secondary-dark rounded-xl p-8 text-center shadow-lg">
+  <div className="rounded-2xl border border-cyan-800/40 bg-secondary-dark/90 p-6 text-center shadow-2xl shadow-cyan-950/30 sm:p-8">
     <h1 className="text-accent-silver mb-2 text-2xl font-bold">
       Pendaftaran admin dinonaktifkan
     </h1>

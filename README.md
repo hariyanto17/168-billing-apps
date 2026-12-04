@@ -70,6 +70,12 @@ local-billing-apps/
 
 Local hardware integrations remain Local-only. Cloud handles administration, authorization/configuration releases, transaction ingestion, and reporting.
 
+## Admin features and UI
+
+For table configuration persistence, finance categorization, branch defaults,
+admin navigation, UI theme, and the reusable date-time picker, see
+[Admin features and UI](docs/admin-features.md).
+
 ## 🛠️ Development Mode
 
 Development mode skips Local hardware initialization and relay commands. Hardware behavior is intentionally not covered by this setup guide.

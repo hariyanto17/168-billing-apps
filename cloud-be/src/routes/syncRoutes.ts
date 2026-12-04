@@ -18,10 +18,25 @@ import {
   publishConfigurationRelease,
 } from "../services/configurationService";
 import { CloudPrincipal } from "../services/authService";
+import { MAX_TABLE_COUNT } from "../config/constants";
 
 const router = Router();
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+router.get(
+  "/configuration/table-limit",
+  requireCloudAuth,
+  requireCloudPermission("pricing:manage"),
+  (_request: Request, response: Response) => {
+    response.json({
+      status: "success",
+      message: "Table limit loaded.",
+      data: { maxTableCount: MAX_TABLE_COUNT },
+      meta: {},
+    });
+  }
+);
 
 const sendSyncError = (
   response: Response,

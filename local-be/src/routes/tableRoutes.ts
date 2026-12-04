@@ -23,20 +23,32 @@ router.get(
           )
           .map((relay) => [relay.relay, relay])
       );
-      const tables = Array.from({ length: RELAY_COUNT }, (_, index) => {
-        const relayNumber = index + 1;
-        const relay = existingTables.get(relayNumber);
-        return {
-          id: relay?.tableId ?? `vip2-${relayNumber}`,
-          name: `Meja VIP-2 ${relayNumber}`,
-          switch: relayNumber,
-          type: "vip2",
-          createdAt: activeConfiguration?.activatedAt ?? "",
-          updatedAt: activeConfiguration?.activatedAt ?? "",
-          pricingTiers:
-            activeConfiguration?.configuration.pricingTiers ?? [],
-        };
-      });
+      const configuredTables = activeConfiguration?.configuration.tables;
+      const tables = configuredTables
+        ? configuredTables.map((table) => ({
+            id: existingTables.get(table.switch)?.tableId ?? table.id,
+            name: table.name,
+            switch: table.switch,
+            type: "vip2",
+            createdAt: activeConfiguration.activatedAt,
+            updatedAt: activeConfiguration.activatedAt,
+            pricingTiers:
+              activeConfiguration.configuration.pricingTiers ?? [],
+          }))
+        : Array.from({ length: RELAY_COUNT }, (_, index) => {
+            const relayNumber = index + 1;
+            const relay = existingTables.get(relayNumber);
+            return {
+              id: relay?.tableId ?? `vip2-${relayNumber}`,
+              name: `Meja ${relayNumber}`,
+              switch: relayNumber,
+              type: "vip2",
+              createdAt: activeConfiguration?.activatedAt ?? "",
+              updatedAt: activeConfiguration?.activatedAt ?? "",
+              pricingTiers:
+                activeConfiguration?.configuration.pricingTiers ?? [],
+            };
+          });
       response.json({
         status: "success",
         message: "Local billiard tables loaded.",

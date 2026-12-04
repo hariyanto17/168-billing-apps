@@ -1,9 +1,6 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
 import { CLOUD_API_BASE_URL } from './baseUrl'
-import {
-  BillingConfiguration,
-  ConfigurationRelease,
-} from '@shared-types/sync'
+import { BillingConfiguration, ConfigurationRelease } from '@shared-types/sync'
 
 interface SuccessEnvelope<T> {
   status: 'success'
@@ -20,6 +17,12 @@ const api = createApi({
   }),
   tagTypes: ['ConfigurationRelease'],
   endpoints: (builder) => ({
+    getMaxTableCount: builder.query<number, void>({
+      query: () => '/configuration/table-limit',
+      transformResponse: (
+        response: SuccessEnvelope<{ maxTableCount: number }>
+      ) => response.data.maxTableCount,
+    }),
     getLatestConfiguration: builder.query<
       ConfigurationRelease<BillingConfiguration> | null,
       string
@@ -56,6 +59,7 @@ const api = createApi({
 
 export const configurationApi = api
 export const {
+  useGetMaxTableCountQuery,
   useGetLatestConfigurationQuery,
   usePublishConfigurationMutation,
 } = api

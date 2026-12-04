@@ -83,7 +83,30 @@ const parseConfiguration = (value: unknown): BillingConfiguration => {
       updatedAt: promo.updatedAt,
     };
   });
-  return { pricingTiers, promos };
+  let tables: BillingConfiguration["tables"];
+  if (value.tables !== undefined) {
+    if (!Array.isArray(value.tables)) {
+      throw new Error("Configuration contains an invalid table list.");
+    }
+    tables = value.tables.map((table) => {
+      if (
+        !isRecord(table) ||
+        typeof table.id !== "string" ||
+        typeof table.name !== "string" ||
+        typeof table.switch !== "number" ||
+        !Number.isSafeInteger(table.switch) ||
+        table.switch < 1
+      ) {
+        throw new Error("Configuration contains an invalid table.");
+      }
+      return {
+        id: table.id,
+        name: table.name,
+        switch: table.switch,
+      };
+    });
+  }
+  return { pricingTiers, promos, ...(tables === undefined ? {} : { tables }) };
 };
 
 const configurationJson = (
@@ -102,6 +125,15 @@ const configurationJson = (
     createdAt: promo.createdAt,
     updatedAt: promo.updatedAt,
   })),
+  ...(configuration.tables === undefined
+    ? {}
+    : {
+        tables: configuration.tables.map((table) => ({
+          id: table.id,
+          name: table.name,
+          switch: table.switch,
+        })),
+      }),
 });
 
 const verifyRelease = (value: unknown): ConfigurationRelease<BillingConfiguration> => {

@@ -82,23 +82,6 @@ const PricingTierAdminPage = () => {
             Perubahan diterbitkan sebagai konfigurasi baru dan tidak mengubah snapshot sesi aktif.
           </p>
         </div>
-        <label className="flex min-w-64 flex-col gap-1 text-sm text-gray-300">
-          Cabang
-          <select
-            className="rounded border border-gray-600 bg-gray-800 p-2 text-white"
-            value={branchId}
-            onChange={(event) => {
-              setNotice('')
-              setBranchId(event.target.value)
-            }}
-          >
-            {branches.map((branch) => (
-              <option key={branch.id} value={branch.id}>
-                {branch.code} — {branch.name}
-              </option>
-            ))}
-          </select>
-        </label>
       </div>
 
       {releaseError && (

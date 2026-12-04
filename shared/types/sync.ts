@@ -57,6 +57,13 @@ export interface ConfigurationRelease<TConfiguration = unknown> {
 export interface BillingConfiguration {
   pricingTiers: PricingTier[];
   promos: Promo[];
+  tables?: BillingTable[];
+}
+
+export interface BillingTable {
+  id: string;
+  name: string;
+  switch: number;
 }
 
 export interface SyncApiEnvelope<TData, TMeta = Record<string, string>> {

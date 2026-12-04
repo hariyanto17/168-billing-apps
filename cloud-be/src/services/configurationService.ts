@@ -7,6 +7,7 @@ import {
 import { canonicalJson } from "../../../shared/utils/canonicalJson";
 import type { Prisma } from "../generated/prisma/client";
 import { prisma } from "../db/prisma";
+import { MAX_TABLE_COUNT } from "../config/constants";
 import { AuthError, CloudPrincipal } from "./authService";
 
 interface ConfigurationPayload {
@@ -19,6 +20,7 @@ interface ConfigurationPayload {
     createdAt: string;
     updatedAt: string;
   }>;
+  tables?: Array<{ id: string; name: string; switch: number }>;
 }
 
 export class ConfigurationError extends Error {
@@ -131,7 +133,53 @@ const validateConfiguration = (value: unknown): ConfigurationPayload => {
       updatedAt: now,
     };
   });
-  return { pricingTiers, promos };
+  let tables: ConfigurationPayload["tables"];
+  if (value.tables !== undefined) {
+    if (!Array.isArray(value.tables) || value.tables.length > MAX_TABLE_COUNT) {
+      throw new ConfigurationError(
+        "INVALID_CONFIGURATION",
+        `A branch can have at most ${MAX_TABLE_COUNT} tables.`,
+        400
+      );
+    }
+    tables = value.tables
+      .map((table) => {
+        if (
+          !isRecord(table) ||
+          typeof table.id !== "string" ||
+          table.id.trim().length === 0 ||
+          table.id.length > 120 ||
+          typeof table.name !== "string" ||
+          table.name.trim().length === 0 ||
+          table.name.trim().length > 100 ||
+          !Number.isSafeInteger(table.switch) ||
+          Number(table.switch) < 1
+        ) {
+          throw new ConfigurationError(
+            "INVALID_CONFIGURATION",
+            "A table must have a valid ID, name, and positive number.",
+            400
+          );
+        }
+        return {
+          id: table.id.trim(),
+          name: table.name.trim(),
+          switch: Number(table.switch),
+        };
+      })
+      .sort((a, b) => a.switch - b.switch);
+    if (
+      new Set(tables.map((table) => table.id)).size !== tables.length ||
+      tables.some((table, index) => table.switch !== index + 1)
+    ) {
+      throw new ConfigurationError(
+        "INVALID_CONFIGURATION",
+        "Table numbers must be unique and run sequentially from 1.",
+        400
+      );
+    }
+  }
+  return { pricingTiers, promos, ...(tables === undefined ? {} : { tables }) };
 };
 
 const configurationJson = (
@@ -150,6 +198,15 @@ const configurationJson = (
     createdAt: promo.createdAt,
     updatedAt: promo.updatedAt,
   })),
+  ...(configuration.tables === undefined
+    ? {}
+    : {
+        tables: configuration.tables.map((table) => ({
+          id: table.id,
+          name: table.name,
+          switch: table.switch,
+        })),
+      }),
 });
 
 const parseStoredConfiguration = (
@@ -190,7 +247,24 @@ const parseStoredConfiguration = (
       updatedAt: promo.updatedAt,
     };
   });
-  return { pricingTiers, promos };
+  let tables: ConfigurationPayload["tables"];
+  if (value.tables !== undefined) {
+    if (!Array.isArray(value.tables)) {
+      throw new Error("Stored configuration contains an invalid table list.");
+    }
+    tables = value.tables.map((table) => {
+      if (
+        !isRecord(table) ||
+        typeof table.id !== "string" ||
+        typeof table.name !== "string" ||
+        typeof table.switch !== "number"
+      ) {
+        throw new Error("Stored configuration contains an invalid table.");
+      }
+      return { id: table.id, name: table.name, switch: table.switch };
+    });
+  }
+  return { pricingTiers, promos, ...(tables === undefined ? {} : { tables }) };
 };
 
 const signedRelease = (
@@ -234,12 +308,7 @@ export const publishConfigurationRelease = async (
   input: unknown
 ) => {
   const organizationId = requireOrganization(principal);
-  const configuration = validateConfiguration(input);
-  const payloadJson = canonicalJson(configuration);
-  const payloadSha256 = createHash("sha256")
-    .update(payloadJson)
-    .digest();
-  const payloadHashHex = payloadSha256.toString("hex");
+  const submittedConfiguration = validateConfiguration(input);
   const releaseId = randomUUID();
   const publishedAt = new Date();
   return prisma.$transaction(async (client) => {
@@ -257,6 +326,25 @@ export const publishConfigurationRelease = async (
         404
       );
     }
+    let configuration = submittedConfiguration;
+    if (configuration.tables === undefined) {
+      const current = await client.branchConfigurationState.findUnique({
+        where: { branchId },
+        include: { release: true },
+      });
+      if (current?.release) {
+        const currentTables = parseStoredConfiguration(
+          current.release.payload
+        ).tables;
+        if (currentTables !== undefined) {
+          configuration = { ...configuration, tables: currentTables };
+        }
+      }
+    }
+    const payloadSha256 = createHash("sha256")
+      .update(canonicalJson(configuration))
+      .digest();
+    const payloadHashHex = payloadSha256.toString("hex");
     await client.branchConfigurationState.upsert({
       where: { branchId },
       create: { branchId, latestVersion: 0n },

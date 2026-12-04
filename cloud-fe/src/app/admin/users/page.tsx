@@ -15,7 +15,7 @@ import {
   useRevokeDeviceMutation,
   useUpdateUserMutation,
 } from '@/lib/redux/api/usersApi'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 type CredentialNotice = {
   label: string
@@ -37,6 +37,12 @@ const Users = () => {
     useCreateDeviceEnrollmentMutation()
   const [revokeDevice] = useRevokeDeviceMutation()
   const { showErrorAlert, showSuccessAlert } = useAppDispatch()
+
+  useEffect(() => {
+    if (!deviceBranchId && branches.length) {
+      setDeviceBranchId(branches[0].id)
+    }
+  }, [deviceBranchId, branches])
 
   const handleSave = async (value: UserMutationRequest) => {
     try {
@@ -86,7 +92,7 @@ const Users = () => {
 
   const handleDeviceEnrollment = async () => {
     if (!deviceBranchId) {
-      showErrorAlert('Pilih cabang untuk perangkat.')
+      showErrorAlert('Belum ada cabang untuk perangkat.')
       return
     }
     try {
@@ -156,20 +162,11 @@ const Users = () => {
       <section className="rounded-lg bg-gray-800 p-5">
         <h2 className="mb-3 text-xl font-semibold text-white">Enrollment perangkat Local</h2>
         <div className="flex flex-wrap gap-3">
-          <select
-            aria-label="Cabang perangkat"
-            className="rounded bg-gray-700 p-2 text-white"
-            value={deviceBranchId}
-            onChange={(event) => setDeviceBranchId(event.target.value)}
+          <Button
+            type="button"
+            disabled={isEnrolling || !deviceBranchId}
+            onClick={handleDeviceEnrollment}
           >
-            <option value="">Pilih cabang</option>
-            {branches.map((branch) => (
-              <option key={branch.id} value={branch.id}>
-                {branch.code} — {branch.name}
-              </option>
-            ))}
-          </select>
-          <Button type="button" disabled={isEnrolling} onClick={handleDeviceEnrollment}>
             {isEnrolling ? 'Menerbitkan...' : 'Terbitkan kode perangkat'}
           </Button>
         </div>
@@ -341,6 +338,10 @@ function UserForm({
     .flatMap((grant) => grant.permissions) ?? ['relay:control', 'table:transfer', 'transaction:resolve']
   const [permissions, setPermissions] = useState(Array.from(new Set(initialPermissions)))
 
+  useEffect(() => {
+    if (branches.length) setBranchIds([branches[0].id])
+  }, [branches])
+
   const toggleValue = (
     value: string,
     current: string[],
@@ -399,20 +400,6 @@ function UserForm({
             <option value="admin">Admin</option>
           </select>
         </label>
-        <fieldset className="space-y-2">
-          <legend className="font-semibold">Akses cabang</legend>
-          {branches.map((branch) => (
-            <label key={branch.id} className="mr-4 inline-flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={branchIds.includes(branch.id)}
-                onChange={() => toggleValue(branch.id, branchIds, setBranchIds)}
-              />
-              {branch.code} — {branch.name}
-            </label>
-          ))}
-          {!branches.length && <p className="text-amber-300">Belum ada cabang terdaftar.</p>}
-        </fieldset>
         <fieldset className="grid gap-2 sm:grid-cols-2">
           <legend className="font-semibold">Permissions</legend>
           {permissionOptions.map(([permission, label]) => (

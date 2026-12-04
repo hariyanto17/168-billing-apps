@@ -62,9 +62,9 @@ const Layout = ({ children, navItems }: LayoutProps) => {
   )
 
   return (
-    <div className="bg-primary-dark flex h-screen">
+    <div className="blue-cyan-theme bg-primary-dark flex h-dvh">
       <aside
-        className={`bg-secondary-dark fixed inset-y-0 left-0 z-20 flex w-64 transform flex-col shadow-xl transition-transform duration-300 ease-in-out md:sticky md:top-0 md:h-screen ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0`}
+        className={`bg-secondary-dark fixed inset-y-0 left-0 z-20 flex w-64 transform flex-col border-r border-cyan-950/60 shadow-xl transition-transform duration-300 ease-in-out md:sticky md:top-0 md:h-dvh ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0`}
       >
         <div className="flex items-center justify-between border-b border-gray-700 p-6">
           <Image
@@ -134,7 +134,7 @@ const Layout = ({ children, navItems }: LayoutProps) => {
         </div>
       </aside>
 
-      <main className="flex-1 overflow-y-auto p-8 transition-all duration-300 ease-in-out">
+      <main className="min-w-0 flex-1 overflow-y-auto px-4 pt-16 pb-4 transition-all duration-300 ease-in-out md:p-8">
         {isSidebarOpen && (
           <div
             className="bg-opacity-50 fixed inset-0 z-10 bg-black md:hidden"
@@ -162,7 +162,7 @@ const Layout = ({ children, navItems }: LayoutProps) => {
           </svg>
         </button>
 
-        <div className="bg-secondary-dark/50 rounded-lg p-6 shadow-lg">
+        <div className="min-h-full rounded-xl border border-cyan-950/60 bg-secondary-dark/60 p-4 shadow-xl sm:p-6">
           {children}
         </div>
       </main>

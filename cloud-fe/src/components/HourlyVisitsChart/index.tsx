@@ -20,9 +20,8 @@ interface HourlyData {
 
 interface HourlyDataByType {
   hour: number
-  PS: number
-  vip1: number
-  vip2: number
+  Meja: number
+  Produk: number
 }
 
 const HourlyVisitsChart = ({ transactions }: HourlyVisitsChartProps) => {
@@ -73,25 +72,21 @@ const HourlyVisitsChart = ({ transactions }: HourlyVisitsChartProps) => {
     const hoursOfInterest = [
       11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 0, 1, 2, 3,
     ]
-    const hourCounts: Record<string, Record<number, number>> = {
-      PS: {},
-      vip1: {},
-      vip2: {},
+    const hourCounts: Record<'Meja' | 'Produk', Record<number, number>> = {
+      Meja: {},
+      Produk: {},
     }
 
     hoursOfInterest.forEach((h) => {
-      hourCounts.PS[h] = 0
-      hourCounts.vip1[h] = 0
-      hourCounts.vip2[h] = 0
+      hourCounts.Meja[h] = 0
+      hourCounts.Produk[h] = 0
     })
 
     transactions.forEach((trx) => {
       const startHour = getTrxDate(trx.startTime).getHours()
       const endHour = getTrxDate(trx.endTime).getHours()
-      const type = (trx.transactionType || trx.location) as
-        | 'PS'
-        | 'vip1'
-        | 'vip2'
+      const location = (trx.transactionType || trx.location || '').toLowerCase()
+      const type = location === 'ps' ? 'Produk' : 'Meja'
 
       for (let hour = startHour; hour <= endHour; hour++) {
         if (hourCounts[type] && hourCounts[type].hasOwnProperty(hour)) {
@@ -102,9 +97,8 @@ const HourlyVisitsChart = ({ transactions }: HourlyVisitsChartProps) => {
 
     const data: HourlyDataByType[] = hoursOfInterest.map((h) => ({
       hour: h,
-      PS: hourCounts.PS[h],
-      vip1: hourCounts.vip1[h],
-      vip2: hourCounts.vip2[h],
+      Meja: hourCounts.Meja[h],
+      Produk: hourCounts.Produk[h],
     }))
 
     // 2. Setup D3 Chart
@@ -130,7 +124,7 @@ const HourlyVisitsChart = ({ transactions }: HourlyVisitsChartProps) => {
       .range([0, width])
       .padding(0.5)
 
-    const maxCount = d3.max(data, (d) => Math.max(d.PS, d.vip1, d.vip2)) || 10
+    const maxCount = d3.max(data, (d) => Math.max(d.Meja, d.Produk)) || 10
 
     const y = d3.scaleLinear().domain([0, maxCount]).range([height, 0])
 
@@ -170,21 +164,17 @@ const HourlyVisitsChart = ({ transactions }: HourlyVisitsChartProps) => {
       .text('Jam Operasional')
 
     // 5. Definisikan warna untuk setiap tipe
-    const colors = {
-      PS: '#a7f3d0', // accent-light
-      vip1: '#60a5fa', // blue
-      vip2: '#f87171', // red
-    }
+    const colors = { Meja: '#60a5fa', Produk: '#a7f3d0' }
 
     // 6. Gambar garis untuk setiap tipe transaksi
-    const lineGenerator = (type: 'PS' | 'vip1' | 'vip2') =>
+    const lineGenerator = (type: 'Meja' | 'Produk') =>
       d3
         .line<HourlyDataByType>()
         .x((d) => x(d.hour.toString())!)
         .y((d) => y(d[type]))
         .curve(d3.curveMonotoneX)
 
-    const types: ('PS' | 'vip1' | 'vip2')[] = ['PS', 'vip1', 'vip2']
+    const types: ('Meja' | 'Produk')[] = ['Meja', 'Produk']
 
     types.forEach((type) => {
       const path = chart
@@ -259,23 +249,16 @@ const HourlyVisitsChart = ({ transactions }: HourlyVisitsChartProps) => {
         <div className="flex items-center gap-2">
           <div
             className="h-3 w-3 rounded-full"
-            style={{ backgroundColor: '#a7f3d0' }}
-          ></div>
-          <span className="text-sm text-gray-300">PS</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <div
-            className="h-3 w-3 rounded-full"
             style={{ backgroundColor: '#60a5fa' }}
           ></div>
-          <span className="text-sm text-gray-300">VIP 1</span>
+          <span className="text-sm text-gray-300">Meja</span>
         </div>
         <div className="flex items-center gap-2">
           <div
             className="h-3 w-3 rounded-full"
-            style={{ backgroundColor: '#f87171' }}
+            style={{ backgroundColor: '#a7f3d0' }}
           ></div>
-          <span className="text-sm text-gray-300">VIP 2</span>
+          <span className="text-sm text-gray-300">Produk</span>
         </div>
       </div>
       <div className="flex w-full justify-center">
