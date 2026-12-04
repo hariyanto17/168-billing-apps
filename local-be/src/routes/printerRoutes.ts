@@ -1,7 +1,9 @@
 import { Router, Request, Response } from "express";
 import { printerService, checkPrinterAvailable, initializePrinter, getPrinterInfo, printerCafeService, CafeOrderData } from "../services/printer";
+import { requireLocalAuth, requireLocalPermission } from "../middleware/auth";
 
 const router = Router();
+router.use(requireLocalAuth, requireLocalPermission("printer:manage"));
 
 /**
  * POST /api/print

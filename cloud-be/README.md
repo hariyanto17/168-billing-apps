@@ -1,61 +1,49 @@
-# Backend Configuration Guide
+# Cloud Backend
 
-## 1. Setup Port USB Persisten (Ubuntu/Linux)
+Cloud handles central administration, authorization, configuration releases,
+transaction ingestion, and reporting. Cashier hardware integrations remain
+Local-only.
 
-Agar port USB mikrokontroler tidak berubah-ubah (misalnya dari `ttyUSB0` ke `ttyUSB1`) setelah restart, kita perlu membuat aturan **udev** untuk memberikan nama tetap (alias), misalnya `/dev/ttyRelay`.
+## PostgreSQL migrations
 
-### Langkah-langkah:
+Migrasi schema Cloud berada di `src/db/migrations/` dan dijalankan otomatis oleh backend saat startup, setelah tabel dasar `app_users` dibuat. Setiap migrasi berjalan dalam transaksi PostgreSQL dan checksum migrasi yang sudah diterapkan disimpan di `cloud_schema_migrations`.
 
-1.  **Identifikasi Device**
-    Pastikan alat tercolok. Cek ID Vendor dan Product:
-    ```bash
-    udevadm info -a -n /dev/ttyUSB0 | grep -E "idVendor|idProduct"
-    ```
-    *Untuk chip CH340 (umum dipakai), biasanya:*
-    *   `idVendor`: `1a86`
-    *   `idProduct`: `7523`
+Tambahkan perubahan schema sebagai file migrasi baru dengan pola `NNN_nama_migrasi.sql`. Jangan mengubah file migrasi yang checksum-nya sudah tercatat; buat migrasi baru sebagai gantinya. `npm run build` menyalin file migrasi ke direktori build agar tersedia saat backend dijalankan.
 
-2.  **Buat File Rules**
-    Buka terminal dan buat file konfigurasi baru:
-    ```bash
-    sudo nano /etc/udev/rules.d/99-usb-serial.rules
-    ```
+Migrasi identitas Cloud bersifat additive dan dijalankan oleh runner yang sama
+pada startup. `003_cloud_session_revocation.sql` menambahkan epoch sesi Cloud;
+verifikasi berjalan pada database development runtime dan database tes Cloud.
 
-3.  **Isi Konfigurasi**
-    Salin dan tempel baris berikut ke dalam file tersebut (pastikan satu baris):
-    ```text
-    SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="7523", SYMLINK+="ttyRelay", MODE="0666"
-    ```
-    *(Tekan `Ctrl+O` lalu `Enter` untuk save, `Ctrl+X` untuk exit)*
+## Development authentication
 
-4.  **Terapkan Perubahan**
-    Reload aturan tanpa restart komputer:
-    ```bash
-    sudo udevadm control --reload-rules && sudo udevadm trigger
-    ```
+Simpan `JWT_SECRET` dan private key RSA development Cloud hanya di `cloud-be/.env`
+yang diabaikan Git. Pasangkan public key yang sesuai di `local-be/.env`.
+Gunakan secret Local yang berbeda dan jangan pernah menaruh nilai secret pada
+`.env.example`. Startup Cloud gagal jika signing key atau secret sesi tidak ada
+atau tidak valid.
 
-5.  **Verifikasi**
-    Cek apakah alias berhasil dibuat:
-    ```bash
-    ls -l /dev/ttyRelay
-    ```
-    *Output harus menunjukkan panah ke port asli, misal: `/dev/ttyRelay -> ttyUSB0`*
+Pengembangan lokal menggunakan Cloud API di port 4040 dan Cloud FE di port 3030.
+HTTP hanya ditujukan untuk loopback development; autentikasi dan verifikasi
+tanda tangan tetap aktif. Logout menaikkan epoch sesi administrator sehingga
+seluruh sesi aktif untuk akun tersebut tidak lagi diterima; login berikutnya
+membuat sesi baru.
 
----
+Migration tests may only run against an isolated database whose name matches
+`api_relay_*_test`; use `api_relay_cloud_auth_test`. Database
+`api_relay_cloud_test` is the development runtime database, not a migration
+test target.
 
-## 2. Setup Firebase Service Account
+## Cloud-to-Local configuration integration
 
-File `serviceAccountKey.json` diperlukan agar backend memiliki akses admin penuh ke Firebase (Firestore, Auth, dll).
+The cross-backend integration test publishes a signed Cloud release, downloads
+it through the Cloud sync API, applies it using Local signature verification,
+and verifies the Cloud acknowledgment. It uses temporary schemas in both
+`api_relay_cloud_auth_test` and `api_relay_local_auth_test`; it does not connect
+to development runtime or production databases.
 
-### Cara Download:
-
-1.  Buka Firebase Console.
-2.  Pilih project Anda.
-3.  Klik icon **Gear (Roda Gigi)** di menu kiri atas (sebelah "Project Overview") > pilih **Project settings**.
-4.  Pilih tab **Service accounts**.
-5.  Di bagian bawah, klik tombol biru **Generate new private key**.
-6.  Konfirmasi dengan klik **Generate key**.
-7.  File `.json` akan terdownload. **Rename** file tersebut menjadi `serviceAccountKey.json`.
-8.  Pindahkan file tersebut ke root folder `backend/` (sejajar dengan `package.json`).
-
-> **PENTING:** Jangan pernah meng-upload file `serviceAccountKey.json` ke GitHub/GitLab publik karena berisi kunci rahasia akses database Anda.
+```bash
+(cd ../local-be && npm run build)
+npm run build
+PGDATABASE=api_relay_cloud_auth_test RUN_CONFIGURATION_E2E_TESTS=1 \
+  node --test test/configurationE2E.test.js
+```

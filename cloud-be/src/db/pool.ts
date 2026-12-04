@@ -7,6 +7,7 @@ export const pool = new Pool({
   database: process.env.PGDATABASE || "api_relay_auth",
   user: process.env.PGUSER || process.env.USER || "postgres",
   password: process.env.PGPASSWORD || undefined,
+  options: process.env.PGOPTIONS || undefined,
   connectionTimeoutMillis: 5000,
 });
 

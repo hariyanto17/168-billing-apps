@@ -3,6 +3,7 @@
  * Replicate dari frontend priceCalculator.ts
  * Menghitung hourly rate dan payment berdasarkan waktu running dan promo
  */
+import { BUSINESS_TIMEZONE } from "../config/constants";
 
 export interface PricingTier {
   // Support both formats: fromHour/toHour (numbers) or from/to (strings)
@@ -30,15 +31,25 @@ export interface PaymentDetails {
   hourlyRate?: number;
 }
 
-/**
- * Helper: Get hour from server's local time (no timezone conversion)
- * Server, frontend, and database are all in Makassar timezone
- */
+const createBusinessTimeFormatter = (
+  timeZone: string
+): Intl.DateTimeFormat =>
+  new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+
+const businessTimeFormatter = createBusinessTimeFormatter(BUSINESS_TIMEZONE);
+
 const getLocalHour = (timeMs: number): { hour: number; minute: number } => {
-  const date = new Date(timeMs);
+  const parts = businessTimeFormatter.formatToParts(new Date(timeMs));
+  const hour = Number(parts.find((part) => part.type === "hour")?.value);
+  const minute = Number(parts.find((part) => part.type === "minute")?.value);
   return {
-    hour: date.getHours(),
-    minute: date.getMinutes()
+    hour,
+    minute,
   };
 };
 
@@ -97,7 +108,7 @@ export const calculateHourlyRate = (pricingTiers: PricingTier[], timeMs?: number
 
   // Gunakan waktu yang diberikan, atau waktu sekarang jika tidak ada
   let targetTimeMs: number;
-  if (!timeMs) {
+  if (timeMs === undefined) {
     targetTimeMs = Date.now();
   } else if (typeof timeMs === 'number') {
     targetTimeMs = timeMs;
@@ -107,7 +118,9 @@ export const calculateHourlyRate = (pricingTiers: PricingTier[], timeMs?: number
     targetTimeMs = Date.now();
   }
 
-  const currentTimeInHours = getHourInHours(targetTimeMs);
+  const currentTimeInHours = Number.isFinite(targetTimeMs)
+    ? getHourInHours(targetTimeMs)
+    : Number.NaN;
 
   const activeTier = findTierForTime(pricingTiers, currentTimeInHours);
 
@@ -165,7 +178,12 @@ export const calculateCurrentPayment = (
 
   // Jika ada pricingTiers dan startTime, hitung dengan multi-tier pricing
   // Use start time rate for entire session (not split by hour boundaries)
-  if (pricingTiers && pricingTiers.length > 0 && startTimeMs) {
+  if (
+    pricingTiers &&
+    pricingTiers.length > 0 &&
+    startTimeMs !== undefined &&
+    Number.isFinite(startTimeMs)
+  ) {
     // Get the hourly rate based on START TIME only (not time segments)
     const startTimeRate = calculateHourlyRate(pricingTiers, startTimeMs);
 

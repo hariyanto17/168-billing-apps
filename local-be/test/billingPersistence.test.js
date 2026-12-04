@@ -12,11 +12,18 @@ const {
 } = require("../dist/local-be/src/services/billingPersistence");
 const { resetRelay, updateRelayState } = require("../dist/local-be/src/services/relayState");
 
-test("migrations are repeatable and relay sessions create durable transactions", async () => {
+const databaseName = process.env.PGDATABASE || "api_relay_auth";
+const skip = /^api_relay_.*_test(?:_.*)?$/.test(databaseName)
+  ? false
+  : "Set PGDATABASE to an isolated api_relay_*_test database.";
+
+test("migrations, pricing revisions, transfers, and finalization are durable", {
+  skip,
+}, async () => {
   const sessionId = randomUUID();
   const tableId = `persistence-test-${sessionId}`;
   const destinationTableId = `persistence-test-destination-${sessionId}`;
-  const startedAt = new Date(Date.now() - 15 * 60 * 1000);
+  const startedAt = new Date(Date.UTC(2025, 0, 1, 10));
   const relay = {
     billingSessionId: sessionId,
     cashierName: "persistence-test",
@@ -44,15 +51,28 @@ test("migrations are repeatable and relay sessions create durable transactions",
     updateRelayState(tableId, relay);
     await prepareBillingSession(relay);
     await activateBillingSession(relay);
-    const destinationRelay = {
+    await activateBillingSession({
       ...relay,
+      pricingTiers: [{ from: "00:00", to: "23:59", price: 99000 }],
+    });
+    const extendedRelay = {
+      ...relay,
+      pricingTiers: [{ from: "00:00", to: "23:59", price: 18000 }],
+    };
+    await activateBillingSession(extendedRelay, true);
+    const destinationRelay = {
+      ...extendedRelay,
       relay: 7,
+      pricingTiers: [{ from: "00:00", to: "23:59", price: 99000 }],
       tableId: destinationTableId,
     };
     await transferBillingSession(tableId, destinationRelay);
     resetRelay(tableId);
     updateRelayState(destinationTableId, destinationRelay);
-    await completeBillingSession(destinationTableId);
+    await completeBillingSession(
+      destinationTableId,
+      new Date(startedAt.getTime() + 15 * 60 * 1000)
+    );
 
     const transaction = await pool.query(
       `SELECT total_amount, payment_status, table_id, relay_number
@@ -67,18 +87,53 @@ test("migrations are repeatable and relay sessions create durable transactions",
        )`,
       [sessionId]
     );
+    const pricingRevisions = await pool.query(
+      `SELECT revision, reason, pricing_snapshot
+       FROM billing_session_pricing_revisions
+       WHERE billing_session_id = $1
+       ORDER BY revision`,
+      [sessionId]
+    );
+    const outbox = await pool.query(
+      `SELECT sync_status, last_error_code
+       FROM transaction_outbox WHERE aggregate_id = (
+         SELECT id FROM transactions WHERE billing_session_id = $1
+       )`,
+      [sessionId]
+    );
 
     assert.equal(transaction.rowCount, 1);
-    assert.equal(Number(transaction.rows[0].total_amount), 4000);
+    assert.equal(Number(transaction.rows[0].total_amount), 6000);
     assert.equal(transaction.rows[0].payment_status, "paid");
     assert.equal(transaction.rows[0].table_id, destinationTableId);
     assert.equal(transaction.rows[0].relay_number, 7);
     assert.equal(payments.rowCount, 1);
     assert.equal(payments.rows[0].payment_type, "tunai");
-    assert.equal(Number(payments.rows[0].amount), 4000);
+    assert.equal(Number(payments.rows[0].amount), 6000);
+    assert.equal(pricingRevisions.rowCount, 2);
+    assert.equal(pricingRevisions.rows[0].reason, "session_start");
+    assert.equal(
+      pricingRevisions.rows[0].pricing_snapshot.pricingTiers[0].price,
+      12000
+    );
+    assert.equal(pricingRevisions.rows[1].reason, "extension");
+    assert.equal(
+      pricingRevisions.rows[1].pricing_snapshot.pricingTiers[0].price,
+      18000
+    );
+    assert.equal(outbox.rowCount, 1);
+    assert.equal(outbox.rows[0].sync_status, "blocked");
+    assert.equal(outbox.rows[0].last_error_code, "IDENTITY_MISSING");
   } finally {
     try {
       if (migrationsReady) {
+        await pool.query(
+          `DELETE FROM transaction_outbox
+           WHERE aggregate_id IN (
+             SELECT id FROM transactions WHERE billing_session_id = $1
+           )`,
+          [sessionId]
+        );
         await pool.query(
           `DELETE FROM payments
            WHERE transaction_id IN (

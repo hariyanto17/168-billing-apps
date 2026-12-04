@@ -38,7 +38,6 @@ const SignIn = () => {
       await login({
         email: values.email,
         password: values.password,
-        expectedRole: 'admin',
       }).unwrap()
 
       resetForm()

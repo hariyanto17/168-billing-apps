@@ -6,6 +6,7 @@ export * from './promo';
 export * from './table';
 export * from './transaction';
 export * from './reservation';
+export * from './sync';
 
 export type ErrorCode =
     | "BAD_REQUEST"

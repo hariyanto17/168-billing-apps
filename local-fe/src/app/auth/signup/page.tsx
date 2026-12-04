@@ -2,110 +2,124 @@
 
 import Button from '@/components/button'
 import Input from '@/components/input'
-import { useForm } from '@/hooks/useForm'
-import { errorMessage } from '@/utils/errorMessage'
-import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { SignUpFormValues } from './interface'
-import { validateSignup } from './validation'
-import { useRegisterMutation } from '@/lib/redux/api/auth'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
+import { useActivateMutation, useEnrollDeviceMutation } from '@/lib/redux/api/auth'
+import { useRouter } from 'next/navigation'
+import { FormEvent, useState } from 'react'
 
 const Signup = () => {
   const router = useRouter()
-  const [register] = useRegisterMutation()
-  const { showSuccessAlert } = useAppDispatch()
+  const { showErrorAlert, showSuccessAlert } = useAppDispatch()
+  const [enrollDevice, { isLoading: isEnrolling }] = useEnrollDeviceMutation()
+  const [activate, { isLoading: isActivating }] = useActivateMutation()
+  const [deviceEnrollmentCode, setDeviceEnrollmentCode] = useState('')
+  const [activationToken, setActivationToken] = useState('')
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [errorMessage, setErrorMessage] = useState('')
+  const isSubmitting = isEnrolling || isActivating
 
-  const {
-    formData,
-    errors,
-    isSubmitting,
-    handleChange,
-    handleSubmit,
-    setErrors,
-    resetForm,
-  } = useForm<SignUpFormValues>(
-    {
-      name: '',
-      email: '',
-      password: '',
-      inviteCode: '',
-    },
-    validateSignup
-  )
+  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setErrorMessage('')
+    if (password.length < 12 || password.length > 128) {
+      setErrorMessage('Password harus terdiri dari 12 sampai 128 karakter.')
+      return
+    }
+    if (password !== confirmPassword) {
+      setErrorMessage('Konfirmasi password tidak sama.')
+      return
+    }
 
-  const onSubmit = async (values: SignUpFormValues) => {
     try {
-      // New employee accounts require admin activation before login.
-      await register({
-        name: values.name,
-        email: values.email,
-        password: values.password,
+      const deviceRequestId = sessionStorage.getItem('local-device-enrollment-request-id')
+        || crypto.randomUUID()
+      sessionStorage.setItem('local-device-enrollment-request-id', deviceRequestId)
+      await enrollDevice({
+        enrollmentCode: deviceEnrollmentCode.trim(),
+        label: 'Local cashier backend',
+        requestId: deviceRequestId,
       }).unwrap()
 
-      showSuccessAlert(
-        'Registrasi berhasil! Silakan login setelah akun Anda diaktifkan oleh admin.'
-      )
-      resetForm()
+      const activationRequestId = sessionStorage.getItem('local-user-activation-request-id')
+        || crypto.randomUUID()
+      sessionStorage.setItem('local-user-activation-request-id', activationRequestId)
+      await activate({
+        activationToken: activationToken.trim(),
+        password,
+        requestId: activationRequestId,
+      }).unwrap()
+
+      sessionStorage.removeItem('local-user-activation-request-id')
+      setPassword('')
+      setConfirmPassword('')
+      showSuccessAlert('Akun berhasil diaktifkan. Silakan masuk dengan password baru.')
       router.push('/auth/signin')
-    } catch (error: any) {
-      const message = errorMessage(error)
-      setErrors((prev) => ({
-        ...prev,
-        form: message,
-      }))
+    } catch {
+      const message =
+        'Aktivasi gagal. Periksa kode, koneksi Cloud, dan pastikan kode belum kedaluwarsa atau digunakan.'
+      setErrorMessage(message)
+      showErrorAlert(message)
     }
   }
 
   return (
-    <div className="">
-      <div className="bg-secondary-dark w-full max-w-md rounded-xl p-8 shadow-lg">
-        <div className="pb-6 text-center">
-          <h1 className="text-accent-silver mb-2 text-3xl font-bold">
-            Sign Up
-          </h1>
-          <p className="text-sm font-normal text-gray-400">
-            selamat datang di rental PS terbaik di bone
-          </p>
-        </div>
-        <form
-          className="mb-5 flex flex-col gap-5"
-          onSubmit={handleSubmit(onSubmit)}
-        >
-          <Input
-            label="Nama"
-            value={formData.name}
-            name="name"
-            onChange={handleChange}
-            error={errors.name}
-          />
-          <Input
-            label="Email"
-            value={formData.email}
-            name="email"
-            onChange={handleChange}
-            error={errors.email}
-          />
-          <Input
-            label="Password"
-            type="password"
-            value={formData.password}
-            name="password"
-            onChange={handleChange}
-            error={errors.password}
-          />
-          <Button type="submit">{isSubmitting ? 'Mendaftar' : 'Daftar'}</Button>
-        </form>
-        <div className="mt-2 flex justify-center gap-1 text-gray-200">
-          <p className="text-white">saya mau</p>
-          <Link
-            className="text-primary-cta hover:text-primary-cta/80 font-semibold"
-            href={'/auth/signin'}
-          >
-            Masuk
-          </Link>
-        </div>
+    <div className="bg-secondary-dark w-full max-w-md rounded-xl p-8 shadow-lg">
+      <div className="pb-6 text-center">
+        <h1 className="text-accent-silver mb-2 text-3xl font-bold">
+          Aktivasi Kasir
+        </h1>
+        <p className="text-sm text-gray-400">
+          Perangkat dan akun harus didaftarkan administrator Cloud.
+        </p>
       </div>
+      <form className="flex flex-col gap-5" onSubmit={onSubmit}>
+        <Input
+          label="Kode enrollment perangkat"
+          value={deviceEnrollmentCode}
+          name="deviceEnrollmentCode"
+          onChange={(event) => setDeviceEnrollmentCode(event.target.value)}
+          id="device-enrollment-code"
+        />
+        <Input
+          label="Kode aktivasi akun"
+          value={activationToken}
+          name="activationToken"
+          onChange={(event) => setActivationToken(event.target.value)}
+          id="activation-token"
+        />
+        <Input
+          label="Password baru"
+          type="password"
+          value={password}
+          name="password"
+          onChange={(event) => setPassword(event.target.value)}
+          id="activation-password"
+        />
+        <Input
+          label="Konfirmasi password"
+          type="password"
+          value={confirmPassword}
+          name="confirmPassword"
+          onChange={(event) => setConfirmPassword(event.target.value)}
+          id="activation-password-confirm"
+        />
+        {errorMessage && (
+          <p role="alert" className="text-sm text-red-400">
+            {errorMessage}
+          </p>
+        )}
+        <Button type="submit" disabled={isSubmitting}>
+          {isSubmitting ? 'Memproses...' : 'Aktifkan akun'}
+        </Button>
+      </form>
+      <button
+        type="button"
+        className="mt-5 w-full text-sm text-gray-300 underline"
+        onClick={() => router.push('/auth/signin')}
+      >
+        Kembali ke login
+      </button>
     </div>
   )
 }

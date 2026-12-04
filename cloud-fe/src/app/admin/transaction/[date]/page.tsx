@@ -6,12 +6,13 @@ import Modal from '@/components/modal'
 import { useGetTransactionsQuery } from '@/lib/redux/api/transactionApi'
 import { RootState } from '@/lib/redux/store'
 import { PlayInLocation, Transaction } from '@shared-types/index'
-import { useParams, useRouter } from 'next/navigation'
+import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
 
 const TransactionDetailsPage = () => {
   const params = useParams()
+  const searchParams = useSearchParams()
   const router = useRouter()
   const { currentUser: user } = useSelector((state: RootState) => state.user)
 
@@ -25,11 +26,13 @@ const TransactionDetailsPage = () => {
   const [filterCreator, setFilterCreator] = useState<string>('all')
 
   const date = params.date as string
+  const branchId = searchParams.get('branchId') || undefined
 
   // Fetch transactions with date filter from PostgreSQL
   const { data, isLoading } = useGetTransactionsQuery({
     startDate: date,
     endDate: date,
+    branchId,
   })
 
   const allTransactions = useMemo(() => data?.data || [], [data])

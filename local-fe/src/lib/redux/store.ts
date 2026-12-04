@@ -5,6 +5,7 @@ import alertReducer from './slice/alertSlice'
 import userReducer from './slice/userSlice'
 
 import { authApi } from './api/auth'
+import { syncApi } from './api/syncApi'
 import { transactionApi } from './api/transactionApi'
 import { tablesApi } from './api/tablesApi'
 import { usersApi } from './api/usersApi'
@@ -17,6 +18,7 @@ const rootReducer = combineReducers({
   alert: alertReducer,
   user: userReducer,
   [authApi.reducerPath]: authApi.reducer,
+  [syncApi.reducerPath]: syncApi.reducer,
   [transactionApi.reducerPath]: transactionApi.reducer,
   [tablesApi.reducerPath]: tablesApi.reducer,
   [usersApi.reducerPath]: usersApi.reducer,
@@ -27,9 +29,9 @@ const rootReducer = combineReducers({
 })
 
 const persistConfig = {
-  key: '168Billiard-root',
+  key: '168Billiard-session-v2',
   storage,
-  whitelist: ['user'],
+  whitelist: [] as string[],
 }
 
 const persistedReducer = persistReducer(persistConfig, rootReducer)
@@ -46,6 +48,7 @@ export const store = configureStore({
       }) as any
     )
       .concat(authApi.middleware)
+      .concat(syncApi.middleware)
       .concat(transactionApi.middleware)
       .concat(tablesApi.middleware)
       .concat(usersApi.middleware)

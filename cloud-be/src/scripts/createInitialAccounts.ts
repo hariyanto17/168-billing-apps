@@ -1,42 +1,44 @@
 import "dotenv/config";
-import { randomBytes } from "crypto";
 import bcrypt from "bcryptjs";
-import { initializeDatabase } from "../db/initializeDatabase";
 import { pool } from "../db/pool";
 
-const accounts = [
-  { name: "Admin", email: "admin@local.test", role: "admin" },
-  { name: "Employee", email: "employee@local.test", role: "employee" },
-] as const;
-
-const createInitialAccounts = async () => {
-  await initializeDatabase();
-
-  for (const account of accounts) {
-    const password = randomBytes(24).toString("base64url");
-    const passwordHash = await bcrypt.hash(password, 12);
-    const result = await pool.query<{ email: string }>(
-      `INSERT INTO app_users (name, email, password_hash, role, is_active)
-       VALUES ($1, $2, $3, $4, TRUE)
-       ON CONFLICT (email) DO NOTHING
-       RETURNING email`,
-      [account.name, account.email, passwordHash, account.role]
+const createInitialAdmin = async (): Promise<void> => {
+  const password = process.env.CLOUD_BOOTSTRAP_ADMIN_PASSWORD;
+  const email = (process.env.CLOUD_BOOTSTRAP_ADMIN_EMAIL || "admin@local.test")
+    .trim()
+    .toLowerCase();
+  if (!password || password.length < 12 || password.length > 128) {
+    throw new Error(
+      "Set CLOUD_BOOTSTRAP_ADMIN_PASSWORD to a 12-128 character password before creating the Cloud administrator."
     );
-
-    if (result.rowCount) {
-      console.log(`${account.role} account created: ${account.email}`);
-      console.log(`Temporary password: ${password}`);
-    } else {
-      console.log(`${account.role} account already exists; left unchanged.`);
-    }
   }
+
+  const migration = await pool.query(
+    "SELECT 1 FROM cloud_schema_migrations WHERE version = '002'"
+  );
+  if (!migration.rowCount) {
+    throw new Error("Cloud authentication migrations must be applied before account setup.");
+  }
+
+  const passwordHash = await bcrypt.hash(password, 12);
+  const result = await pool.query(
+    `INSERT INTO app_users (name, email, password_hash, role, is_active)
+     VALUES ('Cloud Administrator', $1, $2, 'admin', TRUE)
+     ON CONFLICT (email) DO NOTHING`,
+    [email, passwordHash]
+  );
+  console.info(
+    result.rowCount
+      ? "Cloud administrator account created."
+      : "Cloud administrator account already exists; left unchanged."
+  );
 };
 
-createInitialAccounts()
-  .catch((error) => {
-    console.error("[Auth] Could not create initial accounts:", error);
+createInitialAdmin()
+  .catch((error: unknown) => {
+    console.error(
+      `[Auth] Initial administrator setup failed (${error instanceof Error ? error.message : "unknown error"}).`
+    );
     process.exitCode = 1;
   })
-  .finally(async () => {
-    await pool.end();
-  });
+  .finally(async () => pool.end());

@@ -13,6 +13,7 @@ export interface Payment {
 
 export interface Transaction {
     id: string;
+    branchId?: string;
     cashierName: string;
     customerName: string;
     switch: number;
@@ -21,6 +22,7 @@ export interface Transaction {
     durationSeconds: number;
     paymentType: PaymentType;
     paymentOption: PaymentOption;
+    paymentStatus?: "unpaid" | "partial" | "paid";
     pricingType: string;
     location: PlayInLocation;
     promoId?: string;

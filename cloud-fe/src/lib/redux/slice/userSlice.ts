@@ -3,7 +3,10 @@ import { User } from '@shared-types/index'
 import { authApi } from '../api/auth'
 
 interface UserState {
-  currentUser: Omit<User, 'isActive'> & { token?: string } | null
+  currentUser: User & {
+    globalUserId?: string | null
+    organizationId?: string | null
+  } | null
 }
 
 const initialState: UserState = {
@@ -14,13 +17,8 @@ const userSlice = createSlice({
   name: 'user',
   initialState,
   reducers: {
-    setUser: (state, action: PayloadAction<Omit<User, 'isActive'> & { token?: string }>) => {
+    setUser: (state, action: PayloadAction<UserState['currentUser']>) => {
       state.currentUser = action.payload
-    },
-    setToken: (state, action: PayloadAction<string>) => {
-      if (state.currentUser) {
-        state.currentUser.token = action.payload
-      }
     },
     clearUser: (state) => {
       state.currentUser = null
@@ -31,16 +29,23 @@ const userSlice = createSlice({
       .addMatcher(
         authApi.endpoints.login.matchFulfilled,
         (state, action) => {
-          const { user, token } = action.payload.data
-          state.currentUser = {
-            id: user.id,
-            name: user.name,
-            email: user.email,
-            role: user.role,
-            token,
-          }
+          state.currentUser = action.payload.data.user
         }
       )
+      .addMatcher(authApi.endpoints.me.matchFulfilled, (state, action) => {
+        state.currentUser = action.payload.user
+      })
+      .addMatcher(authApi.endpoints.me.matchRejected, (state, action) => {
+        const payload = action.payload
+        if (
+          payload &&
+          typeof payload === 'object' &&
+          'status' in payload &&
+          payload.status === 401
+        ) {
+          state.currentUser = null
+        }
+      })
       .addMatcher(
         authApi.endpoints.login.matchRejected,
         (state) => {

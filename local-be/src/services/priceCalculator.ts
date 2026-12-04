@@ -3,6 +3,7 @@
  * Replicate dari frontend priceCalculator.ts
  * Menghitung hourly rate dan payment berdasarkan waktu running dan promo
  */
+import { BUSINESS_TIMEZONE } from "../config/constants";
 
 export interface PricingTier {
   // Support both formats: fromHour/toHour (numbers) or from/to (strings)
@@ -30,15 +31,35 @@ export interface PaymentDetails {
   hourlyRate?: number;
 }
 
-/**
- * Helper: Get hour from server's local time (no timezone conversion)
- * Server, frontend, and database are all in Makassar timezone
- */
-const getLocalHour = (timeMs: number): { hour: number; minute: number } => {
-  const date = new Date(timeMs);
+const createBusinessTimeFormatter = (
+  timeZone: string
+): Intl.DateTimeFormat =>
+  new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+
+const businessTimeFormatters = new Map<string, Intl.DateTimeFormat>([
+  [BUSINESS_TIMEZONE, createBusinessTimeFormatter(BUSINESS_TIMEZONE)],
+]);
+
+const getLocalHour = (
+  timeMs: number,
+  timeZone: string
+): { hour: number; minute: number } => {
+  let formatter = businessTimeFormatters.get(timeZone);
+  if (!formatter) {
+    formatter = createBusinessTimeFormatter(timeZone);
+    businessTimeFormatters.set(timeZone, formatter);
+  }
+  const parts = formatter.formatToParts(new Date(timeMs));
+  const hour = Number(parts.find((part) => part.type === "hour")?.value);
+  const minute = Number(parts.find((part) => part.type === "minute")?.value);
   return {
-    hour: date.getHours(),
-    minute: date.getMinutes()
+    hour,
+    minute,
   };
 };
 
@@ -53,8 +74,8 @@ const parseTimeString = (timeStr: string): number => {
 /**
  * Get the hour from a timestamp (local server time)
  */
-const getHourInHours = (timeMs: number): number => {
-  const { hour, minute } = getLocalHour(timeMs);
+const getHourInHours = (timeMs: number, timeZone: string): number => {
+  const { hour, minute } = getLocalHour(timeMs, timeZone);
   return hour + minute / 60;
 };
 
@@ -90,14 +111,18 @@ const findTierForTime = (pricingTiers: PricingTier[], timeInHours: number): Pric
 /**
  * Menghitung hourly rate berdasarkan pricing tiers dan waktu spesifik
  */
-export const calculateHourlyRate = (pricingTiers: PricingTier[], timeMs?: number | Date): number => {
+export const calculateHourlyRate = (
+  pricingTiers: PricingTier[],
+  timeMs?: number | Date,
+  timeZone = BUSINESS_TIMEZONE
+): number => {
   if (!pricingTiers || pricingTiers.length === 0) {
     return 0;
   }
 
   // Gunakan waktu yang diberikan, atau waktu sekarang jika tidak ada
   let targetTimeMs: number;
-  if (!timeMs) {
+  if (timeMs === undefined) {
     targetTimeMs = Date.now();
   } else if (typeof timeMs === 'number') {
     targetTimeMs = timeMs;
@@ -107,7 +132,9 @@ export const calculateHourlyRate = (pricingTiers: PricingTier[], timeMs?: number
     targetTimeMs = Date.now();
   }
 
-  const currentTimeInHours = getHourInHours(targetTimeMs);
+  const currentTimeInHours = Number.isFinite(targetTimeMs)
+    ? getHourInHours(targetTimeMs, timeZone)
+    : Number.NaN;
 
   const activeTier = findTierForTime(pricingTiers, currentTimeInHours);
 
@@ -137,8 +164,15 @@ const calculateSegmentPrice = (seconds: number, hourlyRate: number): number => {
 /**
  * Calculate the hourly rate for a specific time segment
  */
-const getHourlyRateForTime = (pricingTiers: PricingTier[], timeMs: number): number => {
-  const tier = findTierForTime(pricingTiers, getHourInHours(timeMs));
+const getHourlyRateForTime = (
+  pricingTiers: PricingTier[],
+  timeMs: number,
+  timeZone = BUSINESS_TIMEZONE
+): number => {
+  const tier = findTierForTime(
+    pricingTiers,
+    getHourInHours(timeMs, timeZone)
+  );
   return tier ? tier.price : pricingTiers[pricingTiers.length - 1]?.price || 0;
 };
 
@@ -151,7 +185,8 @@ export const calculateCurrentPayment = (
   runningTimeSeconds: number,
   hourlyRate: number,
   pricingTiers?: PricingTier[],
-  startTimeMs?: number
+  startTimeMs?: number,
+  businessTimezone = BUSINESS_TIMEZONE
 ): PaymentDetails => {
   // Jika ada promo yang dipilih
   if (selectedPromoId) {
@@ -165,9 +200,18 @@ export const calculateCurrentPayment = (
 
   // Jika ada pricingTiers dan startTime, hitung dengan multi-tier pricing
   // Use start time rate for entire session (not split by hour boundaries)
-  if (pricingTiers && pricingTiers.length > 0 && startTimeMs) {
+  if (
+    pricingTiers &&
+    pricingTiers.length > 0 &&
+    startTimeMs !== undefined &&
+    Number.isFinite(startTimeMs)
+  ) {
     // Get the hourly rate based on START TIME only (not time segments)
-    const startTimeRate = calculateHourlyRate(pricingTiers, startTimeMs);
+    const startTimeRate = calculateHourlyRate(
+      pricingTiers,
+      startTimeMs,
+      businessTimezone
+    );
 
     // Calculate total price using the start time rate for entire duration
     const totalMinutes = runningTimeSeconds / 60;
@@ -225,6 +269,8 @@ export const calculateFinalPayment = (
   const pricingTiers = relayData.pricingTiers || [];
   const promos = relayData.promos || [];
   const startTime = relayData.startTime;
+  const businessTimezone =
+    relayData.billingRuleSnapshot?.businessTimezone ?? BUSINESS_TIMEZONE;
 
   // Get promoId from selectedPromoId (from frontend) or promoId property
   const selectedPromoId = (relayData as any).selectedPromoId || relayData.promoId || null;
@@ -251,6 +297,7 @@ export const calculateFinalPayment = (
     runningTimeSeconds,
     hourlyRate,
     pricingTiers,
-    startTimeMs
+    startTimeMs,
+    businessTimezone
   );
 };

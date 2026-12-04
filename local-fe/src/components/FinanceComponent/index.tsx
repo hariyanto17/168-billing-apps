@@ -14,7 +14,7 @@ const FinanceComponent = () => {
 
   // Use RTK Query directly for transactions
   const { data: paymentsResponse, isLoading, error } = useGetTransactionsQuery({
-    userName: user?.name,
+    userName: user?.role === 'employee' ? user.name : undefined,
   })
 
   useErrorHandler(isLoading, error)
@@ -111,50 +111,48 @@ const FinanceComponent = () => {
           const daily = aggregatedData[dateString]
           // Use 'location' field from API (vip1, vip2, ps)
           const transactionLocation = tx.location?.toLowerCase() || 'vip2'
-          const paymentType = tx.paymentType
-          const amount = tx.totalAmount
+          const recordedPayments = tx.payments ?? []
+          const paidAmount = recordedPayments.reduce(
+            (sum, payment) => sum + payment.amount,
+            0
+          )
+          const paymentEntries =
+            recordedPayments.length > 0
+              ? [
+                  ...recordedPayments,
+                  ...(tx.paymentStatus !== 'paid' && paidAmount < tx.totalAmount
+                    ? [
+                        {
+                          paymentType: 'bb' as const,
+                          amount: tx.totalAmount - paidAmount,
+                        },
+                      ]
+                    : []),
+                ]
+              : [{ paymentType: tx.paymentType, amount: tx.totalAmount }]
 
-          // VIP 1
-          if (transactionLocation === 'vip1') {
-            if (paymentType === 'tunai') {
-              daily.vip1.tunai += amount
-              totals.vip1Tunai += amount
-            } else if (paymentType === 'qris') {
-              daily.vip1.qris += amount
-              totals.vip1Qris += amount
-            } else if (paymentType === 'bb') {
-              daily.vip1.bb += amount
-              totals.vip1Bb += amount
+          for (const payment of paymentEntries) {
+            const amount = payment.amount
+            const paymentType = payment.paymentType
+            if (transactionLocation === 'vip1') {
+              daily.vip1[paymentType] += amount
+              if (paymentType === 'tunai') totals.vip1Tunai += amount
+              else if (paymentType === 'qris') totals.vip1Qris += amount
+              else totals.vip1Bb += amount
+            } else if (transactionLocation === 'vip2') {
+              daily.vip2[paymentType] += amount
+              if (paymentType === 'tunai') totals.vip2Tunai += amount
+              else if (paymentType === 'qris') totals.vip2Qris += amount
+              else totals.vip2Bb += amount
+            } else if (transactionLocation === 'ps') {
+              daily.ps[paymentType] += amount
+              if (paymentType === 'tunai') totals.productTunai += amount
+              else if (paymentType === 'qris') totals.productQris += amount
+              else totals.productBb += amount
             }
           }
-          // VIP 2
-          else if (transactionLocation === 'vip2') {
-            if (paymentType === 'tunai') {
-              daily.vip2.tunai += amount
-              totals.vip2Tunai += amount
-            } else if (paymentType === 'qris') {
-              daily.vip2.qris += amount
-              totals.vip2Qris += amount
-            } else if (paymentType === 'bb') {
-              daily.vip2.bb += amount
-              totals.vip2Bb += amount
-            }
-          }
-          // PS (PlayStation)
-          else if (transactionLocation === 'ps') {
-            if (paymentType === 'tunai') {
-              daily.ps.tunai += amount
-              totals.productTunai += amount
-            } else if (paymentType === 'qris') {
-              daily.ps.qris += amount
-              totals.productQris += amount
-            } else if (paymentType === 'bb') {
-              daily.ps.bb += amount
-              totals.productBb += amount
-            }
-          }
-          daily.total += amount
-          totals.grandTotal += amount
+          daily.total += tx.totalAmount
+          totals.grandTotal += tx.totalAmount
         }
       })
     }

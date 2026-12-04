@@ -19,7 +19,7 @@ import { loadStateFromFile, saveStateToFile } from "./services/relayService";
 // Price calculator imports
 
 // Socket handler imports
-import { setupSocketHandlers } from "./socket/socketHandler";
+import { isAllowedSocketOrigin, setupSocketHandlers } from "./socket/socketHandler";
 
 // State helper imports
 import { getPublicStateWithPayment } from "./utils/stateHelpers";
@@ -27,23 +27,42 @@ import { getPublicStateWithPayment } from "./utils/stateHelpers";
 // Route imports
 import authRoutes from "./routes/authRoutes";
 import printerRoutes from "./routes/printerRoutes";
+import syncRoutes from "./routes/syncRoutes";
+import tableRoutes from "./routes/tableRoutes";
+import transactionRoutes from "./routes/transactionRoutes";
 import { initializeDatabase } from "./db/initializeDatabase";
 import { validateAuthConfig } from "./services/authService";
 import {
   importLegacyRelayState,
   restoreBillingSessionLinks,
 } from "./services/billingPersistence";
+import { recoverBillingSessions } from "./services/billingRecovery";
+import { startAuthorizationSync } from "./services/authService";
+import { startSyncWorker, stopSyncWorker } from "./services/syncWorker";
 
 // ===== INITIALIZE APP =====
 const app = express();
-app.use(cors());
+const localFrontendOrigin =
+  process.env.LOCAL_FE_ORIGIN || "http://localhost:3000";
+app.use(
+  cors({
+    origin: localFrontendOrigin,
+    credentials: true,
+    methods: ["GET", "POST", "PATCH", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+  })
+);
 app.use(express.json());
 dotenv.config();
 
 const httpServer = createServer(app);
 const io = new Server(httpServer, {
   cors: {
-    origin: "*",
+    origin: localFrontendOrigin,
+    credentials: true,
+  },
+  allowRequest: (request, callback) => {
+    callback(null, isAllowedSocketOrigin(request.headers.origin, localFrontendOrigin));
   },
   transports: ["polling", "websocket"],  // Prioritize polling for better compatibility
   allowEIO3: true,
@@ -99,14 +118,20 @@ const io = new Server(httpServer, {
   // ===== API ROUTES =====
   app.use("/api", authRoutes);
   app.use("/api", printerRoutes);
+  app.use("/api", syncRoutes);
+  app.use("/api", tableRoutes);
+  app.use("/api", transactionRoutes);
 
   // ===== SETUP SOCKET HANDLERS =====
   setupSocketHandlers(io, broadcast);
+  const authorizationSyncTimer = startAuthorizationSync();
+  startSyncWorker();
 
   // ===== SETUP STATE PERSISTENCE =====
   // Load state dari file saat startup (setelah serial port terbuka)
   await loadStateFromFile(broadcast, io);
   await restoreBillingSessionLinks();
+  await recoverBillingSessions(broadcast, io);
 
   // ===== SETUP BROADCAST LOOP =====
   // Broadcast setiap X interval jika ada relay yang aktif
@@ -123,12 +148,16 @@ const io = new Server(httpServer, {
   // ===== GRACEFUL SHUTDOWN =====
   process.on("SIGINT", () => {
     console.log("\n=> Server shutting down...");
+    clearInterval(authorizationSyncTimer);
+    stopSyncWorker();
     saveStateToFile();
     process.exit(0);
   });
 
   process.on("SIGTERM", () => {
     console.log("\n=> Server shutting down...");
+    clearInterval(authorizationSyncTimer);
+    stopSyncWorker();
     saveStateToFile();
     process.exit(0);
   });

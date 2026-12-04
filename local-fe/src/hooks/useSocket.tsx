@@ -22,6 +22,7 @@ const useSocket = (socketUrl: string) => {
       timeout: 10000,                 // 10s connection timeout
       autoConnect: true,
       forceNew: false,
+      withCredentials: true,
     })
 
     socketInstance.on('connect', () => {

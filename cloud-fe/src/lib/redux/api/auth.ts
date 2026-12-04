@@ -1,55 +1,44 @@
-import { ApiResponseSuccess } from '@/utils/interface'
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
 
-interface LoginRequest {
-  email: string
-  password: string
-  expectedRole: 'admin' | 'employee'
-}
-
-interface LoginResponse {
-  token: string;
-  user: {
-    id: string;
-    name: string;
-    email: string;
-    role: 'admin' | 'employee';
-    isActive: boolean;
-  };
-};
-
-
-interface RegisterRequest {
+export interface CloudAuthUser {
+  id: string
+  globalUserId: string | null
+  organizationId: string | null
   name: string
   email: string
-  password: string
+  role: 'admin' | 'employee'
+  isActive: boolean
 }
 
-interface RegisterResponse {
+interface SuccessEnvelope<T> {
+  status: 'success'
   message: string
+  data: T
+  meta: Record<string, never>
 }
 
 export const authApi = createApi({
   reducerPath: 'auth',
   baseQuery: fetchBaseQuery({
-    baseUrl:
-      process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api',
+    baseUrl: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4040/api',
+    credentials: 'include',
   }),
   endpoints: (builder) => ({
-    login: builder.mutation<ApiResponseSuccess<LoginResponse>, LoginRequest>({
-      query: (payload) => ({
-        url: '/auth/login',
-        method: 'POST',
-        body: payload,
-      }),
+    login: builder.mutation<
+      SuccessEnvelope<{ user: CloudAuthUser }>,
+      { email: string; password: string }
+    >({
+      query: (body) => ({ url: '/auth/login', method: 'POST', body }),
     }),
-    register: builder.mutation<ApiResponseSuccess<RegisterResponse>, RegisterRequest>({
-      query: (payload) => ({
-        url: '/auth/register',
-        method: 'POST',
-        body: payload,
-      }),
+    me: builder.query<{ user: CloudAuthUser }, void>({
+      query: () => '/auth/me',
+      transformResponse: (response: SuccessEnvelope<{ user: CloudAuthUser }>) =>
+        response.data,
+    }),
+    logout: builder.mutation<{ loggedOut: boolean }, void>({
+      query: () => ({ url: '/auth/logout', method: 'POST' }),
     }),
   }),
 })
-export const { useLoginMutation, useRegisterMutation } = authApi
+
+export const { useLoginMutation, useMeQuery, useLogoutMutation } = authApi

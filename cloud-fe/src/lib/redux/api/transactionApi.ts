@@ -1,118 +1,151 @@
-import { ApiResponse, ApiResponseSuccess } from '@/utils/interface'
-import { createApi } from '@reduxjs/toolkit/query/react'
+import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
 import { Transaction } from '@shared-types/transaction'
-import { disabledRemoteBaseQuery } from './disabledRemoteBaseQuery'
+import { ApiResponseSuccess } from '@/utils/interface'
 
-
-
-export interface UpdateTransactionPaymentRequest {
-  paymentType?: 'tunai' | 'qris' | 'bb'
-  customerName?: string
+interface SalesReportEnvelope {
+  status: 'success'
+  message: string
+  data: {
+    transactions: Array<
+      Omit<Transaction, 'switch' | 'totalAmount' | 'payments'> & {
+        branchId: string
+        relayNumber: number
+        totalAmount: number | string
+        payments: Array<{
+          id: string
+          transactionId: string
+          paymentType: 'tunai' | 'qris'
+          amount: number | string
+          createdAt: string
+        }>
+      }
+    >
+  }
 }
 
-export interface SplitPaymentRequest {
-  payments: {
-    paymentType: 'tunai' | 'qris'
-    amount: number
-  }[]
-  customerName?: string
+export interface CloudTransactionQuery {
+  startDate?: string
+  endDate?: string
+  branchId?: string
+}
+
+const toIsoBoundary = (value: string, endExclusive: boolean): string => {
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value)
+  const date = new Date(dateOnly ? `${value}T00:00:00.000Z` : value)
+  if (!Number.isFinite(date.getTime())) {
+    return value
+  }
+  if (dateOnly && endExclusive) date.setUTCDate(date.getUTCDate() + 1)
+  return date.toISOString()
+}
+
+const defaultRange = (days: number): { startDate: string; endDate: string } => {
+  const end = new Date()
+  const start = new Date(end.getTime() - days * 24 * 60 * 60 * 1000)
+  return {
+    startDate: start.toISOString(),
+    endDate: end.toISOString(),
+  }
+}
+
+const buildReportUrl = (
+  query: CloudTransactionQuery | void,
+  fallbackDays = 30
+): string => {
+  const queryParams = query || {}
+  const fallback = defaultRange(fallbackDays)
+  const from = queryParams.startDate
+    ? toIsoBoundary(queryParams.startDate, false)
+    : fallback.startDate
+  const to = queryParams.endDate
+    ? toIsoBoundary(queryParams.endDate, true)
+    : fallback.endDate
+  const searchParams = new URLSearchParams({ from, to })
+  if (queryParams.branchId) searchParams.set('branchId', queryParams.branchId)
+  return `/reports/sales?${searchParams.toString()}`
+}
+
+const transformTransactions = (
+  response: SalesReportEnvelope,
+  query?: CloudTransactionQuery | void,
+  unpaidOnly = false
+): ApiResponseSuccess<Transaction[]> => {
+  const params = query || {}
+  const transactions = response.data.transactions
+    .filter(
+      (transaction) =>
+        !params.branchId || transaction.branchId === params.branchId
+    )
+    .map(
+      (transaction): Transaction => ({
+        ...transaction,
+        switch: transaction.relayNumber,
+        startTime: new Date(transaction.startTime),
+        endTime: new Date(transaction.endTime),
+        createdAt: new Date(transaction.createdAt),
+        updatedAt: new Date(transaction.updatedAt),
+        totalAmount: Number(transaction.totalAmount),
+        payments: (transaction.payments ?? []).map((payment) => ({
+          ...payment,
+          amount: Number(payment.amount),
+          createdAt: new Date(payment.createdAt),
+        })),
+      })
+    )
+    .filter(
+      (transaction) =>
+        !unpaidOnly ||
+        transaction.paymentStatus === 'unpaid' ||
+        transaction.paymentStatus === 'partial'
+    )
+  return {
+    status: 'success',
+    message: response.message,
+    data: transactions,
+  }
 }
 
 export const transactionApi = createApi({
   reducerPath: 'transactionApi',
-  baseQuery: disabledRemoteBaseQuery,
+  baseQuery: fetchBaseQuery({
+    baseUrl: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4040/api',
+    credentials: 'include',
+  }),
   tagTypes: ['Transaction'],
   endpoints: (builder) => ({
-
-
-    // Get all transactions with optional query params
     getTransactions: builder.query<
       ApiResponseSuccess<Transaction[]>,
-      { startDate?: string; endDate?: string; createBy?: string; userName?: string } | void
+      CloudTransactionQuery | void
     >({
-      query: (params) => {
-        if (!params) return '/transaction'
-        const queryParams = new URLSearchParams()
-        if (params.startDate) queryParams.append('startDate', params.startDate)
-        if (params.endDate) queryParams.append('endDate', params.endDate)
-        if (params.createBy) queryParams.append('createBy', params.createBy)
-        if (params.userName) queryParams.append('userName', params.userName)
-        const queryString = queryParams.toString()
-        return `/transaction${queryString ? `?${queryString}` : ''}`
-      },
+      query: (params) => buildReportUrl(params),
+      transformResponse: (response: SalesReportEnvelope, _meta, query) =>
+        transformTransactions(response, query),
       providesTags: ['Transaction'],
     }),
-
-    // Get transaction by ID
-    getTransactionById: builder.query<ApiResponse<Transaction>, string>({
-      query: (id) => `/transaction/${id}`,
-      providesTags: (result, error, id) => [{ type: 'Transaction', id }],
-    }),
-
-    // Get unpaid transactions (paymentType = 'bb')
-    getUnpaidTransactions: builder.query<ApiResponse<Transaction[]>, void>({
-      query: () => '/transaction/unpaid',
-      providesTags: ['Transaction'],
-    }),
-
-    // Get unsynced transactions
-    getUnsyncedTransactions: builder.query<ApiResponse<Transaction[]>, void>({
-      query: () => '/transaction/unsynced',
-      providesTags: ['Transaction'],
-    }),
-
-    // Update transaction payment
-    updateTransactionPayment: builder.mutation<
-      ApiResponse<Transaction>,
-      { id: string; data: UpdateTransactionPaymentRequest }
+    getUnpaidTransactions: builder.query<
+      ApiResponseSuccess<Transaction[]>,
+      { branchId?: string } | void
     >({
-      query: ({ id, data }) => ({
-        url: `/transaction/${id}/payment`,
-        method: 'PATCH',
-        body: data,
-      }),
-      invalidatesTags: (result, error, { id }) => [
-        { type: 'Transaction', id },
-        'Transaction',
-      ],
-    }),
-
-    // Process split payment
-    processSplitPayment: builder.mutation<
-      ApiResponse<{ success: boolean }>,
-      { id: string; data: SplitPaymentRequest }
-    >({
-      query: ({ id, data }) => ({
-        url: `/transaction/${id}/split-payment`,
-        method: 'POST',
-        body: data,
-      }),
-      invalidatesTags: (result, error, { id }) => [
-        { type: 'Transaction', id },
-        'Transaction',
-      ],
-    }),
-
-    // Sync transaction
-    syncTransaction: builder.mutation<ApiResponse<Transaction>, string>({
-      query: (id) => ({
-        url: `/transaction/sync/${id}`,
-        method: 'PATCH',
-      }),
-      invalidatesTags: (result, error, id) => [
-        { type: 'Transaction', id },
-        'Transaction',
-      ],
+      query: (params) =>
+        buildReportUrl(
+          {
+            ...defaultRange(365),
+            branchId: params ? params.branchId : undefined,
+          },
+          365
+        ),
+      transformResponse: (response: SalesReportEnvelope, _meta, query) =>
+        transformTransactions(
+          response,
+          query ? { branchId: query.branchId } : undefined,
+          true
+        ),
+      providesTags: ['Transaction'],
     }),
   }),
 })
 
 export const {
   useGetTransactionsQuery,
-  useGetTransactionByIdQuery,
   useGetUnpaidTransactionsQuery,
-  useGetUnsyncedTransactionsQuery,
-  useUpdateTransactionPaymentMutation,
-  useProcessSplitPaymentMutation,
-  useSyncTransactionMutation,
 } = transactionApi

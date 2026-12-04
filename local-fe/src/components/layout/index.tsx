@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import React, { useCallback, useEffect, useState } from 'react'
 import { useSelector } from 'react-redux'
+import { useLogoutMutation, useMeQuery } from '@/lib/redux/api/auth'
 
 interface NavItems {
   name: string
@@ -24,22 +25,31 @@ const Layout = ({ children, navItems }: LayoutProps) => {
   const router = useRouter()
   const { currentUser: user } = useSelector((state: RootState) => state.user)
   const { clearcurrentUserData } = useAppDispatch()
+  const { isLoading: isSessionLoading } = useMeQuery(undefined, {
+    refetchOnMountOrArgChange: true,
+  })
+  const [logout] = useLogoutMutation()
   
   const toggleSidebar = () => {
     setIsSidebarOpen(!isSidebarOpen)
   }
   const handleLogout = useCallback(() => {
+    void logout()
     clearcurrentUserData()
     router.push('/auth/signin')
-  }, [clearcurrentUserData, router])
+  }, [clearcurrentUserData, logout, router])
 
   useEffect(() => {
     // Now that PersistGate handles loading, this check is reliable.
     // If there's no user, redirect.
-    if ((!user || user.role !== 'employee') && pathname !== '/auth/signin') {
+    if (
+      !isSessionLoading &&
+      (!user || user.role !== 'employee') &&
+      pathname !== '/auth/signin'
+    ) {
       handleLogout()
     }
-  }, [user, router, pathname, handleLogout])
+  }, [user, router, pathname, handleLogout, isSessionLoading])
 
   const linkClass = useCallback(
     (activeRute: string) => {

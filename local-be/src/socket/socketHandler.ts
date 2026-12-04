@@ -2,30 +2,100 @@ import { ControlRelay, RelayData } from "@shared-types/index";
 import { getSafeDate } from "../../../shared/utils/getSafeDate";
 import { randomUUID } from "crypto";
 import { Server, Socket } from "socket.io";
+import { BUSINESS_TIMEZONE } from "../config/constants";
 import { logger } from "../services/logger";
 import {
-  handleRelayTimeout,
   saveStateToFile,
   sendRelay,
 } from "../services/relayService";
+import { scheduleRelayTimeout } from "../services/relayTimeout";
 import {
   clearRelayTimer,
   getRelayState,
+  getRelayStartRejection,
   resetRelay,
-  setRelayTimer,
   updateRelayState,
+  withRelayLocks,
 } from "../services/relayState";
 import { handleRelayOff } from "../services/transactionHelper";
 import { getPublicStateWithPayment } from "../utils/stateHelpers";
 import {
   activateBillingSession,
   cancelBillingSession,
+  markBillingSessionStopping,
   prepareBillingSession,
   transferBillingSession,
 } from "../services/billingPersistence";
+import {
+  AuthError,
+  authorizeLocalAction,
+  isLocalPrincipalBoundToInstallation,
+  LocalPrincipal,
+  verifyLocalSession,
+} from "../services/authService";
+
+const getSocketPrincipal = async (socket: Socket): Promise<LocalPrincipal> => {
+  const cookieHeader = socket.handshake.headers.cookie || "";
+  const tokenCookie = cookieHeader
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith("local_session="));
+  if (!tokenCookie) throw new Error("Authentication required.");
+  const token = decodeURIComponent(tokenCookie.slice("local_session=".length));
+  const principal = verifyLocalSession(token);
+  if (!(await isLocalPrincipalBoundToInstallation(principal))) {
+    throw new Error("Branch authorization failed.");
+  }
+  return principal;
+};
+
+export const isAllowedSocketOrigin = (
+  origin: string | undefined,
+  allowedOrigin: string
+): boolean => origin === allowedOrigin;
 
 export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
-  const controlRelay = async (data: ControlRelay) => {
+  io.use((socket, next) => {
+    void getSocketPrincipal(socket)
+      .then((principal) => {
+        socket.data.principal = principal;
+        next();
+      })
+      .catch(() => next(new Error("unauthorized")));
+  });
+
+  const retryCancelledRelayShutdown = (
+    tableId: string,
+    relayNumber: number,
+    sessionId: string
+  ): void => {
+    setTimeout(() => {
+      void withRelayLocks([tableId], async () => {
+        const current = getRelayState()[tableId];
+        if (current?.billingSessionId !== sessionId) return;
+        try {
+          await sendRelay(relayNumber, false);
+          resetRelay(tableId);
+          saveStateToFile();
+          broadcastFn();
+        } catch (error) {
+          logger.error(
+            `[Recovery] Retrying shutdown for cancelled relay ${relayNumber} failed:`,
+            error
+          );
+          retryCancelledRelayShutdown(tableId, relayNumber, sessionId);
+        }
+      }).catch((error) => {
+        logger.error(
+          `[Recovery] Cancelled relay shutdown retry failed for ${tableId}:`,
+          error
+        );
+        retryCancelledRelayShutdown(tableId, relayNumber, sessionId);
+      });
+    }, 5000);
+  };
+
+  const controlRelay = async (data: ControlRelay, requestingSocket?: Socket) => {
     const {
       // `relay` is the number, `location` is the type (ps, vip1, vip2)
       tableId,
@@ -65,6 +135,18 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
 
     // Handle local VIP-2 relays
     const allRelayState = getRelayState();
+    const currentSessionState = allRelayState[tableId];
+    if (on) {
+      const rejection = getRelayStartRejection(
+        currentSessionState,
+        Boolean(isExtension)
+      );
+      if (rejection) {
+        logger.warn(`[Relay] Refusing to start ${tableId}: ${rejection}`);
+        requestingSocket?.emit("relay_error", { tableId, error: rejection });
+        return;
+      }
+    }
     // The updateRelayState will create if not exists, so no need for a guard here.
     let hardwareSuccess = false;
     let preparedSession:
@@ -77,15 +159,10 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       // 1. Bersihkan timer lama jika ada
       clearRelayTimer(tableId);
       const key = tableId;
-      const currentState = allRelayState[key];
+      const currentState = currentSessionState;
       const now = new Date();
       const isExistingSession =
         on && isExtension && Boolean(currentState?.on);
-      if (isExistingSession && !currentState?.billingSessionId) {
-        throw new Error(
-          `Active relay ${tableId} has no persisted billing session.`
-        );
-      }
       const billingSessionId = on
         ? isExistingSession
           ? currentState!.billingSessionId!
@@ -131,15 +208,35 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
           paymentType: data.paymentType,
           paymentOption: data.paymentOption,
           cashierName: data.cashierName,
+          billingTimezone: isExistingSession
+            ? currentState?.billingTimezone ?? BUSINESS_TIMEZONE
+            : BUSINESS_TIMEZONE,
         };
         isNewSession = !isExistingSession;
         if (isNewSession) {
-          await prepareBillingSession(preparedSession);
+          const principal = requestingSocket?.data.principal as
+            | LocalPrincipal
+            | undefined;
+          await prepareBillingSession(
+            preparedSession,
+            principal?.globalUserId
+          );
           sessionPrepared = true;
         }
       }
 
       // 2. Kirim perintah ke hardware dengan retry
+      if (!on) {
+        try {
+          await markBillingSessionStopping(tableId);
+        } catch (error) {
+          logger.error(
+            `[Database] Could not mark billing session for ${tableId} as stopping:`,
+            error
+          );
+        }
+      }
+
       let retryCount = 0;
 
       while (retryCount < 3 && !hardwareSuccess) {
@@ -187,6 +284,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
           endTime: targetEndTime,
           billingSessionId: billingSessionId!,
           selectedPromoId,
+          billingTimezone: preparedSession!.billingTimezone,
         });
         await activateBillingSession({
           ...preparedSession!,
@@ -198,22 +296,23 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
           tableId,
           relay,
           location: "vip2",
-        });
+        }, isExistingSession);
       } else {
         // Relay dimatikan manual - use helper to calculate and save transaction
-        await handleRelayOff(key, relay, location || 'vip2');
+        await handleRelayOff(key, relay, location || 'vip2', () => {
+          saveStateToFile();
+          broadcastFn();
+        });
       }
 
       // 3. Jika ON dan ada durasi, set timer baru
       if (on && targetEndTime) {
-        const delay = Math.max(0, targetEndTime.getTime() - Date.now());
-
-        const timer = setTimeout(() => {
-          handleRelayTimeout(key, broadcastFn, io);
-        }, delay);
-
-        // Store timer in relayTimers map (not persisted to file)
-        setRelayTimer(key, timer);
+        scheduleRelayTimeout(
+          key,
+          targetEndTime.getTime(),
+          broadcastFn,
+          io
+        );
 
       } else if (on && finalDuration === Infinity) {
         // Open-ended duration for local VIP-2 relays - clear any existing timer and set endTime to null
@@ -245,16 +344,78 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
         }
       }
 
-      if (on && hardwareSuccess) {
+      if (on && hardwareSuccess && !isNewSession) {
         try {
           await sendRelay(relay, false);
+          updateRelayState(tableId, { on: false });
+          await handleRelayOff(tableId, relay, location || "vip2", () => {
+            saveStateToFile();
+            broadcastFn();
+          });
         } catch (recoveryError) {
-          logger.error(`[Recovery] Failed to turn off relay ${relay}:`, recoveryError);
+          logger.error(
+            `[Recovery] Failed to stop existing billing session on relay ${relay}:`,
+            recoveryError
+          );
+          if (getRelayState()[tableId]?.on) {
+            const retryAt = new Date(Date.now() + 5000);
+            updateRelayState(tableId, { endTime: retryAt });
+            scheduleRelayTimeout(
+              tableId,
+              retryAt.getTime(),
+              broadcastFn,
+              io
+            );
+          }
         }
-        resetRelay(tableId);
+        saveStateToFile();
+        broadcastFn();
+      } else if (on && hardwareSuccess) {
+        try {
+          await sendRelay(relay, false);
+          resetRelay(tableId);
+        } catch (recoveryError) {
+          logger.error(
+            `[Recovery] Failed to stop cancelled relay ${relay}:`,
+            recoveryError
+          );
+          const sessionId = getRelayState()[tableId]?.billingSessionId;
+          if (sessionId) {
+            retryCancelledRelayShutdown(tableId, relay, sessionId);
+          }
+        }
         saveStateToFile();
         broadcastFn();
       } else if (!on && hardwareSuccess) {
+        saveStateToFile();
+        broadcastFn();
+      } else if (!on && err.message?.includes("Hardware command failed")) {
+        logger.warn(
+          `[Recovery] Retrying shutdown for relay ${tableId} after command failure.`
+        );
+        try {
+          await sendRelay(relay, false);
+          updateRelayState(tableId, { on: false });
+          await handleRelayOff(tableId, relay, location || "vip2", () => {
+            saveStateToFile();
+            broadcastFn();
+          });
+        } catch (recoveryError) {
+          logger.error(
+            `[Recovery] Could not safely finalize relay ${relay}:`,
+            recoveryError
+          );
+          if (getRelayState()[tableId]?.on) {
+            const retryAt = new Date(Date.now() + 5000);
+            updateRelayState(tableId, { endTime: retryAt });
+            scheduleRelayTimeout(
+              tableId,
+              retryAt.getTime(),
+              broadcastFn,
+              io
+            );
+          }
+        }
         saveStateToFile();
         broadcastFn();
       } else if (err.message?.includes('Hardware command failed')) {
@@ -262,7 +423,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
         logger.warn(`[Recovery] Hardware command failed for relay ${tableId}, attempting state recovery...`);
         try {
           // Force hardware to safe state (OFF)
-          await sendRelay(relay, false).catch(() => { });
+          await sendRelay(relay, false);
           resetRelay(tableId);
           saveStateToFile();
           broadcastFn();
@@ -280,21 +441,98 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
 
 
   io.on("connection", (socket: Socket) => {
+    const principal = socket.data.principal as LocalPrincipal;
+
     // Listen untuk request initial state dari client
-    socket.on("request_initial_state", () => {
-      const state = getPublicStateWithPayment();
-      socket.emit('initial_state', state);
+    socket.on("request_initial_state", async () => {
+      try {
+        let canViewAllState = false;
+        try {
+          canViewAllState = await authorizeLocalAction(
+            principal,
+            "relay:control"
+          );
+        } catch (error) {
+          if (
+            !(error instanceof AuthError) ||
+            error.code !== "DEVICE_NOT_ENROLLED"
+          ) {
+            throw error;
+          }
+        }
+        if (canViewAllState) {
+          socket.emit("initial_state", getPublicStateWithPayment());
+          return;
+        }
+        if (await authorizeLocalAction(principal, "relay:control", true)) {
+          const ownActiveSessions = Object.fromEntries(
+            Object.entries(getPublicStateWithPayment()).filter(([tableId]) => {
+              const session = getRelayState()[tableId];
+              return session?.on && session.cashierName === principal.name;
+            })
+          );
+          socket.emit("initial_state", ownActiveSessions);
+          return;
+        }
+        socket.emit("relay_error", {
+          error: "Not authorized to view relay state.",
+        });
+      } catch (error) {
+        logger.error("[Socket] Initial state authorization failed:", error);
+        socket.emit("relay_error", {
+          error: "Relay state is unavailable.",
+        });
+      }
     });
 
     // Listen event kontrol dari client
     socket.on("control_relay", async (data: ControlRelay) => {
-      await controlRelay(data);
+      if (!data?.tableId || typeof data.on !== "boolean") {
+        return;
+      }
+      await withRelayLocks([data.tableId], async () => {
+        const current = getRelayState()[data.tableId];
+        const isSafeStop =
+          data.on === false &&
+          Boolean(current?.on) &&
+          current?.cashierName === principal.name;
+        const authorized = await authorizeLocalAction(
+          principal,
+          "relay:control",
+          isSafeStop
+        );
+        if (!authorized || (data.on === false && !isSafeStop)) {
+          socket.emit("relay_error", {
+            tableId: data.tableId,
+            error: "Not authorized to control this relay.",
+          });
+          return;
+        }
+        await controlRelay({ ...data, cashierName: principal.name }, socket);
+      }).catch((error) => {
+        logger.error("[Socket] Relay authorization or control failed:", error);
+        socket.emit("relay_error", {
+          tableId: data.tableId,
+          error: "Relay control could not be completed.",
+        });
+      });
     });
 
     socket.on(
       "transfer_table",
       async (data: { fromTableId: string; toTableId: string }) => {
         const { fromTableId, toTableId } = data;
+        if (typeof fromTableId !== "string" || typeof toTableId !== "string") {
+          return;
+        }
+        await withRelayLocks([fromTableId, toTableId], async () => {
+        if (!(await authorizeLocalAction(principal, "table:transfer"))) {
+          socket.emit("relay_error", {
+            tableId: fromTableId,
+            error: "Not authorized to transfer this table.",
+          });
+          return;
+        }
         const relayState = getRelayState();
 
         const fromData = relayState[fromTableId];
@@ -370,12 +608,12 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
               // Clear existing timer for destination if any
               clearRelayTimer(toTableId);
 
-              const timer = setTimeout(() => {
-                handleRelayTimeout(toTableId, broadcastFn, io);
-              }, remainingDuration);
-
-              // Use setRelayTimer for proper timer storage (not persisted to file)
-              setRelayTimer(toTableId, timer);
+              scheduleRelayTimeout(
+                toTableId,
+                endTime.getTime(),
+                broadcastFn,
+                io
+              );
 
               updateRelayState(toTableId, {
                 endTime: sourceData.endTime,
@@ -409,17 +647,32 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
             }
           }
         }
+        });
       },
     );
 
     // Listen event penyelesaian pembayaran dari client
-    socket.on("resolve_payment", (data: any) => {
-      const { key } = data; // Expecting key like 'vip2-1'
+    socket.on("resolve_payment", async (data: { key?: string }) => {
+      const key = typeof data?.key === "string" ? data.key : "";
       const relayState = getRelayState();
-      const r = relayState[key];
-      if (key && r) {
+      const current = relayState[key];
+      if (
+        key &&
+        current &&
+        (current.cashierName === principal.name || principal.role === "admin") &&
+        (await authorizeLocalAction(
+          principal,
+          "transaction:resolve",
+          Boolean(current.on)
+        ))
+      ) {
         saveStateToFile();
         broadcastFn();
+      } else if (key) {
+        socket.emit("relay_error", {
+          tableId: key,
+          error: "Not authorized to resolve this payment.",
+        });
       }
     });
 

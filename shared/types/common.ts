@@ -31,6 +31,7 @@ export interface RelayData {
     paymentType: PaymentType
     paymentOption: PaymentOption;
     cashierName: string;
+    billingTimezone?: string;
 }
 
 

@@ -3,6 +3,7 @@ import { useAppDispatch } from '@/hooks/useAppDispatch'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { useGetTransactionsQuery } from '@/lib/redux/api/transactionApi'
 import { RootState } from '@/lib/redux/store'
+import { useGetBranchesQuery } from '@/lib/redux/api/usersApi'
 import { toYYYYMMDD } from '@/utils/toYYYYMMDD'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
@@ -11,9 +12,14 @@ import { useSelector } from 'react-redux'
 const FinanceComponent = () => {
   const { currentUser: user } = useSelector((state: RootState) => state.user)
   const router = useRouter()
+  const [branchId, setBranchId] = useState('')
+  const { data: branches = [], isError: branchesError } = useGetBranchesQuery()
 
-  // Use RTK Query directly for transactions
-  const { data: paymentsResponse, isLoading, error } = useGetTransactionsQuery()
+  const {
+    data: paymentsResponse,
+    isLoading,
+    error,
+  } = useGetTransactionsQuery({ branchId: branchId || undefined })
 
   useErrorHandler(isLoading, error)
 
@@ -111,50 +117,48 @@ const FinanceComponent = () => {
           const daily = aggregatedData[dateString]
           // Use 'location' field from API (vip1, vip2, ps)
           const transactionLocation = tx.location?.toLowerCase() || 'vip2'
-          const paymentType = tx.paymentType
-          const amount = tx.totalAmount
+          const recordedPayments = tx.payments ?? []
+          const paidAmount = recordedPayments.reduce(
+            (sum, payment) => sum + payment.amount,
+            0
+          )
+          const paymentEntries =
+            recordedPayments.length > 0
+              ? [
+                  ...recordedPayments,
+                  ...(tx.paymentStatus !== 'paid' && paidAmount < tx.totalAmount
+                    ? [
+                        {
+                          paymentType: 'bb' as const,
+                          amount: tx.totalAmount - paidAmount,
+                        },
+                      ]
+                    : []),
+                ]
+              : [{ paymentType: tx.paymentType, amount: tx.totalAmount }]
 
-          // VIP 1
-          if (transactionLocation === 'vip1') {
-            if (paymentType === 'tunai') {
-              daily.vip1.tunai += amount
-              totals.vip1Tunai += amount
-            } else if (paymentType === 'qris') {
-              daily.vip1.qris += amount
-              totals.vip1Qris += amount
-            } else if (paymentType === 'bb') {
-              daily.vip1.bb += amount
-              totals.vip1Bb += amount
+          for (const payment of paymentEntries) {
+            const amount = payment.amount
+            const paymentType = payment.paymentType
+            if (transactionLocation === 'vip1') {
+              daily.vip1[paymentType] += amount
+              if (paymentType === 'tunai') totals.vip1Tunai += amount
+              else if (paymentType === 'qris') totals.vip1Qris += amount
+              else totals.vip1Bb += amount
+            } else if (transactionLocation === 'vip2') {
+              daily.vip2[paymentType] += amount
+              if (paymentType === 'tunai') totals.vip2Tunai += amount
+              else if (paymentType === 'qris') totals.vip2Qris += amount
+              else totals.vip2Bb += amount
+            } else if (transactionLocation === 'ps') {
+              daily.ps[paymentType] += amount
+              if (paymentType === 'tunai') totals.productTunai += amount
+              else if (paymentType === 'qris') totals.productQris += amount
+              else totals.productBb += amount
             }
           }
-          // VIP 2
-          else if (transactionLocation === 'vip2') {
-            if (paymentType === 'tunai') {
-              daily.vip2.tunai += amount
-              totals.vip2Tunai += amount
-            } else if (paymentType === 'qris') {
-              daily.vip2.qris += amount
-              totals.vip2Qris += amount
-            } else if (paymentType === 'bb') {
-              daily.vip2.bb += amount
-              totals.vip2Bb += amount
-            }
-          }
-          // PS (PlayStation)
-          else if (transactionLocation === 'ps') {
-            if (paymentType === 'tunai') {
-              daily.ps.tunai += amount
-              totals.productTunai += amount
-            } else if (paymentType === 'qris') {
-              daily.ps.qris += amount
-              totals.productQris += amount
-            } else if (paymentType === 'bb') {
-              daily.ps.bb += amount
-              totals.productBb += amount
-            }
-          }
-          daily.total += amount
-          totals.grandTotal += amount
+          daily.total += tx.totalAmount
+          totals.grandTotal += tx.totalAmount
         }
       })
     }
@@ -168,7 +172,9 @@ const FinanceComponent = () => {
       router.push(`/employee/transaction/${date}`)
       return
     }
-    router.push(`/admin/transaction/${date}`)
+    router.push(
+      `/admin/transaction/${date}${branchId ? `?branchId=${encodeURIComponent(branchId)}` : ''}`
+    )
   }
 
   const sortedDates = Object.keys(dailyData).sort(
@@ -194,6 +200,24 @@ const FinanceComponent = () => {
       <h1 className="text-accent-silver mb-8 text-center text-4xl font-bold">
         Data Pemasukan
       </h1>
+      <label className="mb-6 flex max-w-md flex-col gap-2 text-sm text-gray-300">
+        Cabang laporan
+        <select
+          className="rounded border border-gray-600 bg-gray-800 p-2 text-white"
+          value={branchId}
+          onChange={(event) => setBranchId(event.target.value)}
+        >
+          <option value="">Semua cabang</option>
+          {branches.map((branch) => (
+            <option key={branch.id} value={branch.id}>
+              {branch.code} — {branch.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {branchesError && (
+        <p className="mb-4 text-red-300">Gagal memuat daftar cabang.</p>
+      )}
 
       <div className="mb-8 flex flex-wrap gap-6">
         {weeklyTotals.vip1Tunai > 0 && (

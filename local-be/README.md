@@ -13,10 +13,45 @@ npm start
 On the first startup after this migration, the backend imports the existing
 `data/relay-state.json` into PostgreSQL once and keeps the file unchanged.
 Active relay sessions, completed transactions, and payments are then stored in
-PostgreSQL. The focused persistence test uses the configured local database:
+PostgreSQL. Pricing and billing-rule snapshots are recorded at session start.
+Each explicit time extension records a separate pricing revision; the latest
+revision continues to apply to the full elapsed session, matching the existing
+extension calculation behavior. The business timezone defaults to
+`Asia/Makassar` and can be set with `BUSINESS_TIMEZONE`.
+The additive migration backfills existing sessions from their currently stored
+snapshot; it does not reconstruct pricing revisions that were never persisted.
+Existing transactions are left unchanged.
+
+## Development authentication
+
+Local development settings and secrets belong in the ignored `local-be/.env`
+file. The backend requires a Local session secret, the Cloud RSA public key, a
+32-byte device-encryption key, and `CLOUD_API_URL`; it refuses to start when
+these settings are missing or invalid. Keep Local and Cloud signing secrets
+different. Never copy generated values into `.env.example`.
+
+The development frontends use `http://localhost:3000` and
+`http://localhost:3030`; Local and Cloud APIs use ports 4000 and 4040. Local
+HTTP development still uses HttpOnly, SameSite cookies and signed authorization
+assertions. Production deployment will require HTTPS and secure cookies.
+Socket.IO accepts only the exact configured `LOCAL_FE_ORIGIN`; missing or
+different Origin headers are rejected. Logging out increments the account's
+Local session epoch, invalidating all its active Local sessions while preserving
+the Cloud authorization epoch.
+
+Migration `005_local_session_revocation.sql` adds the Local session epoch. It is
+applied by the Local migration runner at startup and does not change existing
+password verifiers or Cloud authorization grants.
+
+## Database tests
+
+The persistence integration test is skipped unless `PGDATABASE` explicitly
+names an isolated database matching `api_relay_*_test`. Use
+`api_relay_local_auth_test` for Local tests. Never run database tests against
+`api_relay_auth` or another operational development database.
 
 ```bash
-npm test
+PGDATABASE=api_relay_local_auth_test npm test
 ```
 
 ## 1. Setup Port USB Persisten (Ubuntu/Linux)

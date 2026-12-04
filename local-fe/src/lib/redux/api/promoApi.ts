@@ -1,52 +1,18 @@
 import { ApiResponseSuccess } from '@/utils/interface'
 import { createApi } from '@reduxjs/toolkit/query/react'
 import { Promo } from '@shared-types/index';
-import { disabledRemoteBaseQuery } from './disabledRemoteBaseQuery'
-
-
-
+import { localBaseQuery } from './localBaseQuery'
 
 export const promoApi = createApi({
     reducerPath: 'promoApi',
-    baseQuery: disabledRemoteBaseQuery,
+    baseQuery: localBaseQuery,
     tagTypes: ['Promo'],
     endpoints: (builder) => ({
-        // Promos
         getPromos: builder.query<ApiResponseSuccess<Promo[]>, void>({
-            query: () => '/api/promos',
+            query: () => '/promos',
             providesTags: ['Promo'],
-        }),
-        updatePromo: builder.mutation<Promo, { id: string; data: Partial<Promo> }>({
-            query: ({ id, data }) => ({
-                url: `/api/promos/${id}`,
-                method: 'PATCH',
-                body: data,
-            }),
-            invalidatesTags: (result, error, { id }) => [{ type: 'Promo', id }, 'Promo'],
-        }),
-
-        // Promo Mutations
-        upsertPromo: builder.mutation<Promo, Partial<Promo>>({
-            query: (payload) => ({
-                url: '/api/promos',
-                method: 'POST',
-                body: payload,
-            }),
-            invalidatesTags: ['Promo'],
-        }),
-        deletePromo: builder.mutation<void, string>({
-            query: (id) => ({
-                url: `/api/promos/${id}`,
-                method: 'DELETE',
-            }),
-            invalidatesTags: ['Promo'],
         }),
     })
 })
 
-export const {
-    useGetPromosQuery,
-    useUpsertPromoMutation,
-    useUpdatePromoMutation,
-    useDeletePromoMutation,
-} = promoApi
+export const { useGetPromosQuery } = promoApi

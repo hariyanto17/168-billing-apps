@@ -2,17 +2,60 @@ import { createHash, randomUUID } from "crypto";
 import { existsSync, readFileSync } from "fs";
 import { PoolClient } from "pg";
 import { RelayData, PaymentOption, PaymentType } from "@shared-types/common";
-import { STATE_FILE } from "../config/constants";
+import { BUSINESS_TIMEZONE, STATE_FILE } from "../config/constants";
 import { pool } from "../db/pool";
 import { calculateFinalPayment } from "./priceCalculator";
+import { enqueueTransactionSnapshot } from "./transactionOutbox";
 import { getRelayState, updateRelayState } from "./relayState";
 
 type RelayRecord = Omit<RelayData, "timer">;
+
+type PaymentSnapshot = {
+  pricingTiers: RelayRecord["pricingTiers"];
+  promos: RelayRecord["promos"];
+  selectedPromoId: string | null;
+};
 
 type PersistedRelayData = RelayRecord & {
   billingSessionId: string;
   selectedPromoId?: string | null;
 };
+
+interface BillingSessionForFinalization {
+  id: string;
+  table_id: string;
+  relay_number: number;
+  location: "vip2";
+  cashier_name: string;
+  customer_name: string;
+  payment_type: PaymentType;
+  payment_option: PaymentOption;
+  pricing_snapshot: PaymentSnapshot;
+  billing_rule_snapshot: Record<string, unknown>;
+  started_at: Date;
+  organization_id: string | null;
+  branch_id: string | null;
+  device_id: string | null;
+  global_user_id: string | null;
+  configuration_release_id: string | null;
+}
+
+export interface RecoverableBillingSession {
+  id: string;
+  table_id: string;
+  relay_number: number;
+  location: "vip2";
+  status: "starting" | "active" | "stopping";
+  cashier_name: string;
+  customer_name: string;
+  payment_type: PaymentType;
+  payment_option: PaymentOption;
+  selected_promo_id: string | null;
+  pricing_snapshot: PaymentSnapshot;
+  billing_rule_snapshot: Record<string, unknown>;
+  started_at: Date;
+  scheduled_end_at: Date | null;
+}
 
 interface LegacyRelayRecord {
   on?: unknown;
@@ -36,6 +79,7 @@ const BILLING_RULE_SNAPSHOT = {
   billingBlockMinutes: 10,
   roundingIncrement: 1000,
   roundingMode: "ceil",
+  businessTimezone: BUSINESS_TIMEZONE,
 };
 
 const getPaymentSnapshot = (relay: RelayRecord) => ({
@@ -109,19 +153,55 @@ const writeRelayState = async (
 };
 
 export const prepareBillingSession = async (
-  relay: PersistedRelayData
+  relay: PersistedRelayData,
+  globalUserId?: string | null
 ): Promise<void> => {
   const paymentSnapshot = getPaymentSnapshot(relay);
   const startTime = relay.startTime;
 
   await withTransaction(async (client) => {
+    let identity: {
+      organizationId: string;
+      branchId: string;
+      deviceId: string;
+      globalUserId: string;
+    } | null = null;
+    if (globalUserId) {
+      const installation = await client.query<{
+        organization_id: string | null;
+        branch_id: string | null;
+        device_id: string | null;
+        enrollment_status: string;
+      }>(
+        `SELECT organization_id, branch_id, device_id, enrollment_status
+         FROM local_installation WHERE id = 1 FOR SHARE`
+      );
+      const row = installation.rows[0];
+      if (
+        row?.enrollment_status !== "active" ||
+        !row.organization_id ||
+        !row.branch_id ||
+        !row.device_id
+      ) {
+        throw new Error("Cannot persist a billing session without an enrolled device.");
+      }
+      identity = {
+        organizationId: row.organization_id,
+        branchId: row.branch_id,
+        deviceId: row.device_id,
+        globalUserId,
+      };
+    }
+
     await client.query(
       `INSERT INTO billing_sessions (
          id, table_id, relay_number, location, status, cashier_name,
          customer_name, payment_type, payment_option, selected_promo_id,
-         pricing_snapshot, billing_rule_snapshot, started_at, scheduled_end_at
+         pricing_snapshot, billing_rule_snapshot, started_at, scheduled_end_at,
+         organization_id, branch_id, device_id, global_user_id
        )
-       VALUES ($1, $2, $3, $4, 'starting', $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+       VALUES ($1, $2, $3, $4, 'starting', $5, $6, $7, $8, $9, $10, $11,
+               $12, $13, $14, $15, $16, $17)`,
       [
         relay.billingSessionId,
         relay.tableId,
@@ -136,6 +216,23 @@ export const prepareBillingSession = async (
         BILLING_RULE_SNAPSHOT,
         startTime,
         relay.endTime,
+        identity?.organizationId ?? null,
+        identity?.branchId ?? null,
+        identity?.deviceId ?? null,
+        identity?.globalUserId ?? null,
+      ]
+    );
+    await client.query(
+      `INSERT INTO billing_session_pricing_revisions (
+         billing_session_id, revision, effective_at, reason,
+         pricing_snapshot, billing_rule_snapshot
+       )
+       VALUES ($1, 1, $2, 'session_start', $3, $4)`,
+      [
+        relay.billingSessionId,
+        startTime,
+        paymentSnapshot,
+        BILLING_RULE_SNAPSHOT,
       ]
     );
 
@@ -149,10 +246,54 @@ export const prepareBillingSession = async (
 };
 
 export const activateBillingSession = async (
-  relay: PersistedRelayData
+  relay: PersistedRelayData,
+  recordPricingRevision = false
 ): Promise<void> => {
   const paymentSnapshot = getPaymentSnapshot(relay);
   await withTransaction(async (client) => {
+    const current = await client.query<{
+      pricing_snapshot: Record<string, unknown>;
+      billing_rule_snapshot: Record<string, unknown>;
+      started_at: Date;
+    }>(
+      `SELECT pricing_snapshot, billing_rule_snapshot, started_at
+       FROM billing_sessions
+       WHERE id = $1 AND status IN ('starting', 'active')
+       FOR UPDATE`,
+      [relay.billingSessionId]
+    );
+    if (current.rowCount !== 1) {
+      throw new Error(
+        `Cannot activate missing or closed billing session ${relay.billingSessionId}.`
+      );
+    }
+
+    let activePricingSnapshot = current.rows[0].pricing_snapshot;
+    let activeBillingRuleSnapshot = current.rows[0].billing_rule_snapshot;
+    if (recordPricingRevision) {
+      const revision = await client.query<{ next_revision: number }>(
+        `SELECT COALESCE(MAX(revision), 0) + 1 AS next_revision
+         FROM billing_session_pricing_revisions
+         WHERE billing_session_id = $1`,
+        [relay.billingSessionId]
+      );
+      await client.query(
+        `INSERT INTO billing_session_pricing_revisions (
+           billing_session_id, revision, effective_at, reason,
+           pricing_snapshot, billing_rule_snapshot
+         )
+         VALUES ($1, $2, $3, 'extension', $4, $5)`,
+        [
+          relay.billingSessionId,
+          revision.rows[0].next_revision,
+          new Date(),
+          paymentSnapshot,
+          activeBillingRuleSnapshot,
+        ]
+      );
+      activePricingSnapshot = paymentSnapshot;
+    }
+
     const updated = await client.query(
       `UPDATE billing_sessions
        SET table_id = $2, relay_number = $3, location = $4, status = 'active',
@@ -172,10 +313,10 @@ export const activateBillingSession = async (
         relay.paymentType,
         relay.paymentOption,
         paymentSnapshot.selectedPromoId,
-        paymentSnapshot,
-        BILLING_RULE_SNAPSHOT,
+        activePricingSnapshot,
+        activeBillingRuleSnapshot,
         relay.endTime,
-        relay.startTime,
+        recordPricingRevision ? current.rows[0].started_at : relay.startTime,
       ]
     );
 
@@ -205,6 +346,24 @@ export const cancelBillingSession = async (
   });
 };
 
+export const markBillingSessionStopping = async (
+  tableId: string
+): Promise<void> => {
+  const sessionId = getRelayState()[tableId]?.billingSessionId;
+  if (!sessionId) return;
+
+  const result = await pool.query(
+    `UPDATE billing_sessions
+     SET status = 'stopping', stop_requested_at = COALESCE(stop_requested_at, NOW()),
+         updated_at = NOW()
+     WHERE id = $1 AND status IN ('starting', 'active', 'stopping')`,
+    [sessionId]
+  );
+  if (result.rowCount !== 1) {
+    throw new Error(`Could not mark billing session ${sessionId} as stopping.`);
+  }
+};
+
 export const completeBillingSession = async (
   tableId: string,
   endedAt = new Date()
@@ -214,59 +373,119 @@ export const completeBillingSession = async (
     throw new Error(`No persisted billing session found for table ${tableId}.`);
   }
 
-  const seconds = Math.max(
-    0,
-    Math.floor((endedAt.getTime() - relay.startTime.getTime()) / 1000)
-  );
-  const payment = calculateFinalPayment(relay, seconds);
-  const isPaid =
-    relay.paymentOption === "now" &&
-    (relay.paymentType === "tunai" || relay.paymentType === "qris");
   const transactionId = randomUUID();
 
   await withTransaction(async (client) => {
-    const session = await client.query(
-      `SELECT id FROM billing_sessions
+    const result = await client.query<BillingSessionForFinalization>(
+      `SELECT id, table_id, relay_number, location, cashier_name,
+              customer_name, payment_type, payment_option,
+              pricing_snapshot, billing_rule_snapshot, started_at,
+              organization_id, branch_id, device_id, global_user_id,
+              configuration_release_id
+       FROM billing_sessions
        WHERE id = $1 AND status IN ('starting', 'active', 'stopping')
        FOR UPDATE`,
       [relay.billingSessionId]
     );
-    if (session.rowCount !== 1) {
+    if (result.rowCount !== 1) {
+      const completed = await client.query(
+        `SELECT id FROM billing_sessions
+         WHERE id = $1 AND status = 'completed'`,
+        [relay.billingSessionId]
+      );
+      if (completed.rowCount === 1) {
+        return;
+      }
       throw new Error(
         `Billing session ${relay.billingSessionId} is missing or already closed.`
       );
     }
+    const session = result.rows[0];
+    const snapshot = session.pricing_snapshot;
+    if (
+      !snapshot ||
+      !Array.isArray(snapshot.pricingTiers) ||
+      !Array.isArray(snapshot.promos)
+    ) {
+      throw new Error(
+        `Billing session ${session.id} has an invalid pricing snapshot.`
+      );
+    }
+
+    const seconds = Math.max(
+      0,
+      Math.floor((endedAt.getTime() - session.started_at.getTime()) / 1000)
+    );
+    const payment = calculateFinalPayment(
+      {
+        startTime: session.started_at,
+        pricingTiers: snapshot.pricingTiers,
+        promos: snapshot.promos,
+        selectedPromoId: snapshot.selectedPromoId,
+        billingRuleSnapshot: session.billing_rule_snapshot,
+      },
+      seconds
+    );
+    const isPaid =
+      session.payment_option === "now" &&
+      (session.payment_type === "tunai" ||
+        session.payment_type === "qris");
+    const relayForState: RelayRecord = {
+      ...relay,
+      tableId: session.table_id,
+      relay: session.relay_number,
+      location: session.location,
+      startTime: session.started_at,
+      pricingTiers: snapshot.pricingTiers,
+      promos: snapshot.promos,
+      selectedPromoId: snapshot.selectedPromoId,
+      billingTimezone:
+        typeof session.billing_rule_snapshot.businessTimezone === "string"
+          ? session.billing_rule_snapshot.businessTimezone
+          : BUSINESS_TIMEZONE,
+      paymentType: session.payment_type,
+      paymentOption: session.payment_option,
+      cashierName: session.cashier_name,
+      customerName: session.customer_name,
+    };
 
     const inserted = await client.query(
       `INSERT INTO transactions (
          id, billing_session_id, table_id, relay_number, location,
          cashier_name, customer_name, start_time, end_time, duration_seconds,
          payment_type, payment_option, payment_status, pricing_type, promo_id,
-         total_amount, pricing_snapshot, billing_rule_snapshot
+         total_amount, pricing_snapshot, billing_rule_snapshot,
+         organization_id, branch_id, device_id, global_user_id,
+         configuration_release_id
        )
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
-               $14, $15, $16, $17, $18)
+               $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
        ON CONFLICT (billing_session_id) DO NOTHING
-       RETURNING id`,
+       RETURNING id, created_at, updated_at`,
       [
         transactionId,
-        relay.billingSessionId,
-        relay.tableId,
-        relay.relay,
-        relay.location,
-        relay.cashierName,
-        relay.customerName ?? "org",
-        relay.startTime,
+        session.id,
+        session.table_id,
+        session.relay_number,
+        session.location,
+        session.cashier_name,
+        session.customer_name,
+        session.started_at,
         endedAt,
         seconds,
-        relay.paymentType,
-        relay.paymentOption,
+        session.payment_type,
+        session.payment_option,
         isPaid ? "paid" : "unpaid",
         payment.pricingType,
-        getPaymentSnapshot(relay).selectedPromoId,
+        snapshot.selectedPromoId,
         payment.amount,
-        getPaymentSnapshot(relay),
-        BILLING_RULE_SNAPSHOT,
+        snapshot,
+        session.billing_rule_snapshot,
+        session.organization_id,
+        session.branch_id,
+        session.device_id,
+        session.global_user_id,
+        session.configuration_release_id,
       ]
     );
 
@@ -274,8 +493,12 @@ export const completeBillingSession = async (
       await client.query(
         `INSERT INTO payments (id, transaction_id, payment_type, amount)
          VALUES ($1, $2, $3, $4)`,
-        [randomUUID(), transactionId, relay.paymentType, payment.amount]
+        [randomUUID(), transactionId, session.payment_type, payment.amount]
       );
+    }
+
+    if (inserted.rowCount === 1) {
+      await enqueueTransactionSnapshot(client, transactionId, endedAt);
     }
 
     await client.query(
@@ -283,11 +506,11 @@ export const completeBillingSession = async (
        SET status = 'completed', ended_at = $2, duration_seconds = $3,
            total_amount = $4, updated_at = NOW()
        WHERE id = $1`,
-      [relay.billingSessionId, endedAt, seconds, payment.amount]
+      [session.id, endedAt, seconds, payment.amount]
     );
     await writeRelayState(
       client,
-      { ...relay, on: false, endTime: null },
+      { ...relayForState, on: false, endTime: null },
       null,
       "vacant"
     );
@@ -504,3 +727,17 @@ export const restoreBillingSessionLinks = async (): Promise<void> => {
     }
   }
 };
+
+export const getRecoverableBillingSessions =
+  async (): Promise<RecoverableBillingSession[]> => {
+    const result = await pool.query<RecoverableBillingSession>(
+      `SELECT id, table_id, relay_number, location, status, cashier_name,
+              customer_name, payment_type, payment_option, selected_promo_id,
+              pricing_snapshot, billing_rule_snapshot, started_at,
+              scheduled_end_at
+       FROM billing_sessions
+       WHERE status IN ('starting', 'active', 'stopping')
+       ORDER BY started_at`
+    );
+    return result.rows;
+  };

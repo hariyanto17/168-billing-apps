@@ -7,8 +7,59 @@ export const DEFAULT_CUSTOMER_NAME = null; // Must be provided when turning on r
 let relayState: Record<string, Omit<RelayData, 'timer'> & { timer?: never }> = {};
 // In-memory timers, not persisted
 const relayTimers: Record<string, NodeJS.Timeout | null> = {};
+const relayOperationTails = new Map<string, Promise<void>>();
 
 export const getRelayState = (): Record<string, Omit<RelayData, 'timer'>> => relayState;
+
+export const getRelayStartRejection = (
+  relay: Omit<RelayData, "timer"> | undefined,
+  isExtension: boolean
+): string | null => {
+  if (relay?.billingSessionId && !relay.on) {
+    return "Previous billing session is still being finalized. Please retry shortly.";
+  }
+  if (relay?.on && !isExtension) {
+    return "Relay is already active. Use the extension action to add time.";
+  }
+  if (isExtension && !relay?.on) {
+    return "Cannot extend an inactive relay.";
+  }
+  if (isExtension && !relay?.billingSessionId) {
+    return "Active relay has no persisted billing session.";
+  }
+  return null;
+};
+
+export const withRelayLocks = async <T>(
+  keys: string[],
+  operation: () => Promise<T>
+): Promise<T> => {
+  const orderedKeys = [...new Set(keys)].sort();
+  let release = (): void => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const predecessors = orderedKeys.map(
+    (key) => relayOperationTails.get(key) ?? Promise.resolve()
+  );
+  const tail = Promise.all(predecessors).then(() => gate);
+
+  for (const key of orderedKeys) {
+    relayOperationTails.set(key, tail);
+  }
+  await Promise.all(predecessors);
+
+  try {
+    return await operation();
+  } finally {
+    release();
+    for (const key of orderedKeys) {
+      if (relayOperationTails.get(key) === tail) {
+        relayOperationTails.delete(key);
+      }
+    }
+  }
+};
 
 export const getRelay = (key: string): RelayData | null => {
   if (!relayState[key]) return null;

@@ -1,55 +1,166 @@
-import { createApi } from '@reduxjs/toolkit/query/react'
-import { disabledRemoteBaseQuery } from './disabledRemoteBaseQuery'
+import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
+
+export interface Branch {
+  id: string
+  code: string
+  name: string
+  businessTimezone: string
+}
+
+export interface UserGrant {
+  branchId: string
+  role: 'admin' | 'employee'
+  permissions: string[]
+  active: boolean
+}
 
 export interface User {
   id: string
-  uid: string
-  email: string
   name: string
+  email: string
   role: 'admin' | 'employee'
   isActive: boolean
-  createdAt: string
-  updatedAt: string
+  activationStatus: 'legacy' | 'pending' | 'active'
+  revision: number
+  grants: UserGrant[]
 }
 
-export interface UpsertUserRequest {
-  uid: string
-  email: string
+export interface UserMutationRequest {
   name: string
+  email: string
   role: 'admin' | 'employee'
+  permissions: string[]
+  branchIds: string[]
+  isActive: boolean
+}
+
+export interface Device {
+  id: string
+  branchId: string
+  branchCode: string
+  branchName: string
+  label: string
+  status: 'pending' | 'active' | 'revoked'
+  createdAt: string
+  lastSeenAt: string | null
+  syncNodeId: string
+}
+
+interface SuccessEnvelope<T> {
+  status: 'success'
+  message: string
+  data: T
+  meta: Record<string, never>
 }
 
 export const usersApi = createApi({
   reducerPath: 'usersApi',
-  baseQuery: disabledRemoteBaseQuery,
-  tagTypes: ['User'],
+  baseQuery: fetchBaseQuery({
+    baseUrl: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4040/api',
+    credentials: 'include',
+  }),
+  tagTypes: ['User', 'Branch', 'Device'],
   endpoints: (builder) => ({
-    // Verify user by uid
-    verifyUser: builder.query<User, string>({
-      query: (uid) => `/api/users/${uid}/verify`,
+    getBranches: builder.query<Branch[], void>({
+      query: () => '/auth/branches',
+      transformResponse: (response: SuccessEnvelope<Branch[]>) => response.data,
+      providesTags: ['Branch'],
     }),
-
-    // Get all users
     getAllUsers: builder.query<User[], void>({
-      query: () => '/api/users',
+      query: () => '/auth/users',
+      transformResponse: (response: SuccessEnvelope<User[]>) => response.data,
       providesTags: ['User'],
     }),
-
-    // Upsert user (create or update)
-    upsertUser: builder.mutation<User, UpsertUserRequest>({
-      query: (payload) => ({
-        url: `/api/users/${payload.uid}`,
-        method: 'PATCH',
-        body: payload,
-      }),
+    createUser: builder.mutation<
+      {
+        id: string
+        activationToken: string
+        activationExpiresInMinutes: number
+      },
+      UserMutationRequest & { activationBranchId: string }
+    >({
+      query: (body) => ({ url: '/auth/users', method: 'POST', body }),
+      transformResponse: (
+        response: SuccessEnvelope<{
+          id: string
+          activationToken: string
+          activationExpiresInMinutes: number
+        }>
+      ) => response.data,
       invalidatesTags: ['User'],
+    }),
+    updateUser: builder.mutation<
+      User,
+      { globalUserId: string; user: UserMutationRequest }
+    >({
+      query: ({ globalUserId, user }) => ({
+        url: `/auth/users/${globalUserId}`,
+        method: 'PATCH',
+        body: user,
+      }),
+      transformResponse: (response: SuccessEnvelope<User>) => response.data,
+      invalidatesTags: ['User'],
+    }),
+    resetUserPassword: builder.mutation<
+      { activationToken: string; activationExpiresInMinutes: number },
+      { globalUserId: string; branchId: string }
+    >({
+      query: ({ globalUserId, branchId }) => ({
+        url: `/auth/users/${globalUserId}/password-reset`,
+        method: 'POST',
+        body: { branchId },
+      }),
+      transformResponse: (
+        response: SuccessEnvelope<{
+          activationToken: string
+          activationExpiresInMinutes: number
+        }>
+      ) => response.data,
+    }),
+    createDeviceEnrollment: builder.mutation<
+      { enrollmentCode: string; expiresInMinutes: number },
+      { branchId: string }
+    >({
+      query: (body) => ({
+        url: '/auth/devices/enrollment',
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (
+        response: SuccessEnvelope<{
+          enrollmentCode: string
+          expiresInMinutes: number
+        }>
+      ) => response.data,
+    }),
+    getDevices: builder.query<Device[], void>({
+      query: () => '/auth/devices',
+      transformResponse: (response: SuccessEnvelope<Device[]>) => response.data,
+      providesTags: ['Device'],
+    }),
+    revokeDevice: builder.mutation<
+      { id: string; status: 'revoked' },
+      { deviceId: string }
+    >({
+      query: ({ deviceId }) => ({
+        url: `/auth/devices/${deviceId}/revoke`,
+        method: 'POST',
+      }),
+      transformResponse: (
+        response: SuccessEnvelope<{ id: string; status: 'revoked' }>
+      ) => response.data,
+      invalidatesTags: ['Device'],
     }),
   }),
 })
 
 export const {
-  useVerifyUserQuery,
-  useLazyVerifyUserQuery,
+  useGetBranchesQuery,
   useGetAllUsersQuery,
-  useUpsertUserMutation,
+  useCreateUserMutation,
+  useUpdateUserMutation,
+  useResetUserPasswordMutation,
+  useCreateDeviceEnrollmentMutation,
+  useGetDevicesQuery,
+  useRevokeDeviceMutation,
 } = usersApi

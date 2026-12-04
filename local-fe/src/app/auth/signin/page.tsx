@@ -40,7 +40,6 @@ const SignIn = () => {
       const loginResponse = await login({
         email: values.email,
         password: values.password,
-        expectedRole: 'employee',
       }).unwrap()
 
       const userData = loginResponse.data.user

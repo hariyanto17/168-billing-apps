@@ -110,6 +110,11 @@ const UnpaidCard = ({
       return
     }
 
+    if (paymentMethod === 'bb') {
+      showErrorAlert('Pilih Tunai atau QRIS untuk memproses pembayaran')
+      return
+    }
+
     try {
       await updatePayment({
         id: transaction.id,

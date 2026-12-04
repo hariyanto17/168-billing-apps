@@ -1,262 +1,267 @@
 'use client'
 
-import React, { useMemo, useState } from 'react'
-import Input from '@/components/input'
 import Button from '@/components/button'
-import { useAppDispatch } from '@/hooks/useAppDispatch'
+import Input from '@/components/input'
 import {
-  useGetPromosQuery,
-  useUpsertPromoMutation,
-  useUpdatePromoMutation,
-  useDeletePromoMutation,
-} from '@/lib/redux/api/promoApi'
-import { CreatePromoDto, Promo } from '@shared-types/promo'
+  useGetLatestConfigurationQuery,
+  usePublishConfigurationMutation,
+} from '@/lib/redux/api/configurationApi'
+import { useGetBranchesQuery } from '@/lib/redux/api/usersApi'
+import { Promo } from '@shared-types/promo'
+import { FormEvent, useEffect, useState } from 'react'
 
 const PromoManagement = () => {
-  const { data: promosResponse, isLoading: loading } = useGetPromosQuery()
-  const [upsertPromo] = useUpsertPromoMutation()
-  const [updatePromo] = useUpdatePromoMutation()
-  const [deletePromo] = useDeletePromoMutation()
+  const { data: branches = [], isLoading: loadingBranches, isError: branchesError } =
+    useGetBranchesQuery()
+  const [branchId, setBranchId] = useState('')
+  const {
+    currentData: release,
+    isFetching: loadingRelease,
+    isError: releaseError,
+  } = useGetLatestConfigurationQuery(branchId, { skip: !branchId })
+  const [publishConfiguration, { isLoading: isPublishing }] =
+    usePublishConfigurationMutation()
+  const [promos, setPromos] = useState<Promo[]>([])
+  const [form, setForm] = useState({ name: '', totalHour: '', price: '' })
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [notice, setNotice] = useState('')
 
-  const [newPromo, setNewPromo] = useState<CreatePromoDto>({
-    name: '',
-    totalHour: 0,
-    price: 0,
-  })
-  const [editingPromo, setEditingPromo] = useState<Promo | null>(null)
-  const { showSuccessAlert, showErrorAlert } = useAppDispatch()
+  useEffect(() => {
+    if (!branchId && branches.length) setBranchId(branches[0].id)
+  }, [branchId, branches])
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const { name, value } = e.target
-    setNewPromo((prev) => ({ ...prev, [name]: value }))
+  useEffect(() => {
+    setPromos(release?.configuration.promos ?? [])
+    setEditingId(null)
+    setForm({ name: '', totalHour: '', price: '' })
+  }, [branchId, release])
+
+  const resetForm = () => {
+    setEditingId(null)
+    setForm({ name: '', totalHour: '', price: '' })
   }
 
-  const handleCreatePromo = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!newPromo.name || !newPromo.totalHour || !newPromo.price) {
-      showErrorAlert('Semua field harus diisi.')
+  const handleSavePromo = (event: FormEvent) => {
+    event.preventDefault()
+    const name = form.name.trim()
+    const totalHour = Number(form.totalHour)
+    const price = Number(form.price)
+    if (
+      !name ||
+      !Number.isFinite(totalHour) ||
+      totalHour <= 0 ||
+      !Number.isFinite(price) ||
+      price < 0
+    ) {
+      setNotice('Isi nama, durasi positif, dan harga yang valid.')
       return
     }
 
+    const now = new Date().toISOString()
+    if (editingId) {
+      setPromos((current) =>
+        current.map((promo) =>
+          promo.id === editingId
+            ? { ...promo, name, totalHour, price, updatedAt: now }
+            : promo
+        )
+      )
+    } else {
+      setPromos((current) => [
+        ...current,
+        {
+          id: globalThis.crypto.randomUUID(),
+          name,
+          totalHour,
+          price,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ])
+    }
+    setNotice('')
+    resetForm()
+  }
+
+  const handlePublish = async () => {
+    if (!branchId) return
     try {
-      await upsertPromo({
-        name: newPromo.name,
-        totalHour: Number(newPromo.totalHour),
-        price: Number(newPromo.price),
+      const published = await publishConfiguration({
+        branchId,
+        configuration: {
+          pricingTiers: release?.configuration.pricingTiers ?? [],
+          promos,
+        },
       }).unwrap()
-      setNewPromo({ name: '', totalHour: 0, price: 0 })
-      showSuccessAlert('Promo berhasil ditambahkan!')
-    } catch (error) {
-      console.error('Error creating promo:', error)
-      showErrorAlert('Gagal menambahkan promo.')
+      setNotice(`Rilis konfigurasi #${published.version} berhasil dipublikasikan.`)
+    } catch {
+      setNotice('Gagal mempublikasikan konfigurasi promo.')
     }
   }
 
-  const handleDeletePromo = async (promoId: string) => {
-    if (!window.confirm('Apakah Anda yakin ingin menghapus promo ini?')) return
-
-    try {
-      await deletePromo(promoId).unwrap()
-      showSuccessAlert('Promo berhasil dihapus.')
-    } catch (error) {
-      console.error('Error deleting promo:', error)
-      showErrorAlert('Gagal menghapus promo.')
-    }
+  if (loadingBranches) return <p>Memuat cabang...</p>
+  if (branchesError) {
+    return <p className="text-red-300">Gagal memuat daftar cabang.</p>
   }
-
-  const handleUpdatePromo = async (promo: Promo) => {
-    try {
-      const { id, createdAt, updatedAt, ...promoData } = promo
-      await updatePromo({ id, data: promoData }).unwrap()
-      setEditingPromo(null)
-      showSuccessAlert('Promo berhasil diperbarui.')
-    } catch (error) {
-      console.error('Error updating promo:', error)
-      showErrorAlert('Gagal memperbarui promo.')
-    }
-  }
-
-  const promos = useMemo(() => promosResponse?.data || [], [promosResponse])
-
-  if (loading) {
-    return <div>Loading promos...</div>
+  if (!branches.length) {
+    return <p className="text-amber-300">Admin ini belum memiliki cabang.</p>
   }
 
   return (
-    <div className="container mx-auto p-4">
-      <h1 className="text-accent-silver mb-6 text-2xl font-bold">
-        Promo Management
-      </h1>
-
-      {/* Create Promo Form */}
-      <form onSubmit={handleCreatePromo} className="mb-8 rounded-lg border p-4">
-        <h2 className="text-accent-silver mb-4 text-xl font-semibold">
-          Tambah Promo Baru
-        </h2>
-        <div className="mb-6">
-          <p className="text-accent-silver text-sm">Promo untuk :</p>
-          {/* <div className="flex gap-2">
-            <div
-              className={`border-accent-silver text-accent-silver cursor-pointer rounded-xl border px-2 py-1 ${newPromo.promoCode === 'PS' ? 'bg-purple-500 text-white' : ''}`}
-              onClick={() =>
-                setNewPromo((prev) => ({ ...prev, promoCode: 'PS' }))
-              }
-            >
-              <span className="text-xs font-semibold">PS</span>
-            </div>
-            <div
-              className={`border-accent-silver text-accent-silver cursor-pointer rounded-xl border px-2 py-1 ${newPromo.promoCode === 'standard' ? 'bg-purple-500 text-white' : ''}`}
-              onClick={() =>
-                setNewPromo((prev) => ({ ...prev, promoCode: 'standard' }))
-              }
-            >
-              <span className="text-xs font-semibold">standard</span>
-            </div>
-            <div
-              className={`border-accent-silver text-accent-silver cursor-pointer rounded-xl border px-2 py-1 ${newPromo.promoCode === 'vip' ? 'bg-purple-500 text-white' : ''}`}
-              onClick={() =>
-                setNewPromo((prev) => ({ ...prev, promoCode: 'vip ' }))
-              }
-            >
-              <span className="text-xs font-semibold">VIP</span>
-            </div>
-          </div> */}
+    <div className="container mx-auto space-y-6 p-4">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-accent-silver text-2xl font-bold">
+            Promo Cabang
+          </h1>
+          <p className="mt-1 text-sm text-gray-400">
+            Promo diterbitkan sebagai bagian dari rilis konfigurasi baru.
+          </p>
         </div>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <label className="flex min-w-64 flex-col gap-1 text-sm text-gray-300">
+          Cabang
+          <select
+            className="rounded border border-gray-600 bg-gray-800 p-2 text-white"
+            value={branchId}
+            onChange={(event) => {
+              setNotice('')
+              setBranchId(event.target.value)
+            }}
+          >
+            {branches.map((branch) => (
+              <option key={branch.id} value={branch.id}>
+                {branch.code} — {branch.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      {releaseError && (
+        <p className="text-red-300">Gagal memuat rilis konfigurasi cabang.</p>
+      )}
+      {release && (
+        <p className="text-sm text-gray-400">
+          Rilis aktif: #{release.version} —{' '}
+          {new Date(release.publishedAt).toLocaleString('id-ID')}
+        </p>
+      )}
+
+      <form onSubmit={handleSavePromo} className="space-y-4 rounded-lg border p-4">
+        <h2 className="text-xl font-semibold text-white">
+          {editingId ? 'Edit Promo' : 'Tambah Promo'}
+        </h2>
+        <div className="grid gap-4 md:grid-cols-3">
           <Input
             label="Nama Promo"
             name="name"
-            value={newPromo.name}
-            onChange={handleInputChange}
+            value={form.name}
+            onChange={(event) =>
+              setForm((current) => ({ ...current, name: event.target.value }))
+            }
             placeholder="Contoh: Paket Begadang"
           />
           <Input
             label="Total Jam"
             name="totalHour"
             type="number"
-            value={newPromo.totalHour}
-            onChange={handleInputChange}
-            placeholder="Contoh: 3"
+            min="0.01"
+            step="0.01"
+            value={form.totalHour}
+            onChange={(event) =>
+              setForm((current) => ({
+                ...current,
+                totalHour: event.target.value,
+              }))
+            }
           />
           <Input
             label="Harga"
             name="price"
             type="number"
-            value={newPromo.price}
-            onChange={handleInputChange}
-            placeholder="Contoh: 35000"
+            min="0"
+            step="1"
+            value={form.price}
+            onChange={(event) =>
+              setForm((current) => ({ ...current, price: event.target.value }))
+            }
           />
         </div>
-        <Button type="submit">Tambah Promo</Button>
+        <div className="flex gap-3">
+          <Button type="submit">{editingId ? 'Simpan Promo' : 'Tambah Promo'}</Button>
+          {editingId && (
+            <Button type="button" onClick={resetForm} extraClasses="bg-gray-600">
+              Batal
+            </Button>
+          )}
+        </div>
       </form>
 
-      {/* Promo List */}
-      <div className="space-y-4">
-        <h2 className="text-accent-silver text-xl font-semibold">
-          Daftar Promo
-        </h2>
+      <section className="space-y-3">
+        <h2 className="text-xl font-semibold text-white">Daftar Promo</h2>
         {promos.map((promo) => (
-          <div key={promo.id} className="rounded-lg border p-4">
-            {editingPromo?.id === promo.id ? (
-              // Edit View
-              <div className="flex flex-col gap-4">
-                <Input
-                  label="Nama"
-                  value={editingPromo.name}
-                  onChange={(e) =>
-                    setEditingPromo({ ...editingPromo, name: e.target.value })
-                  }
-                />
-                <Input
-                  label="Total Jam"
-                  type="number"
-                  value={editingPromo.totalHour}
-                  onChange={(e) =>
-                    setEditingPromo({
-                      ...editingPromo,
-                      totalHour: Number(e.target.value),
-                    })
-                  }
-                />
-                <Input
-                  label="Harga"
-                  type="number"
-                  value={editingPromo.price}
-                  onChange={(e) =>
-                    setEditingPromo({
-                      ...editingPromo,
-                      price: Number(e.target.value),
-                    })
-                  }
-                />
-                <div className="flex gap-2">
-                  <Button onClick={() => handleUpdatePromo(editingPromo)}>
-                    Simpan
-                  </Button>
-                  <Button
-                    onClick={() => setEditingPromo(null)}
-                    className="bg-gray-500"
-                  >
-                    Batal
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              // Display View
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="font-bold text-white">{promo.name}</p>
-                  <p className="text-sm text-gray-300">
-                    {promo.totalHour} Jam - Rp{' '}
-                    {promo.price.toLocaleString('id-ID')}
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => setEditingPromo(promo)}
-                    aria-label="Update Produk"
-                    className="rounded-md border p-1 text-blue-500 hover:bg-blue-500/10"
-                  >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      strokeWidth="1.5"
-                      stroke="currentColor"
-                      className="h-4 w-4"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L6.832 19.82a4.5 4.5 0 01-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 011.13-1.897L16.863 4.487zm0 0L19.5 7.125"
-                      />
-                    </svg>
-                  </button>
-                  <button
-                    onClick={() => handleDeletePromo(promo.id)}
-                    aria-label="Hapus Produk"
-                    className="rounded-md border p-1 text-red-500 hover:bg-red-500/10"
-                  >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      strokeWidth="1.5"
-                      stroke="currentColor"
-                      className="h-4 w-4"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.134-2.033-2.134H8.033C6.91 2.75 6 3.704 6 4.884v.916m7.5 0a48.667 48.667 0 00-7.5 0"
-                      />
-                    </svg>
-                  </button>
-                </div>
-              </div>
-            )}
+          <div
+            key={promo.id}
+            className="flex flex-wrap items-center justify-between gap-4 rounded-lg border p-4"
+          >
+            <div>
+              <p className="font-bold text-white">{promo.name}</p>
+              <p className="text-sm text-gray-300">
+                {promo.totalHour} jam — Rp {promo.price.toLocaleString('id-ID')}
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                onClick={() => {
+                  setEditingId(promo.id)
+                  setForm({
+                    name: promo.name,
+                    totalHour: String(promo.totalHour),
+                    price: String(promo.price),
+                  })
+                }}
+              >
+                Edit
+              </Button>
+              <Button
+                type="button"
+                extraClasses="bg-red-700"
+                onClick={() => {
+                  setPromos((current) =>
+                    current.filter((item) => item.id !== promo.id)
+                  )
+                  if (editingId === promo.id) resetForm()
+                }}
+              >
+                Hapus
+              </Button>
+            </div>
           </div>
         ))}
+        {!promos.length && (
+          <p className="text-sm text-gray-400">Belum ada promo untuk cabang ini.</p>
+        )}
+      </section>
+
+      <div className="flex flex-wrap items-center gap-4">
+        {!release?.configuration.pricingTiers.length && (
+          <p className="text-amber-300">
+            Terbitkan tarif cabang terlebih dahulu sebelum menerbitkan promo.
+          </p>
+        )}
+        <Button
+          type="button"
+          disabled={
+            isPublishing ||
+            loadingRelease ||
+            !release?.configuration.pricingTiers.length
+          }
+          onClick={handlePublish}
+        >
+          {isPublishing ? 'Menerbitkan...' : 'Terbitkan Rilis Promo'}
+        </Button>
+        {notice && <p role="status" className="text-sm text-gray-300">{notice}</p>}
       </div>
     </div>
   )

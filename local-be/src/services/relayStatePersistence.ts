@@ -3,14 +3,7 @@ import path from "path";
 import { Server } from "socket.io";
 import { STATE_FILE } from "../config/constants";
 import { logger } from "./logger";
-import {
-    getRelayState,
-    resetRelay,
-    setRelayTimer,
-    updateRelayState,
-} from "./relayState";
-import { sendRelay } from "./relayHardware";
-import { handleRelayTimeout } from "./relayTimeout";
+import { getRelayState, updateRelayState } from "./relayState";
 import { getSafeDate } from "../../../shared/utils/getSafeDate";
 
 /**
@@ -37,7 +30,7 @@ export const saveStateToFile = (): void => {
 
 export const loadStateFromFile = (
     broadcastFn: () => void,
-    io: Server,
+    _io: Server,
 ): void => {
     try {
         if (!fs.existsSync(STATE_FILE)) {
@@ -58,7 +51,9 @@ export const loadStateFromFile = (
 
                 updateRelayState(key, {
                     on: savedState[key].on,
-                    endTime: getSafeDate(savedState[key].endTime),
+                    endTime: savedState[key].endTime == null
+                        ? null
+                        : getSafeDate(savedState[key].endTime),
                     startTime: getSafeDate(savedState[key].startTime),
                     pricingTiers: savedState[key].pricingTiers || [],
                     promos: savedState[key].promos || [],
@@ -70,47 +65,9 @@ export const loadStateFromFile = (
                     paymentType: savedState[key].paymentType,
                     paymentOption: savedState[key].paymentOption,
                     cashierName: savedState[key].cashierName,
+                    billingSessionId: savedState[key].billingSessionId,
+                    billingTimezone: savedState[key].billingTimezone,
                 });
-
-                // Recovery: jika ada relay yang masih ON setelah crash
-                if (savedState[key].on && savedState[key].endTime) {
-                    const now = Date.now();
-                    const remaining = new Date(savedState[key].endTime).getTime() - now;
-
-                    if (remaining > 0) {
-                        logger.info(`[State] Relay ${key} masih aktif. Sisa waktu: ${Math.round(remaining / 1000)}s`);
-
-                        // Nyalakan relay hardware secara fisik
-                        sendRelay(relayNumber, true)
-                            .then(() => {
-                                logger.info(`[State] Relay ${key} berhasil dinyalakan kembali setelah recovery`);
-                            })
-                            .catch((err) => {
-                                logger.error(`[State] Gagal menyalakan relay ${key} setelah recovery: ${err.message}`);
-                            });
-
-                        // Set timer kembali dengan sisa waktu
-                        const timer = setTimeout(() => {
-                            handleRelayTimeout(key, broadcastFn, io);
-                        }, remaining);
-
-                        setRelayTimer(key, timer);
-                    } else {
-                        // Waktu sudah habis, matikan relay
-                        logger.info(`[State] Relay ${key} waktu habis setelah crash, matikan.`);
-
-                        // Pastikan relay hardware mati
-                        sendRelay(relayNumber, false)
-                            .then(() => {
-                                logger.info(`[State] Relay ${key} berhasil dimatikan (waktu habis)`);
-                            })
-                            .catch((err) => {
-                                logger.error(`[State] Gagal mematikan relay ${key}: ${err.message}`);
-                            });
-
-                        resetRelay(key);
-                    }
-                }
             }
         }
 

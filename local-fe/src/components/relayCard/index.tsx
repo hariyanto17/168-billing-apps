@@ -41,8 +41,6 @@ const RelayCard = ({
   const [status, setStatus] = useState<'off' | 'on'>('off')
   const [hourlyRate, setHourlyRate] = useState(0)
   const [currentPayment, setCurrentPayment] = useState(0)
-  const [hasRequestedInitialState, setHasRequestedInitialState] =
-    useState(false)
 
   useEffect(() => {
     if (!socket) {
@@ -64,13 +62,18 @@ const RelayCard = ({
 
     const handleSocketData = (data: RelaySocketData) => {
       setStatus(data.on ? 'on' : 'off')
-      if (data.on) {
-        setRemainingTimeSeconds(Math.floor(data.remaining / 1000))
-        setRunningTimeSeconds(Math.floor(data.running / 1000))
-        setHourlyRate(data.hourlyRate || 0)
-        setCurrentPayment(data.currentPayment || 0)
-        setPaymentOption(data.paymentOption || 'now')
-      }
+      setRemainingTimeSeconds(Math.floor((data.remaining || 0) / 1000))
+      setRunningTimeSeconds(Math.floor((data.running || 0) / 1000))
+      setHourlyRate(data.hourlyRate || 0)
+      setCurrentPayment(data.currentPayment || 0)
+      setPaymentOption(data.paymentOption || 'now')
+    }
+
+    const handleInitialState = (
+      state: Record<string, RelaySocketData>
+    ) => {
+      const currentTableState = state[id]
+      if (currentTableState) handleSocketData(currentTableState)
     }
 
     // Listen for relay errors from server (e.g., missing customerName)
@@ -81,25 +84,26 @@ const RelayCard = ({
     }
 
     socket.on(id, handleSocketData)
+    socket.on('initial_state', handleInitialState)
     socket.on('relay_error', handleRelayError)
 
     return () => {
       socket.off(id, handleSocketData)
+      socket.off('initial_state', handleInitialState)
       socket.off('relay_error', handleRelayError)
       socket.offAny(handleAllEvents)
     }
   }, [socket, id, type])
 
-  // Request initial state setelah listeners siap
+  // Request a full snapshot on each connection or reconnect.
   useEffect(() => {
-    if (!socket || !isConnected || hasRequestedInitialState) return
+    if (!socket || !isConnected) return
 
     // Hanya request dari relay pertama saja untuk avoid multiple requests
     if (relaySwitch === 1) {
       socket.emit('request_initial_state')
-      setHasRequestedInitialState(true)
     }
-  }, [socket, isConnected, relaySwitch, hasRequestedInitialState])
+  }, [socket, isConnected, relaySwitch])
 
   const emitSocketEvent = (
     targetStatus: boolean,

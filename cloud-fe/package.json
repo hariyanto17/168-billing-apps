@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev --turbopack -p 3030",
+    "dev": "next dev --turbopack -H 127.0.0.1 -p 3030",
     "build": "next build",
     "start": "next start -p 3030",
     "lint": "next lint"
@@ -20,8 +20,7 @@
     "react-dom": "^19.2.1",
     "react-firebase-hooks": "^5.1.1",
     "react-redux": "^9.2.0",
-    "redux-persist": "^6.0.0",
-    "socket.io-client": "^4.8.1"
+    "redux-persist": "^6.0.0"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",

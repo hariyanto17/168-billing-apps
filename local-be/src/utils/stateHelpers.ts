@@ -46,7 +46,8 @@ export const getPublicStateWithPayment = () => {
 
     const hourlyRate = calculateHourlyRate(
       r.pricingTiers,
-      timeForPricing
+      timeForPricing,
+      r.billingTimezone
     );
 
     // Hitung running time dalam detik
@@ -68,7 +69,8 @@ export const getPublicStateWithPayment = () => {
       runningTimeSeconds,
       hourlyRate,
       r.pricingTiers,
-      timeForPricing.getTime()
+      timeForPricing.getTime(),
+      r.billingTimezone
     );
 
     let endTimeMs = r.endTime instanceof Date ? r.endTime.getTime() : r.endTime;
