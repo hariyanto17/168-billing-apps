@@ -45,7 +45,7 @@ const Header = ({ logo, title }: HeaderProps) => {
       <Image src={logo} style={styles.logo} />
       <View style={styles.titleWrapper}>
         <Text style={styles.title}>KONTRAK KERJA KARYAWAN</Text>
-        <Text style={styles.title}>168 Billiard & cafe</Text>
+        <Text style={styles.title}>Alvaro Billiard</Text>
         <Text style={styles.title}>JABATAN: {title}</Text>
       </View>
 

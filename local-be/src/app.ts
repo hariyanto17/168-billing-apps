@@ -10,6 +10,7 @@ import {
   SERVER_HOST,
   SERVER_PORT,
 } from "./config/constants";
+import { isHardwareDisabled } from "./config/hardwareMode";
 import { initializeSerialPort } from "./config/serial";
 
 // Service imports
@@ -84,15 +85,16 @@ const io = new Server(httpServer, {
     console.info(`[Database] Imported ${importedRelayCount} legacy relay records.`);
   }
 
-  // Initialize Serial Port
-  await initializeSerialPort();
-
-  // Initialize Printer
-  initializePrinter();
-  if (checkPrinterAvailable()) {
-    console.log("✅ Printer siap digunakan untuk transaksi.");
+  if (isHardwareDisabled()) {
+    console.info("[Hardware] Initialization disabled by Development configuration.");
   } else {
-    console.log("⚠️  Printer tidak tersedia - transaksi akan tetap diproses tanpa print.");
+    await initializeSerialPort();
+    initializePrinter();
+    if (checkPrinterAvailable()) {
+      console.log("✅ Printer siap digunakan untuk transaksi.");
+    } else {
+      console.log("⚠️  Printer tidak tersedia - transaksi akan tetap diproses tanpa print.");
+    }
   }
 
   // Initialize Relay State

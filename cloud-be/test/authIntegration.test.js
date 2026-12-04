@@ -5,9 +5,14 @@ const {
   createHash,
   createPublicKey,
 } = require("node:crypto");
+const { spawnSync } = require("node:child_process");
 const express = require("express");
 const jwt = require("jsonwebtoken");
+const { readFileSync } = require("node:fs");
+const path = require("node:path");
+const { Pool } = require("pg");
 const { test } = require("node:test");
+const dotenv = require("dotenv");
 
 const expectedDatabase = "api_relay_cloud_auth_test";
 const runIntegration = process.env.RUN_AUTH_INTEGRATION_TESTS === "1";
@@ -15,6 +20,9 @@ if (runIntegration && process.env.PGDATABASE !== expectedDatabase) {
   throw new Error(
     `Refusing Cloud auth integration tests outside ${expectedDatabase}.`
   );
+}
+if (runIntegration && !/^[a-z][a-z0-9_]*$/.test(process.env.PGSCHEMA || "")) {
+  throw new Error("Cloud auth integration tests require an isolated PGSCHEMA.");
 }
 
 const integrationOptions = runIntegration ? {} : {
@@ -52,6 +60,16 @@ test("Cloud authentication, activation, reset, and device lifecycle", integratio
   const adminGlobalId = randomUUID();
   const adminEmail = `admin-${randomUUID()}@example.invalid`;
   const adminPassword = "test-cloud-admin-password";
+  const bootstrapOrganizationId = randomUUID();
+  const bootstrapBranchId = randomUUID();
+  const bootstrapGlobalUserId = randomUUID();
+  const bootstrapAdminEmail = `bootstrap-${randomUUID()}@example.invalid`;
+  const bootstrapAdminPassword = "test-cloud-bootstrap-password";
+  const bootstrapAdminHash = await require("argon2").hash(
+    bootstrapAdminPassword,
+    { type: require("argon2").argon2id }
+  );
+  let bootstrapAdminId = null;
   const adminHash = await require("bcryptjs").hash(adminPassword, 4);
   let server;
 
@@ -84,6 +102,96 @@ test("Cloud authentication, activation, reset, and device lifecycle", integratio
       authEpoch: 0,
       isActive: true,
     };
+
+    const bootstrapAdmin = await pool.query(
+      `INSERT INTO app_users (name, email, password_hash, role, is_active)
+       VALUES ('Bootstrap administrator', $1, $2, 'admin', TRUE)
+       RETURNING id`,
+      [bootstrapAdminEmail, bootstrapAdminHash]
+    );
+    bootstrapAdminId = bootstrapAdmin.rows[0].id;
+    const runBootstrap = () => {
+      const result = spawnSync(
+        process.execPath,
+        [
+          path.resolve(__dirname, "../node_modules/ts-node/dist/bin.js"),
+          "src/scripts/bootstrapOrganization.ts",
+        ],
+        {
+          cwd: path.resolve(__dirname, ".."),
+          env: {
+            ...process.env,
+            NODE_ENV: "test",
+            PGHOST: "127.0.0.1",
+            PGDATABASE: expectedDatabase,
+            CLOUD_BOOTSTRAP_ORGANIZATION_ID: bootstrapOrganizationId,
+            CLOUD_BOOTSTRAP_BRANCH_ID: bootstrapBranchId,
+            CLOUD_BOOTSTRAP_ADMIN_GLOBAL_USER_ID: bootstrapGlobalUserId,
+            CLOUD_BOOTSTRAP_ORGANIZATION_NAME: "Isolated bootstrap test",
+            CLOUD_BOOTSTRAP_BRANCH_CODE: "bootstrap-test",
+            CLOUD_BOOTSTRAP_BRANCH_NAME: "Bootstrap test branch",
+            CLOUD_BOOTSTRAP_ADMIN_EMAIL: bootstrapAdminEmail,
+            BUSINESS_TIMEZONE: "Asia/Makassar",
+          },
+          encoding: "utf8",
+          timeout: 30_000,
+        }
+      );
+      assert.equal(result.error, undefined, result.error?.message);
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stdout.includes(bootstrapAdminPassword), false);
+      assert.equal(result.stderr.includes(bootstrapAdminPassword), false);
+    };
+    runBootstrap();
+    runBootstrap();
+    const bootstrapAdminAfter = await pool.query(
+      `SELECT global_user_id, organization_id, password_hash
+       FROM app_users WHERE id = $1`,
+      [bootstrapAdminId]
+    );
+    assert.equal(bootstrapAdminAfter.rowCount, 1);
+    assert.equal(bootstrapAdminAfter.rows[0].global_user_id, bootstrapGlobalUserId);
+    assert.equal(bootstrapAdminAfter.rows[0].organization_id, bootstrapOrganizationId);
+    assert.equal(bootstrapAdminAfter.rows[0].password_hash, bootstrapAdminHash);
+    assert.match(bootstrapAdminHash, /^\$argon2id\$/);
+    assert.equal(
+      await require("argon2").verify(
+        bootstrapAdminAfter.rows[0].password_hash,
+        bootstrapAdminPassword
+      ),
+      true
+    );
+    const bootstrapCounts = await pool.query(
+      `SELECT
+         (SELECT count(*)::int FROM organizations WHERE id = $1) AS organizations,
+         (SELECT count(*)::int FROM branches WHERE id = $2) AS branches,
+         (SELECT count(*)::int FROM app_users WHERE global_user_id = $3) AS admins`,
+      [bootstrapOrganizationId, bootstrapBranchId, bootstrapGlobalUserId]
+    );
+    assert.deepEqual(bootstrapCounts.rows[0], {
+      organizations: 1,
+      branches: 1,
+      admins: 1,
+    });
+    const bootstrapGrant = await prisma.userBranchGrant.findUniqueOrThrow({
+      where: {
+        globalUserId_branchId: {
+          globalUserId: bootstrapGlobalUserId,
+          branchId: bootstrapBranchId,
+        },
+      },
+    });
+    assert.equal(bootstrapGrant.organizationId, bootstrapOrganizationId);
+    assert.equal(bootstrapGrant.role, "admin");
+    assert.deepEqual(bootstrapGrant.permissions, [
+      "relay:control",
+      "table:transfer",
+      "transaction:resolve",
+      "users:manage",
+      "devices:manage",
+      "pricing:manage",
+      "reports:read",
+    ]);
 
     const app = express();
     app.use(express.json());
@@ -183,6 +291,8 @@ test("Cloud authentication, activation, reset, and device lifecycle", integratio
     assert.equal(claims.globalUserId, cashier.id);
     assert.equal(claims.branchId, branchId);
     assert.equal(claims.active, true);
+    assert.equal(claims.authEpoch, 1);
+    assert.equal(claims.revision, 2);
 
     const expiredUser = await createCashier("expired");
     const expiredTokenUpdate = await prisma.userActivationToken.updateMany({
@@ -228,6 +338,13 @@ test("Cloud authentication, activation, reset, and device lifecycle", integratio
       [resetUser.id]
     );
     assert.equal(resetAudit.rowCount, 1);
+    const resetChange = await pool.query(
+      `SELECT revision, change_payload FROM user_change_log
+       WHERE organization_id = $1 AND global_user_id = $2
+         AND change_payload->>'action' = 'password_reset_issued'`,
+      [organizationId, resetUser.id]
+    );
+    assert.equal(resetChange.rowCount, 1);
     const resetRequestId = randomUUID();
     const resetClaim = await claimActivation(reset.activationToken, resetRequestId);
     assert.ok(resetClaim.grantToken);
@@ -347,6 +464,376 @@ test("Cloud authentication, activation, reset, and device lifecycle", integratio
       deviceKeys.publicKey
     );
     assert.equal(secondDevice.branchId, otherBranchId);
+
+    const syncedUserResponse = await fetch(`${baseUrl}/auth/users`, {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({
+        name: "Synced cashier",
+        email: `synced-${randomUUID()}@example.invalid`,
+        role: "employee",
+        permissions,
+        branchIds: [otherBranchId],
+        activationBranchId: otherBranchId,
+      }),
+    });
+    assert.equal(syncedUserResponse.status, 201);
+    const syncedUser = (await syncedUserResponse.json()).data;
+    const listedUsersResponse = await fetch(`${baseUrl}/auth/users`, {
+      headers: { cookie },
+    });
+    assert.equal(listedUsersResponse.status, 200);
+    const listedUsers = (await listedUsersResponse.json()).data;
+    const listedSyncedUser = listedUsers.find((user) => user.id === syncedUser.id);
+    assert.ok(listedSyncedUser);
+    assert.equal("passwordHash" in listedSyncedUser, false);
+    assert.equal("passwordVerifier" in listedSyncedUser, false);
+
+    await claimActivation(syncedUser.activationToken, randomUUID());
+    const publicKey = createPublicKey(signingPrivateKey)
+      .export({ type: "spki", format: "pem" });
+    const decodeSnapshot = async () => {
+      const snapshotResult = await createAuthorizationSnapshot(secondDevice.syncNodeId);
+      return jwt.verify(snapshotResult.signedSnapshot, publicKey, {
+        algorithms: ["RS256"],
+        issuer: "api-relay-cloud-auth",
+        audience: `local-auth:${secondDevice.syncNodeId}`,
+      });
+    };
+    let syncedSnapshot = await decodeSnapshot();
+    let syncedGrant = syncedSnapshot.users.find(
+      (user) => user.globalUserId === syncedUser.id
+    );
+    assert.equal(syncedGrant.activated, true);
+    assert.deepEqual(syncedGrant.permissions, permissions);
+    assert.equal("passwordHash" in syncedGrant, false);
+    assert.equal("passwordVerifier" in syncedGrant, false);
+
+    const permissionUpdate = await fetch(
+      `${baseUrl}/auth/users/${syncedUser.id}`,
+      {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({
+          name: syncedUser.name,
+          email: syncedUser.email,
+          role: "employee",
+          permissions: ["relay:control"],
+          branchIds: [otherBranchId],
+          isActive: true,
+        }),
+      }
+    );
+    assert.equal(permissionUpdate.status, 200);
+    syncedSnapshot = await decodeSnapshot();
+    syncedGrant = syncedSnapshot.users.find(
+      (user) => user.globalUserId === syncedUser.id
+    );
+    assert.deepEqual(syncedGrant.permissions, ["relay:control"]);
+    assert.ok(syncedGrant.revision > 1);
+
+    const deactivation = await fetch(`${baseUrl}/auth/users/${syncedUser.id}`, {
+      method: "PATCH",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({
+        name: syncedUser.name,
+        email: syncedUser.email,
+        role: "employee",
+        permissions: ["relay:control"],
+        branchIds: [otherBranchId],
+        isActive: false,
+      }),
+    });
+    assert.equal(deactivation.status, 200);
+    syncedSnapshot = await decodeSnapshot();
+    syncedGrant = syncedSnapshot.users.find(
+      (user) => user.globalUserId === syncedUser.id
+    );
+    assert.equal(syncedGrant.active, false);
+    assert.ok(syncedGrant.revision > 1);
+
+    const localDatabase = "api_relay_local_auth_test";
+    const localSchema = `e2e_users_${randomUUID().replace(/-/g, "")}`;
+    const localHost = "127.0.0.1";
+    const localEnvironmentKeys = [
+      "PGDATABASE",
+      "PGSCHEMA",
+      "PGOPTIONS",
+      "CLOUD_API_URL",
+      "LOCAL_JWT_SECRET",
+      "LOCAL_DEVICE_ENCRYPTION_KEY",
+      "CLOUD_AUTH_SIGNING_PUBLIC_KEY_BASE64",
+      "ARGON2_MEMORY_KIB",
+      "ARGON2_TIME_COST",
+      "ARGON2_PARALLELISM",
+    ];
+    const originalLocalEnvironment = Object.fromEntries(
+      localEnvironmentKeys.map((key) => [key, process.env[key]])
+    );
+    const localAdminPool = new Pool({
+      host: localHost,
+      port: Number(process.env.PGPORT) || 5432,
+      database: localDatabase,
+      user: process.env.PGUSER || process.env.USER,
+      password: process.env.PGPASSWORD || undefined,
+    });
+    let localPool;
+    let localPrisma;
+    let localSchemaCreated = false;
+    const originalFetch = global.fetch;
+    try {
+      const localIdentity = await localAdminPool.query(
+        "SELECT current_database() AS database, inet_server_addr()::text AS address"
+      );
+      if (
+        localIdentity.rows[0].database !== localDatabase ||
+        localIdentity.rows[0].address.split("/")[0] !== localHost
+      ) {
+        throw new Error("Local user-sync test database identity mismatch.");
+      }
+      if (
+        (
+          await localAdminPool.query(
+            "SELECT 1 FROM pg_namespace WHERE nspname = $1",
+            [localSchema]
+          )
+        ).rowCount
+      ) {
+        throw new Error("Refusing to overwrite an existing Local user-sync test schema.");
+      }
+      await localAdminPool.query(`CREATE SCHEMA "${localSchema}"`);
+      localSchemaCreated = true;
+      await localAdminPool.query(
+        `GRANT USAGE, CREATE ON SCHEMA "${localSchema}" TO api_relay_app`
+      );
+      process.env.PGDATABASE = localDatabase;
+      process.env.PGSCHEMA = localSchema;
+      process.env.PGOPTIONS = `-c search_path=${localSchema},public`;
+      require("../../local-be/test/helpers/deployPrismaTestSchema")
+        .deployPrismaTestSchema(localDatabase, localSchema);
+
+      const localEnv = dotenv.parse(
+        readFileSync(path.resolve(__dirname, "../../local-be/.env"))
+      );
+      for (const name of [
+        "LOCAL_JWT_SECRET",
+        "LOCAL_DEVICE_ENCRYPTION_KEY",
+        "CLOUD_AUTH_SIGNING_PUBLIC_KEY_BASE64",
+      ]) {
+        if (!localEnv[name]) {
+          throw new Error(`Local user-sync integration requires ${name} in local-be/.env.`);
+        }
+        process.env[name] = localEnv[name];
+      }
+      const cloudOrigin = `http://127.0.0.1:${address.port}`;
+      process.env.CLOUD_API_URL = cloudOrigin;
+      localPool = new Pool({
+        host: localHost,
+        port: Number(process.env.PGPORT) || 5432,
+        database: localDatabase,
+        user: process.env.PGUSER || process.env.USER,
+        password: process.env.PGPASSWORD || undefined,
+        options: process.env.PGOPTIONS,
+      });
+      ({ prisma: localPrisma } = require("../../local-be/dist/local-be/src/db/prisma"));
+      const { initializeDatabase: initializeLocalDatabase } = require(
+        "../../local-be/dist/local-be/src/db/initializeDatabase"
+      );
+      const {
+        activateUser: activateLocalUser,
+        authenticateUser: authenticateLocalUser,
+        authorizeLocalAction,
+        enrollDevice: enrollLocalDevice,
+        synchronizeAuthorization,
+        verifyLocalSession,
+      } = require("../../local-be/dist/local-be/src/services/authService");
+      await initializeLocalDatabase();
+
+      const endToEndUserResponse = await fetch(`${baseUrl}/auth/users`, {
+        method: "POST",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({
+          name: "Cross-backend cashier",
+          email: `cross-backend-${randomUUID()}@example.invalid`,
+          role: "employee",
+          permissions,
+          branchIds: [otherBranchId],
+          activationBranchId: otherBranchId,
+        }),
+      });
+      assert.equal(endToEndUserResponse.status, 201);
+      const endToEndUser = (await endToEndUserResponse.json()).data;
+      const localEnrollment = await issueDeviceEnrollment(principal, otherBranchId);
+      const localDevice = await enrollLocalDevice(
+        localEnrollment.enrollmentCode,
+        "Isolated user-sync device",
+        randomUUID()
+      );
+      assert.equal(localDevice.branchId, otherBranchId);
+
+      const localCloudRequests = [];
+      global.fetch = async (input, init = {}) => {
+        const url = String(input);
+        if (url.startsWith(cloudOrigin)) {
+          localCloudRequests.push({
+            body: typeof init.body === "string" ? init.body : "",
+          });
+        }
+        return originalFetch(input, init);
+      };
+      const initialPassword = "test-cross-backend-password";
+      await activateLocalUser(
+        endToEndUser.activationToken,
+        initialPassword,
+        randomUUID()
+      );
+      await synchronizeAuthorization();
+      await synchronizeAuthorization();
+      const mirrorCount = await localPool.query(
+        "SELECT count(*)::int AS count FROM app_users WHERE global_user_id = $1",
+        [endToEndUser.id]
+      );
+      assert.equal(mirrorCount.rows[0].count, 1);
+      const localVerifier = await localPool.query(
+        `SELECT c.password_verifier
+         FROM local_user_credentials c
+         JOIN app_users u ON u.id = c.app_user_id
+         WHERE u.global_user_id = $1`,
+        [endToEndUser.id]
+      );
+      assert.equal(localVerifier.rowCount, 1);
+      assert.match(localVerifier.rows[0].password_verifier, /^\$argon2id\$/);
+      assert.equal(
+        (
+          await prisma.appUser.findUniqueOrThrow({
+            where: { globalUserId: endToEndUser.id },
+            select: { passwordHash: true },
+          })
+        ).passwordHash,
+        null
+      );
+      const initialLogin = await authenticateLocalUser(
+        endToEndUser.email,
+        initialPassword
+      );
+      let localPrincipal = verifyLocalSession(initialLogin.token);
+      assert.deepEqual(initialLogin.user.permissions, permissions);
+      assert.equal(
+        await authorizeLocalAction(localPrincipal, "transaction:resolve"),
+        true
+      );
+
+      await updateUser(principal, endToEndUser.id, {
+        name: endToEndUser.name,
+        email: endToEndUser.email,
+        role: "employee",
+        permissions: ["relay:control"],
+        branchIds: [otherBranchId],
+        isActive: true,
+      });
+      await synchronizeAuthorization();
+      const changedLogin = await authenticateLocalUser(
+        endToEndUser.email,
+        initialPassword
+      );
+      localPrincipal = verifyLocalSession(changedLogin.token);
+      assert.deepEqual(changedLogin.user.permissions, ["relay:control"]);
+      assert.equal(
+        await authorizeLocalAction(localPrincipal, "transaction:resolve"),
+        false
+      );
+
+      process.env.CLOUD_API_URL = "http://127.0.0.1:1";
+      await errorCode(synchronizeAuthorization(), "CLOUD_UNAVAILABLE");
+      assert.equal(
+        (await authenticateLocalUser(endToEndUser.email, initialPassword)).user
+          .email,
+        endToEndUser.email
+      );
+      process.env.CLOUD_API_URL = cloudOrigin;
+      await synchronizeAuthorization();
+      await synchronizeAuthorization();
+      assert.equal(
+        (await localPool.query(
+          "SELECT count(*)::int AS count FROM app_users WHERE global_user_id = $1",
+          [endToEndUser.id]
+        )).rows[0].count,
+        1
+      );
+
+      const reset = await resetUserPassword(
+        principal,
+        endToEndUser.id,
+        otherBranchId
+      );
+      await synchronizeAuthorization();
+      await errorCode(
+        authenticateLocalUser(endToEndUser.email, initialPassword),
+        "INVALID_CREDENTIALS"
+      );
+      const newPassword = "test-cross-backend-reset-password";
+      await activateLocalUser(reset.activationToken, newPassword, randomUUID());
+      await synchronizeAuthorization();
+      await errorCode(
+        authenticateLocalUser(endToEndUser.email, initialPassword),
+        "INVALID_CREDENTIALS"
+      );
+      assert.equal(
+        (await authenticateLocalUser(endToEndUser.email, newPassword)).user.email,
+        endToEndUser.email
+      );
+
+      await updateUser(principal, endToEndUser.id, {
+        name: endToEndUser.name,
+        email: endToEndUser.email,
+        role: "employee",
+        permissions: ["relay:control"],
+        branchIds: [otherBranchId],
+        isActive: false,
+      });
+      await synchronizeAuthorization();
+      await errorCode(
+        authenticateLocalUser(endToEndUser.email, newPassword),
+        "INVALID_CREDENTIALS"
+      );
+      assert.equal(
+        (
+          await localPool.query(
+            "SELECT is_active FROM app_users WHERE global_user_id = $1",
+            [endToEndUser.id]
+          )
+        ).rows[0].is_active,
+        false
+      );
+      for (const request of localCloudRequests) {
+        assert.equal(request.body.includes(initialPassword), false);
+        assert.equal(request.body.includes(newPassword), false);
+        assert.equal(request.body.includes("$argon2id$"), false);
+        assert.equal(request.body.includes("passwordVerifier"), false);
+      }
+    } finally {
+      global.fetch = originalFetch;
+      if (localPrisma) await localPrisma.$disconnect();
+      if (localPool) await localPool.end();
+      const localIdentity = await localAdminPool.query(
+        "SELECT current_database() AS database, inet_server_addr()::text AS address"
+      );
+      if (
+        localIdentity.rows[0].database !== localDatabase ||
+        localIdentity.rows[0].address.split("/")[0] !== localHost
+      ) {
+        throw new Error("Refusing Local user-sync schema cleanup outside the test database.");
+      }
+      if (localSchemaCreated) {
+        await localAdminPool.query(`DROP SCHEMA "${localSchema}" CASCADE`);
+      }
+      await localAdminPool.end();
+      for (const [name, value] of Object.entries(originalLocalEnvironment)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+
     const audit = await pool.query(
       `SELECT count(*)::int AS count FROM auth_audit_log
        WHERE organization_id = $1 AND action = 'device.revoked'
@@ -387,12 +874,20 @@ test("Cloud authentication, activation, reset, and device lifecycle", integratio
       [organizationId]
     ).catch(() => undefined);
     await pool.query(
+      "DELETE FROM auth_audit_log WHERE organization_id = $1",
+      [bootstrapOrganizationId]
+    ).catch(() => undefined);
+    await pool.query(
       "DELETE FROM user_activation_tokens WHERE organization_id = $1",
       [organizationId]
     ).catch(() => undefined);
     await pool.query(
       "DELETE FROM user_change_log WHERE organization_id = $1",
       [organizationId]
+    ).catch(() => undefined);
+    await pool.query(
+      "DELETE FROM user_change_log WHERE organization_id = $1",
+      [bootstrapOrganizationId]
     ).catch(() => undefined);
     await pool.query(
       "DELETE FROM device_enrollments WHERE branch_id = ANY($1::uuid[])",
@@ -415,8 +910,16 @@ test("Cloud authentication, activation, reset, and device lifecycle", integratio
       [organizationId]
     ).catch(() => undefined);
     await pool.query(
+      "DELETE FROM user_branch_grants WHERE organization_id = $1",
+      [bootstrapOrganizationId]
+    ).catch(() => undefined);
+    await pool.query(
       "DELETE FROM app_users WHERE organization_id = $1",
       [organizationId]
+    ).catch(() => undefined);
+    await pool.query(
+      "DELETE FROM app_users WHERE id = $1",
+      [bootstrapAdminId]
     ).catch(() => undefined);
     await pool.query(
       "DELETE FROM branches WHERE organization_id = $1",
@@ -425,6 +928,14 @@ test("Cloud authentication, activation, reset, and device lifecycle", integratio
     await pool.query(
       "DELETE FROM organizations WHERE id = $1",
       [organizationId]
+    ).catch(() => undefined);
+    await pool.query(
+      "DELETE FROM branches WHERE organization_id = $1",
+      [bootstrapOrganizationId]
+    ).catch(() => undefined);
+    await pool.query(
+      "DELETE FROM organizations WHERE id = $1",
+      [bootstrapOrganizationId]
     ).catch(() => undefined);
     await pool.end();
   }

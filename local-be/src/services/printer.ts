@@ -110,7 +110,7 @@ export const printerService = ({ cashierName, customerName, peiceHour, runningTi
         // ================= HEADER =================
         printer!
           .feed(1)
-          .text("168 BILLIARD & CAFE")
+          .text("Alvaro Billiard")
           .text("Jl. Jend. Sudirman")
           .text("Kabupaten Bone")
           .text("WA Admin: 085175174604")
@@ -225,7 +225,7 @@ export const printerCafeService = (orderData: CafeOrderData) => {
         // ================= HEADER =================
         printer!
           .feed(1)
-          .text("168 BILLIARD & CAFE")
+          .text("Alvaro Billiard")
           .text("Jl. Jend. Sudirman")
           .text("Kabupaten Bone")
           .text("WA Admin: 085175174604")

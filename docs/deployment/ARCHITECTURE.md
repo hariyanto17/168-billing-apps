@@ -1,0 +1,138 @@
+# Cloud Architecture
+
+Version: 1.0
+Last updated: 2026-12-04
+
+## Components and trust boundaries
+
+```text
+Browser
+  |
+  | HTTPS, Cloud admin session cookie
+  v
+Cloudflare DNS / edge
+  |
+  | Cloudflare Tunnel (outbound tunnel from the server)
+  +------------------------------+
+  |                              |
+  v                              v
+Cloud FE :3030              Cloud BE :4040
+Next.js                    Express /api
+                                 |
+                                 | Prisma 7 + @prisma/adapter-pg
+                                 v
+                         Private PostgreSQL :5432
+
+Cashier computer (independent)
+  Local FE :3000 <-> Local BE :4000 <-> Local PostgreSQL
+                             |
+                             | outbound HTTPS, device-authenticated
+                             v
+                      Cloud BE public API
+```
+
+The ports above match the development PM2 configuration and Cloud environment
+example. Production ports and hostnames are not provisioned in the repository;
+confirm them with the server owner before publishing routes.
+
+## Responsibilities
+
+Cloud is the central authority for administrator authentication, organization
+and branch-scoped users and grants, device enrollment, configuration releases,
+transaction ingestion, and sales reports.
+
+Local remains an independent cashier application and the source of truth for
+local transactions and offline operation. Local performs printer, serial,
+relay, and other physical hardware work. Cloud does not control that hardware.
+
+Cloud and Local use independent PostgreSQL databases, Prisma schemas, migration
+histories, and signing-key roles. Never configure Cloud to use the Local
+database or Local signing secret.
+
+## Request flows
+
+### Cloud administrator
+
+1. The browser loads Cloud FE at `/` and signs in at `/auth/signin`.
+2. Cloud FE sends requests to `NEXT_PUBLIC_API_URL`; the expected API base path
+   is `/api`.
+3. Cloud BE issues the `cloud_session` cookie after successful admin login.
+   The cookie is host-only, HttpOnly, SameSite=Strict, valid for 12 hours, and
+   marked Secure when `NODE_ENV=production`.
+4. Protected user, device, pricing/configuration, and report routes validate
+   the cookie, active administrator, session epoch, organization mapping, and
+   required permission.
+
+For separate FE and API hostnames, use sibling hostnames under the same
+registrable domain (for example `admin.<domain>` and `api.<domain>`). The FE
+must send credentialed requests, and `CLOUD_FE_ORIGIN` must exactly match the
+FE origin. The current cookie has no explicit `Domain` attribute.
+
+### Cloud-to-Local
+
+Local requests authorization snapshots and signed configuration from Cloud
+using an enrolled device/sync-node credential. Relevant routes include:
+
+- `POST /api/auth/authorization-sync`
+- `GET /api/sync/configuration`
+- `POST /api/sync/configuration/ack`
+
+Cloud signs authorization/configuration payloads with the RSA private key
+configured by `CLOUD_AUTH_SIGNING_PRIVATE_KEY_BASE64`. The corresponding
+public key must be securely configured on each Local deployment. User and
+grant changes are versioned and applied by Local synchronization; offline
+authorization leases are enforced on Local.
+
+### Local-to-Cloud
+
+Local sends transaction events to `POST /api/sync/events`. Cloud authenticates
+the sync node, checks that the device is active, and processes events
+idempotently. Local communicates with the Cloud API over HTTPS outside local
+development; configure Local's `CLOUD_API_URL` to the public API origin without
+the `/api` suffix. The Local service appends the Cloud route paths.
+
+Cloud does not need an inbound connection to a cashier computer.
+
+## API routes relevant to deployment
+
+All routes below are mounted below `/api`:
+
+| Route | Purpose | Authentication |
+|---|---|---|
+| `POST /auth/login` | Cloud administrator login | Credentials |
+| `POST /auth/logout` | Revoke administrator session | Cookie if present |
+| `GET /auth/me` | Current administrator | Cloud session cookie |
+| `GET /auth/users`, `POST /auth/users`, `PATCH /auth/users/:globalUserId` | User management | Admin session + `users:manage` |
+| `POST /auth/users/:globalUserId/activation` | Issue activation credential | Admin session + `users:manage` |
+| `POST /auth/users/:globalUserId/password-reset` | Issue password reset credential | Admin session + `users:manage` |
+| `/auth/devices/...` | Enroll, list, and revoke devices | Admin session + `devices:manage`, except claim |
+| `POST /auth/authorization-sync` | Signed authorization snapshot | Enrolled sync-node Bearer credential |
+| `POST /sync/events` | Receive transaction events | Active sync-node Bearer credential |
+| `/sync/configuration` and `/sync/configuration/ack` | Download/ack releases | Active sync-node Bearer credential |
+| `/configuration/releases...` | Publish/read releases | Admin session + `pricing:manage` |
+| `GET /reports/sales` | Organization-scoped sales report | Admin session + `reports:read` |
+| `POST /auth/register` | Public registration | Disabled; returns HTTP 410 |
+
+The Cloud BE does not currently register a `/health` endpoint. Do not configure
+a health monitor to expect one.
+
+## WebSockets and public registration
+
+No Cloud Socket.IO server or WebSocket route is registered in the current Cloud
+BE. The Cloud FE's `socket.io-client` dependency and
+`NEXT_PUBLIC_SOCKET_VIP2_URL` sample value are not used by Cloud FE source.
+Cloudflare WebSocket routing is therefore not a current requirement.
+
+The Cloud FE has an `/auth/signup` page, but the backend registration route
+returns `410 PUBLIC_REGISTRATION_DISABLED`. Initial user creation is
+administrator-only.
+
+## Source references
+
+- [Cloud BE app and CORS setup](../../cloud-be/src/app.ts)
+- [Cloud API routes](../../cloud-be/src/routes/authRoutes.ts)
+- [Sync, configuration, and report routes](../../cloud-be/src/routes/syncRoutes.ts)
+- [Cloud session and sync-node middleware](../../cloud-be/src/middleware/auth.ts)
+- [Cloud Prisma schema](../../cloud-be/prisma/schema.prisma)
+- [Cloud FE API clients](../../cloud-fe/src/lib/redux/api/auth.ts)
+- [Local Cloud API client configuration](../../local-be/src/services/syncWorker.ts)

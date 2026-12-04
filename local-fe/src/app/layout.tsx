@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 })
 
 export const metadata: Metadata = {
-  title: '168Billiard',
+  title: 'Alvaro Billiard',
   description: 'Aplikasi Manajemen Karyawan dan Keuangan',
   manifest: '/manifest.json',
 }
@@ -32,10 +32,10 @@ export default function RootLayout({
           name="viewport"
           content="minimum-scale=1, initial-scale=1, width=device-width, shrink-to-fit=no, user-scalable=no, viewport-fit=cover"
         />
-        <meta name="application-name" content="168Billiard App" />
+        <meta name="application-name" content="Alvaro Billiard" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-        <meta name="apple-mobile-web-app-title" content="168Billiard" />
+        <meta name="apple-mobile-web-app-title" content="Alvaro Billiard" />
         <link rel="apple-touch-icon" href="/icon-192x192.png" />
         <meta name="theme-color" content="#8B5CF6" />
       </head>

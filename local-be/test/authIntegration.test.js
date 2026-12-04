@@ -14,6 +14,9 @@ if (runIntegration && process.env.PGDATABASE !== expectedDatabase) {
     `Refusing Local auth integration tests outside ${expectedDatabase}.`
   );
 }
+if (runIntegration && !/^[a-z][a-z0-9_]*$/.test(process.env.PGSCHEMA || "")) {
+  throw new Error("Local auth integration tests require an isolated PGSCHEMA.");
+}
 
 const integrationOptions = runIntegration
   ? {}
@@ -96,6 +99,7 @@ test(
     const enrollmentRequestId = randomUUID();
     const cloudRequests = [];
     const relayCalls = [];
+    let cloudOnline = true;
     const originalFetch = global.fetch;
     const originalSendRelay = relayHardware.sendRelay;
     const originalSaveState = relayStatePersistence.saveStateToFile;
@@ -169,6 +173,9 @@ test(
     global.fetch = async (input, init = {}) => {
       const url = String(input);
       if (!url.includes("/api/auth/")) return originalFetch(input, init);
+      if (!cloudOnline && url.endsWith("/auth/authorization-sync")) {
+        throw new Error("Simulated Cloud outage.");
+      }
       const body = init.body ? JSON.parse(init.body) : {};
       cloudRequests.push({ url, body });
 
@@ -601,6 +608,13 @@ test(
           (_key, value) => (value instanceof Date ? value.toISOString() : value)
         )
       );
+      cloudOnline = false;
+      await errorCode(synchronizeAuthorization(), "CLOUD_UNAVAILABLE");
+      assert.equal(
+        await authenticateUser(cashierEmail, changedPassword).then(() => true),
+        true
+      );
+      cloudOnline = true;
 
       const missingSocket = await expectSocketReject("");
       assert.match(missingSocket.middlewareError.message, /unauthorized/i);
@@ -1004,7 +1018,7 @@ test(
             activated: true,
             authEpoch: 1,
             revision: 2,
-            permissions: ["relay:control", "transaction:resolve"],
+            permissions: ["relay:control"],
           },
           {
             globalUserId: secondCashierId,
@@ -1034,6 +1048,10 @@ test(
       assert.equal(
         await authenticateUser(cashierEmail, changedPassword).then(() => true),
         true
+      );
+      assert.equal(
+        await authorizeLocalAction(cashierPrincipal, "transaction:resolve"),
+        false
       );
 
       currentSnapshot = makeSnapshot({

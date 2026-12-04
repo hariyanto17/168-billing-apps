@@ -1,5 +1,5 @@
 {
-  "name": "168-billing-apps-root",
+  "name": "alvaro-billiard-apps-root",
   "version": "1.0.0",
   "private": true,
   "scripts": {
@@ -16,7 +16,7 @@
   "devDependencies": {
     "concurrently": "^9.1.0"
   },
-  "description": "Billing application for VIP-2 billiard room",
+  "description": "Alvaro Billiard application suite",
   "author": "Hari",
   "license": "MIT"
 }

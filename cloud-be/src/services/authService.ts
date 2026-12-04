@@ -723,6 +723,15 @@ export const resetUserPassword = async (
       where: { organizationId, globalUserId, consumedAt: null },
       data: { consumedAt: now },
     });
+    await tx.userChangeLog.create({
+      data: {
+        organizationId,
+        globalUserId,
+        branchId: null,
+        revision,
+        changePayload: { action: "password_reset_issued" },
+      },
+    });
     const token = await issueActivationToken(
       tx,
       principal,
@@ -786,6 +795,8 @@ export const claimActivation = async (activationToken: string, requestId: string
     if (!token.is_active || !token.grant_active) {
       throw new AuthError("USER_REVOKED", "This user is not authorized for activation.", 403);
     }
+    let authEpoch = token.auth_epoch;
+    let revision = token.cloud_revision;
     if (!token.consumed_at) {
       const now = new Date();
       await tx.userActivationToken.update({
@@ -796,6 +807,51 @@ export const claimActivation = async (activationToken: string, requestId: string
         where: { globalUserId: token.global_user_id },
         data: { activationStatus: "active" },
       });
+      if (token.activation_status !== "active") {
+        authEpoch += 1n;
+        revision += 1n;
+        const offlineValidUntil = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+        await tx.appUser.update({
+          where: {
+            organizationId_globalUserId: {
+              organizationId: token.organization_id,
+              globalUserId: token.global_user_id,
+            },
+          },
+          data: { authEpoch, cloudRevision: revision },
+        });
+        await tx.userBranchGrant.updateMany({
+          where: {
+            organizationId: token.organization_id,
+            globalUserId: token.global_user_id,
+          },
+          data: {
+            authEpoch,
+            revision,
+            validFrom: now,
+            offlineValidUntil,
+            updatedAt: now,
+          },
+        });
+        await tx.userChangeLog.create({
+          data: {
+            organizationId: token.organization_id,
+            globalUserId: token.global_user_id,
+            branchId: token.branch_id,
+            revision,
+            changePayload: { action: "activated" },
+          },
+        });
+        await tx.authAuditLog.create({
+          data: {
+            id: randomUUID(),
+            organizationId: token.organization_id,
+            subjectGlobalUserId: token.global_user_id,
+            action: "user.activated",
+            metadata: { branchId: token.branch_id },
+          },
+        });
+      }
     }
     const now = new Date();
     const offlineValidUntil = new Date(now.getTime() + 24 * 60 * 60 * 1000);
@@ -810,8 +866,8 @@ export const claimActivation = async (activationToken: string, requestId: string
         email: token.email,
         role: token.role,
         permissions: token.permissions,
-        authEpoch: Number(token.auth_epoch),
-        revision: Number(token.cloud_revision),
+        authEpoch: Number(authEpoch),
+        revision: Number(revision),
         active: true,
         cloudAuthorizedAt: now.toISOString(),
         offlineValidUntil: offlineValidUntil.toISOString(),

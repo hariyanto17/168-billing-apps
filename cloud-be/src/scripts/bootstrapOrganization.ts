@@ -27,13 +27,18 @@ const samePermissions = (value: Prisma.JsonValue): boolean =>
   value.every((permission, index) => permission === adminPermissions[index]);
 
 const bootstrapOrganization = async (): Promise<void> => {
-  if (
-    process.env.NODE_ENV !== "development" ||
-    process.env.PGHOST !== "127.0.0.1" ||
-    process.env.PGDATABASE !== "api_relay_cloud_test"
-  ) {
+  const isDevelopmentTarget =
+    process.env.NODE_ENV === "development" &&
+    process.env.PGHOST === "127.0.0.1" &&
+    process.env.PGDATABASE === "api_relay_cloud_test";
+  const isIsolatedTestTarget =
+    process.env.NODE_ENV === "test" &&
+    process.env.PGHOST === "127.0.0.1" &&
+    process.env.PGDATABASE === "api_relay_cloud_auth_test" &&
+    /^[a-z][a-z0-9_]*$/.test(process.env.PGSCHEMA || "");
+  if (!isDevelopmentTarget && !isIsolatedTestTarget) {
     throw new Error(
-      "Cloud organization bootstrap is restricted to the configured Development database."
+      "Cloud organization bootstrap is restricted to the configured Development database or an isolated Cloud test schema."
     );
   }
 

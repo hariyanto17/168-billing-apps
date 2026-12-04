@@ -4,8 +4,8 @@
   "display": "standalone",
   "scope": "/",
   "start_url": "/",
-  "name": "168Billiard App",
-  "short_name": "168Billiard",
+  "name": "Alvaro Billiard",
+  "short_name": "Alvaro Billiard",
   "orientation": "any",
   "description": "Aplikasi Manajemen Karyawan dan Keuangan",
   "icons": [

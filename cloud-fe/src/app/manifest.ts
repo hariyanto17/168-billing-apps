@@ -1,8 +1,8 @@
 import { MetadataRoute } from 'next'
 
 const config = {
-  name: '168',
-  short_name: '168',
+  name: 'Alvaro Billiard',
+  short_name: 'Alvaro Billiard',
   description: 'Database management system',
   theme_color: '#000000',
   background_color: '#ffffff',

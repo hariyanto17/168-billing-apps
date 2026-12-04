@@ -1,0 +1,92 @@
+# Cloud Deployment Security
+
+Version: 1.0
+Last updated: 2026-12-04
+
+This is deployment guidance based on repository configuration; it is not a
+security certification or penetration test.
+
+## Administrator authentication
+
+- Cloud sessions use HS256 JWTs signed with `JWT_SECRET`, which must contain at
+  least 32 UTF-8 bytes.
+- The `cloud_session` cookie is HttpOnly, SameSite=Strict, host-only, and has a
+  12-hour maximum age. `Secure` is added only when `NODE_ENV=production`.
+- Middleware checks the administrator account is active and validates the
+  current auth/session epochs on protected API requests.
+- Admin routes additionally check organization mapping and permissions.
+- Public registration is disabled (`POST /api/auth/register` returns HTTP 410).
+- New user activation/password reset uses one-time credentials; the configured
+  activation lifetime defaults to 60 minutes and is restricted to 5–1440
+  minutes. Deliver these credentials only through a separately approved
+  secure channel. No email-delivery service is configured by this repository.
+
+## Signing keys and device authorization
+
+`CLOUD_AUTH_SIGNING_PRIVATE_KEY_BASE64` is a private RSA key; source validation
+requires RSA-2048 or stronger. It signs Cloud authorization/configuration
+artifacts for enrolled Local sync nodes. Keep the private key only on Cloud.
+Configure the corresponding public key on Local through
+`CLOUD_AUTH_SIGNING_PUBLIC_KEY_BASE64`; never put the private key in Cloud FE
+variables or distribute it to cashier computers.
+
+`JWT_SECRET`, the Cloud RSA key, Local signing secrets, database credentials,
+Cloudflare account certificates, and tunnel credential files must be unique,
+access-controlled, rotated through an approved process, and absent from Git,
+issue reports, terminal output, and client-side `NEXT_PUBLIC_*` variables.
+
+## Network, CORS, and cookies
+
+- Set `SERVER_HOST=127.0.0.1` behind `cloudflared`; source default is
+  `0.0.0.0`.
+- Set `CLOUD_FE_ORIGIN` to the exact HTTPS Cloud FE origin. CORS permits
+  credentialed requests from this single configured origin.
+- Set `NODE_ENV=production` so session cookies receive `Secure`.
+- FE and API hostnames should be same-site sibling hostnames under one
+  registrable domain because cookies use SameSite=Strict and have no explicit
+  Domain attribute.
+- Keep PostgreSQL private. Do not expose Cloud FE/BE origin ports publicly;
+  Cloudflare Tunnel is outbound from the server.
+- Protect SSH and allow only the approved Cloudflare Tunnel egress and
+  operational package traffic.
+
+## Development and production boundaries
+
+Never reuse the Development database, signing secrets, origins, or bootstrap
+values. `cloud-be/.env.example` is explicitly Development configuration.
+`ecosystem.config.js` sets `NODE_ENV=development` and references
+`api_relay_cloud_test`; it must not be used on a public server.
+
+Both Cloud bootstrap scripts are restricted to the local Development DB or an
+isolated test schema. There is no supported production initial-admin process
+in this repository. Do not weaken the guards or run these scripts against
+production. Resolve this as a reviewed release prerequisite.
+
+## Known source/configuration observations
+
+- No application-level rate limiter or Helmet middleware was found in the
+  Cloud BE source. This document does not imply these controls exist. Review
+  edge rate limiting, login-abuse monitoring, and security headers before
+  public exposure.
+- Cloud FE Next config allows remote images only from a hardcoded
+  legacy-branded host under `/images/**`, retained temporarily to avoid
+  breaking product images. Replace it only after the new host is approved.
+- Cloud FE `.env.example` points to Local BE port 4000, not Cloud BE port 4040.
+- No Cloud health endpoint is implemented.
+- `cloud-fe/src/config/firebase.ts` references Firebase public config, but the
+  module is not imported by the current Cloud FE source audit. Cloud sign-in
+  uses the Cloud BE cookie API, not Firebase sign-in.
+- No Cloudflare Access policy or tunnel is configured in the repository.
+
+## Pre-public-exposure checklist
+
+- [ ] Production admin provisioning workflow is approved and tested without
+  development seeders.
+- [ ] Production secrets are unique, injected securely, and not logged.
+- [ ] Cloud FE build contains only the approved public API URL.
+- [ ] Cookie Secure, CORS origin, and same-site hostnames are verified in a
+  real browser over HTTPS.
+- [ ] PostgreSQL accepts traffic only from approved private hosts.
+- [ ] Tunnel credentials are protected and the origin ports are not public.
+- [ ] Login/API rate limiting and monitoring have an approved design.
+- [ ] Restore and rollback procedures have been rehearsed.
