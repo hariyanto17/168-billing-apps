@@ -3,6 +3,8 @@ import { randomUUID } from "crypto";
 import type { Prisma } from "../generated/prisma/client";
 import { prisma } from "../db/prisma";
 import { isStagingBootstrapTarget } from "./bootstrapTarget";
+import type { CloudPrincipal } from "../services/authService";
+import { seedBranchTables } from "../services/configurationService";
 
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -243,7 +245,46 @@ const bootstrapOrganization = async (): Promise<void> => {
     },
     { maxWait: 10_000, timeout: 30_000 }
   );
-  console.info("Cloud administrator and initial branch are ready.");
+  const publisher = await prisma.appUser.findUnique({
+    where: { globalUserId },
+    select: {
+      id: true,
+      globalUserId: true,
+      organizationId: true,
+      name: true,
+      email: true,
+      role: true,
+      authEpoch: true,
+      isActive: true,
+    },
+  });
+  if (
+    !publisher ||
+    publisher.globalUserId !== globalUserId ||
+    publisher.organizationId !== organizationId ||
+    publisher.role !== "admin" ||
+    !publisher.isActive
+  ) {
+    throw new Error("The bootstrap administrator cannot publish the initial table configuration.");
+  }
+  const authEpoch = Number(publisher.authEpoch);
+  if (!Number.isSafeInteger(authEpoch)) {
+    throw new Error("The bootstrap administrator auth epoch is outside the supported range.");
+  }
+  const principal: CloudPrincipal = {
+    id: publisher.id.toString(),
+    globalUserId: publisher.globalUserId,
+    organizationId: publisher.organizationId,
+    name: publisher.name,
+    email: publisher.email,
+    role: "admin",
+    authEpoch,
+    isActive: publisher.isActive,
+  };
+  const seeded = await seedBranchTables(principal, branchId);
+  console.info(
+    `Cloud administrator and initial branch are ready; ${seeded.release.configuration.tables?.length ?? 0} tables are configured in release #${seeded.release.version}.`
+  );
 };
 
 bootstrapOrganization()

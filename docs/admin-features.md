@@ -5,18 +5,26 @@ konfigurasi meja, tema antarmuka, dan komponen pemilih tanggal.
 
 ## Konfigurasi meja
 
-- Halaman `/admin/table` mengelola daftar meja, nama meja, dan nomor berurutan
-  mulai dari 1. Pilihan kategori PlayStation/VIP tidak lagi digunakan pada
-  CRUD meja.
+- Halaman `/admin/table` hanya menampilkan daftar meja. Pembuatan, perubahan,
+  dan penghapusan meja tidak tersedia melalui UI.
 - Batas jumlah meja berasal dari `MAX_TABLE_COUNT` pada Cloud BE. Nilai
   default adalah 16; nilai selain bilangan bulat positif membuat server gagal
   memulai agar konfigurasi yang tidak valid tidak diterima.
-- Menambah atau mengubah meja di halaman merupakan perubahan draft. Tombol
-  **Simpan Perubahan Meja** menerbitkan konfigurasi baru ke Cloud BE.
+- Seeder membuat meja bernomor berurutan mulai dari 1 sebanyak nilai
+  `MAX_TABLE_COUNT`. Bootstrap organisasi menjalankan seeder otomatis; untuk
+  cabang yang sudah ada, jalankan `npm run seed:tables` dari `cloud-be/`
+  dengan target database staging yang dikonfirmasi dan ID organisasi, cabang,
+  serta admin bootstrap yang eksplisit.
+- Seeder idempotent: ID dibuat deterministik per cabang dan nomor meja, jadi
+  pengulangan tidak menerbitkan rilis baru jika daftar sudah cocok.
 - Data meja disimpan bersama konfigurasi rilis yang ditandatangani, di kolom
   JSONB `configuration_releases.payload`. Tabel
   `branch_configuration_state` menunjuk rilis terbaru cabang. Ini bukan tabel
   database terpisah untuk setiap meja.
+- Menjalankan seeder pada cabang yang sudah ada menerbitkan rilis konfigurasi
+  baru yang mengganti ID daftar meja aktif. Rilis lama dan transaksi historis
+  tidak dihapus, tetapi referensi lama pada reservasi tidak otomatis dipetakan
+  ke ID baru. Harga dan promo pada rilis terbaru tetap dipertahankan.
 - Cloud BE memvalidasi ID unik, nama yang tidak kosong, nomor berurutan, dan
   batas jumlah meja. Rilis lama yang belum mempunyai daftar meja tetap
   didukung.

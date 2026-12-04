@@ -46,7 +46,9 @@ test("Cloud configuration releases are signed, branch-scoped, immutable, and ack
       getConfigurationForSyncNode,
       getLatestConfigurationRelease,
       publishConfigurationRelease,
+      seedBranchTables,
     } = require("../dist/cloud-be/src/services/configurationService");
+    const { MAX_TABLE_COUNT } = require("../dist/cloud-be/src/config/constants");
     migrationPool = pool;
     await initializeDatabase();
 
@@ -97,6 +99,7 @@ test("Cloud configuration releases are signed, branch-scoped, immutable, and ack
     const configuration = {
       pricingTiers: [{ from: "10:00", to: "22:00", price: 12000 }],
       promos: [],
+      tables: [{ id: "legacy-table-id", name: "Meja Lama", switch: 1 }],
     };
     const release = await publishConfigurationRelease(
       principal,
@@ -106,49 +109,74 @@ test("Cloud configuration releases are signed, branch-scoped, immutable, and ack
     assert.equal(release.version, 1);
     assert.deepEqual(release.configuration, configuration);
 
+    const seeded = await seedBranchTables(principal, branchId);
+    assert.equal(seeded.changed, true);
+    assert.equal(seeded.release.version, 2);
+    assert.equal(seeded.release.configuration.tables.length, MAX_TABLE_COUNT);
+    assert.deepEqual(
+      seeded.release.configuration.tables.map((table) => table.switch),
+      Array.from({ length: MAX_TABLE_COUNT }, (_, index) => index + 1)
+    );
+    assert.notEqual(seeded.release.configuration.tables[0].id, "legacy-table-id");
+    assert.match(
+      seeded.release.configuration.tables[0].id,
+      /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+    );
+    assert.deepEqual(
+      seeded.release.configuration.pricingTiers,
+      configuration.pricingTiers
+    );
+    const seededAgain = await seedBranchTables(principal, branchId);
+    assert.equal(seededAgain.changed, false);
+    assert.equal(seededAgain.release.version, 2);
+    assert.deepEqual(
+      seededAgain.release.configuration.tables,
+      seeded.release.configuration.tables
+    );
+
     const privateKey = Buffer.from(
       process.env.CLOUD_AUTH_SIGNING_PRIVATE_KEY_BASE64,
       "base64"
     ).toString("utf8");
     const publicKey = createPublicKey(privateKey);
     const signedMetadata = canonicalJson({
-      releaseId: release.releaseId,
+      releaseId: seeded.release.releaseId,
       organizationId,
       branchId,
-      version: release.version,
+      version: seeded.release.version,
       schemaVersion: 1,
-      publishedAt: release.publishedAt,
-      payloadSha256: release.payloadSha256,
+      publishedAt: seeded.release.publishedAt,
+      payloadSha256: seeded.release.payloadSha256,
     });
     assert.equal(
       verify(
         "RSA-SHA256",
         Buffer.from(signedMetadata),
         publicKey,
-        Buffer.from(release.signature, "base64url")
+        Buffer.from(seeded.release.signature, "base64url")
       ),
       true
     );
 
     const latest = await getLatestConfigurationRelease(principal, branchId);
-    assert.deepEqual(latest, release);
+    assert.deepEqual(latest, seeded.release);
     assert.equal(await getLatestConfigurationRelease(principal, otherBranchId), null);
     const forDevice = await getConfigurationForSyncNode(syncNodeId);
-    assert.equal(forDevice.release.releaseId, release.releaseId);
+    assert.equal(forDevice.release.releaseId, seeded.release.releaseId);
     await acknowledgeConfigurationRelease(
       syncNodeId,
-      release.releaseId,
-      release.payloadSha256
+      seeded.release.releaseId,
+      seeded.release.payloadSha256
     );
     await acknowledgeConfigurationRelease(
       syncNodeId,
-      release.releaseId,
-      release.payloadSha256
+      seeded.release.releaseId,
+      seeded.release.payloadSha256
     );
     await assert.rejects(
       acknowledgeConfigurationRelease(
         syncNodeId,
-        release.releaseId,
+        seeded.release.releaseId,
         "0".repeat(64)
       ),
       { code: "CONFIGURATION_RELEASE_MISMATCH" }
@@ -163,7 +191,7 @@ test("Cloud configuration releases are signed, branch-scoped, immutable, and ack
     );
     const ackCount = await pool.query(
       "SELECT count(*)::integer AS count FROM branch_configuration_acks WHERE release_id = $1",
-      [release.releaseId]
+      [seeded.release.releaseId]
     );
     assert.equal(ackCount.rows[0].count, 1);
   } finally {

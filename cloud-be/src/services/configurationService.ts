@@ -450,6 +450,54 @@ export const getLatestConfigurationRelease = async (
   };
 };
 
+const tableIdNamespace = Buffer.from("6ba7b8119dad11d180b400c04fd430c8", "hex");
+
+const createSeededTableId = (branchId: string, tableNumber: number): string => {
+  const hash = createHash("sha1")
+    .update(tableIdNamespace)
+    .update(`${branchId}:${tableNumber}`)
+    .digest();
+  hash[6] = (hash[6] & 0x0f) | 0x50;
+  hash[8] = (hash[8] & 0x3f) | 0x80;
+  const hex = hash.subarray(0, 16).toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+};
+
+export const createSeededTables = (branchId: string) =>
+  Array.from({ length: MAX_TABLE_COUNT }, (_, index) => {
+    const tableNumber = index + 1;
+    return {
+      id: createSeededTableId(branchId, tableNumber),
+      name: `Meja ${tableNumber}`,
+      switch: tableNumber,
+    };
+  });
+
+export const seedBranchTables = async (
+  principal: CloudPrincipal,
+  branchId: string
+) => {
+  const current = await getLatestConfigurationRelease(principal, branchId);
+  const tables = createSeededTables(branchId);
+  const alreadySeeded =
+    current?.configuration.tables?.length === tables.length &&
+    current.configuration.tables.every(
+      (table, index) =>
+        table.id === tables[index].id &&
+        table.name === tables[index].name &&
+        table.switch === tables[index].switch
+    );
+  if (alreadySeeded && current) {
+    return { release: current, changed: false };
+  }
+  const release = await publishConfigurationRelease(principal, branchId, {
+    pricingTiers: current?.configuration.pricingTiers ?? [],
+    promos: current?.configuration.promos ?? [],
+    tables,
+  });
+  return { release, changed: true };
+};
+
 export const getConfigurationForSyncNode = async (syncNodeId: string) => {
   const node = await prisma.syncNode.findUnique({
     where: { id: syncNodeId },
