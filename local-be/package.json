@@ -5,14 +5,21 @@
   "author": "Hari",
   "license": "MIT",
   "scripts": {
-    "build": "rm -rf dist && tsc && mkdir -p dist/local-be/src/db/migrations && cp -R src/db/migrations/. dist/local-be/src/db/migrations/",
+    "build": "npm run prisma:generate && rm -rf dist && tsc",
     "start": "node dist/local-be/src/app.js",
+    "predev": "npm run prisma:generate",
     "dev": "ts-node src/app.ts",
     "pretest": "npm run build",
     "test": "node --test test/*.test.js",
-    "seed:accounts": "ts-node src/scripts/createInitialAccounts.ts"
+    "seed:accounts": "ts-node src/scripts/createInitialAccounts.ts",
+    "prisma:validate": "prisma validate",
+    "prisma:generate": "prisma generate",
+    "migrate:dev": "prisma migrate dev",
+    "migrate:deploy": "prisma migrate deploy"
   },
   "dependencies": {
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
     "@types/escpos": "^2.5.5",
     "argon2": "^0.44.0",
     "bcryptjs": "^3.0.3",
@@ -36,6 +43,7 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^25.0.3",
     "@types/pg": "^8.23.1",
+    "prisma": "^7.10.1",
     "ts-node": "^10.9.2",
     "typescript": "^5.9.3"
   },

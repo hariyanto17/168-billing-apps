@@ -18,6 +18,7 @@ const makePool = (options = {}) =>
     database: expectedDatabase,
     user: process.env.PGUSER || process.env.USER || "postgres",
     password: process.env.PGPASSWORD || undefined,
+    options: process.env.PGOPTIONS || undefined,
     ...options,
   });
 
@@ -25,13 +26,20 @@ test("Cloud configuration releases are signed, branch-scoped, immutable, and ack
   const adminPool = makePool();
   const schema = `config_${randomUUID().replace(/-/g, "")}`;
   let migrationPool;
+  let testPrisma;
   let schemaCreated = false;
   try {
     await adminPool.query(`CREATE SCHEMA ${schema}`);
     schemaCreated = true;
     await adminPool.query(`GRANT USAGE, CREATE ON SCHEMA ${schema} TO api_relay_app`);
+    process.env.PGSCHEMA = schema;
     process.env.PGOPTIONS = `-c search_path=${schema},public`;
-    const { pool } = require("../dist/cloud-be/src/db/pool");
+    require("./helpers/deployPrismaTestSchema").deployPrismaTestSchema(
+      expectedDatabase,
+      schema
+    );
+    const pool = makePool();
+    ({ prisma: testPrisma } = require("../dist/cloud-be/src/db/prisma"));
     const { initializeDatabase } = require("../dist/cloud-be/src/db/initializeDatabase");
     const {
       acknowledgeConfigurationRelease,
@@ -159,9 +167,11 @@ test("Cloud configuration releases are signed, branch-scoped, immutable, and ack
     );
     assert.equal(ackCount.rows[0].count, 1);
   } finally {
+    if (testPrisma) await testPrisma.$disconnect();
     if (migrationPool) await migrationPool.end();
     if (schemaCreated) await adminPool.query(`DROP SCHEMA ${schema} CASCADE`);
     await adminPool.end();
+    delete process.env.PGSCHEMA;
     delete process.env.PGOPTIONS;
   }
 });

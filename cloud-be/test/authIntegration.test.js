@@ -1,6 +1,10 @@
 const assert = require("node:assert/strict");
-const { randomUUID, generateKeyPairSync } = require("node:crypto");
-const { createHash, createPublicKey } = require("node:crypto");
+const {
+  randomUUID,
+  generateKeyPairSync,
+  createHash,
+  createPublicKey,
+} = require("node:crypto");
 const express = require("express");
 const jwt = require("jsonwebtoken");
 const { test } = require("node:test");
@@ -17,7 +21,9 @@ const integrationOptions = runIntegration ? {} : {
   skip: "Set RUN_AUTH_INTEGRATION_TESTS=1 and PGDATABASE=api_relay_cloud_auth_test.",
 };
 
-const { pool } = require("../dist/cloud-be/src/db/pool");
+const { createDatabasePool } = require("./helpers/databasePool");
+const pool = createDatabasePool();
+const { prisma } = require("../dist/cloud-be/src/db/prisma");
 const { initializeDatabase } = require("../dist/cloud-be/src/db/initializeDatabase");
 const {
   authenticateSyncNode,
@@ -94,7 +100,7 @@ test("Cloud authentication, activation, reset, and device lifecycle", integratio
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: adminEmail, password: adminPassword }),
     });
-    assert.equal(login.status, 200);
+    assert.equal(login.status, 200, await login.clone().text());
     const cookie = login.headers.get("set-cookie")?.split(";")[0];
     assert.ok(cookie?.startsWith("cloud_session="));
     const loginClaims = jwt.verify(
@@ -179,15 +185,17 @@ test("Cloud authentication, activation, reset, and device lifecycle", integratio
     assert.equal(claims.active, true);
 
     const expiredUser = await createCashier("expired");
-    await pool.query(
-      `UPDATE user_activation_tokens SET expires_at = NOW() - INTERVAL '1 second'
-       WHERE id = (
-         SELECT id FROM user_activation_tokens
-         WHERE global_user_id = $1 AND consumed_at IS NULL
-         ORDER BY created_at DESC LIMIT 1
-       )`,
-      [expiredUser.id]
-    );
+    const expiredTokenUpdate = await prisma.userActivationToken.updateMany({
+      where: { globalUserId: expiredUser.id, consumedAt: null },
+      data: { expiresAt: new Date(Date.now() - 1_000) },
+    });
+    assert.equal(expiredTokenUpdate.count, 1);
+    const expiredToken = await prisma.userActivationToken.findFirstOrThrow({
+      where: { globalUserId: expiredUser.id },
+      select: { expiresAt: true, consumedAt: true },
+    });
+    assert.ok(expiredToken.expiresAt.getTime() < Date.now());
+    assert.equal(expiredToken.consumedAt, null);
     await errorCode(
       claimActivation(expiredUser.activationToken, randomUUID()),
       "ACTIVATION_EXPIRED"
@@ -273,11 +281,15 @@ test("Cloud authentication, activation, reset, and device lifecycle", integratio
     );
 
     const expiredEnrollment = await issueDeviceEnrollment(principal, branchId);
-    await pool.query(
-      `UPDATE device_enrollments SET expires_at = NOW() - INTERVAL '1 second'
-       WHERE code_digest = $1`,
-      [createHash("sha256").update(expiredEnrollment.enrollmentCode).digest()]
-    );
+    const expiredEnrollmentUpdate = await prisma.deviceEnrollment.updateMany({
+      where: {
+        codeDigest: createHash("sha256")
+          .update(expiredEnrollment.enrollmentCode)
+          .digest(),
+      },
+      data: { expiresAt: new Date(Date.now() - 1_000) },
+    });
+    assert.equal(expiredEnrollmentUpdate.count, 1);
     await errorCode(
       claimDeviceEnrollment(
         expiredEnrollment.enrollmentCode,

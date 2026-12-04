@@ -3,7 +3,8 @@ const { randomUUID } = require("node:crypto");
 const { test } = require("node:test");
 
 const { initializeDatabase } = require("../dist/local-be/src/db/initializeDatabase");
-const { pool } = require("../dist/local-be/src/db/pool");
+const { createDatabasePool } = require("./helpers/databasePool");
+const pool = createDatabasePool();
 const {
   activateBillingSession,
   completeBillingSession,

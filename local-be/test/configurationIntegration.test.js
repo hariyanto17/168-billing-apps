@@ -24,6 +24,7 @@ const makePool = (options = {}) =>
     database: expectedDatabase,
     user: process.env.PGUSER || process.env.USER || "postgres",
     password: process.env.PGPASSWORD || undefined,
+    options: process.env.PGOPTIONS || undefined,
     ...options,
   });
 
@@ -35,19 +36,27 @@ test("Local configuration applies atomically without changing active billing sna
     "CLOUD_API_URL",
     "CLOUD_AUTH_SIGNING_PUBLIC_KEY_BASE64",
     "LOCAL_DEVICE_ENCRYPTION_KEY",
+    "PGSCHEMA",
     "PGOPTIONS",
   ];
   const originalEnvironment = Object.fromEntries(
     envKeys.map((key) => [key, process.env[key]])
   );
   let migrationPool;
+  let testPrisma;
   let schemaCreated = false;
   try {
     await adminPool.query(`CREATE SCHEMA ${schema}`);
     schemaCreated = true;
     await adminPool.query(`GRANT USAGE, CREATE ON SCHEMA ${schema} TO api_relay_app`);
+    process.env.PGSCHEMA = schema;
     process.env.PGOPTIONS = `-c search_path=${schema},public`;
-    const { pool } = require("../dist/local-be/src/db/pool");
+    require("./helpers/deployPrismaTestSchema").deployPrismaTestSchema(
+      expectedDatabase,
+      schema
+    );
+    const pool = makePool();
+    ({ prisma: testPrisma } = require("../dist/local-be/src/db/prisma"));
     const { initializeDatabase } = require("../dist/local-be/src/db/initializeDatabase");
     const {
       getActiveConfiguration,
@@ -226,6 +235,7 @@ test("Local configuration applies atomically without changing active billing sna
     );
   } finally {
     global.fetch = originalFetch;
+    if (testPrisma) await testPrisma.$disconnect();
     if (migrationPool) await migrationPool.end();
     if (schemaCreated) await adminPool.query(`DROP SCHEMA ${schema} CASCADE`);
     await adminPool.end();

@@ -1,12 +1,13 @@
-import { pool } from "../db/pool";
+import type { Prisma } from "../generated/prisma/client";
+import { prisma } from "../db/prisma";
 import { createSyncNodeAssertion } from "./authService";
 import { synchronizeConfiguration } from "./configurationSync";
 
 interface OutboxRow {
-  event_id: string;
-  sequence: string;
-  attempt_count: number;
-  payload: Record<string, unknown>;
+  eventId: string;
+  sequence: bigint;
+  attemptCount: number;
+  payload: Prisma.JsonValue;
 }
 
 interface SyncResponse {
@@ -43,6 +44,9 @@ const getCloudApiBase = (): string => {
 const hasBranchIdentity = (row: OutboxRow): boolean => {
   const event = row.payload;
   return (
+    event !== null &&
+    typeof event === "object" &&
+    !Array.isArray(event) &&
     typeof event.organizationId === "string" &&
     typeof event.branchId === "string" &&
     typeof event.deviceId === "string"
@@ -59,18 +63,20 @@ const deferRows = async (
   errorCode: string,
   blocked = false
 ): Promise<void> => {
-  for (const row of rows) {
-    await pool.query(
-      `UPDATE transaction_outbox
-       SET attempt_count = attempt_count + 1,
-           next_attempt_at = $2,
-           last_attempted_at = NOW(),
-           last_error_code = $3,
-           sync_status = CASE WHEN $4 THEN 'blocked' ELSE 'pending' END
-       WHERE event_id = $1 AND sync_status = 'pending'`,
-      [row.event_id, nextRetryAt(row.attempt_count), errorCode, blocked]
-    );
-  }
+  await Promise.all(
+    rows.map((row) =>
+      prisma.transactionOutbox.updateMany({
+        where: { eventId: row.eventId, syncStatus: "pending" },
+        data: {
+          attemptCount: { increment: 1 },
+          nextAttemptAt: nextRetryAt(row.attemptCount),
+          lastAttemptedAt: new Date(),
+          lastErrorCode: errorCode,
+          syncStatus: blocked ? "blocked" : "pending",
+        },
+      })
+    )
+  );
 };
 
 const sendPendingEvents = async (rows: OutboxRow[]): Promise<void> => {
@@ -78,12 +84,10 @@ const sendPendingEvents = async (rows: OutboxRow[]): Promise<void> => {
   const missingIdentity = rows.filter((row) => !hasBranchIdentity(row));
   if (missingIdentity.length) {
     for (const row of missingIdentity) {
-      await pool.query(
-        `UPDATE transaction_outbox
-         SET sync_status = 'blocked', last_error_code = 'IDENTITY_MISSING'
-         WHERE event_id = $1 AND sync_status = 'pending'`,
-        [row.event_id]
-      );
+      await prisma.transactionOutbox.updateMany({
+        where: { eventId: row.eventId, syncStatus: "pending" },
+        data: { syncStatus: "blocked", lastErrorCode: "IDENTITY_MISSING" },
+      });
     }
   }
   if (!identified.length) return;
@@ -112,21 +116,25 @@ const sendPendingEvents = async (rows: OutboxRow[]): Promise<void> => {
     ? body.data.acknowledged.filter(
         (eventId): eventId is string =>
           typeof eventId === "string" &&
-          identified.some((row) => row.event_id === eventId)
+          identified.some((row) => row.eventId === eventId)
       )
     : [];
   if (response.ok && body.status === "success") {
     if (acknowledged.length) {
-      await pool.query(
-        `UPDATE transaction_outbox
-         SET sync_status = 'acknowledged', acknowledged_at = NOW(),
-             last_error_code = NULL
-         WHERE event_id = ANY($1::uuid[]) AND sync_status = 'pending'`,
-        [acknowledged]
-      );
+      await prisma.transactionOutbox.updateMany({
+        where: {
+          eventId: { in: acknowledged },
+          syncStatus: "pending",
+        },
+        data: {
+          syncStatus: "acknowledged",
+          acknowledgedAt: new Date(),
+          lastErrorCode: null,
+        },
+      });
     }
     const unacknowledged = identified.filter(
-      (row) => !acknowledged.includes(row.event_id)
+      (row) => !acknowledged.includes(row.eventId)
     );
     if (unacknowledged.length) {
       await deferRows(unacknowledged, "ACK_MISSING");
@@ -156,15 +164,21 @@ export const runSyncWorkerOnce = async (): Promise<void> => {
         );
       }
     }
-    const pending = await pool.query<OutboxRow>(
-      `SELECT event_id, sequence::text, attempt_count, payload
-       FROM transaction_outbox
-       WHERE sync_status = 'pending' AND next_attempt_at <= NOW()
-       ORDER BY sequence
-       LIMIT $1`,
-      [BATCH_SIZE]
-    );
-    if (pending.rowCount) await sendPendingEvents(pending.rows);
+    const pending = await prisma.transactionOutbox.findMany({
+      where: {
+        syncStatus: "pending",
+        nextAttemptAt: { lte: new Date() },
+      },
+      orderBy: { sequence: "asc" },
+      take: BATCH_SIZE,
+      select: {
+        eventId: true,
+        sequence: true,
+        attemptCount: true,
+        payload: true,
+      },
+    });
+    if (pending.length) await sendPendingEvents(pending);
   } finally {
     synchronizationRunning = false;
   }

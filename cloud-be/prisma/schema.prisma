@@ -1,0 +1,341 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model AppUser {
+  id               BigInt    @id(map: "app_users_pkey") @default(autoincrement()) @db.BigInt
+  name             String    @db.Text
+  email            String    @unique(map: "app_users_email_key") @db.Text
+  passwordHash     String?   @map("password_hash") @db.Text
+  role             String    @db.Text
+  isActive         Boolean   @default(true) @map("is_active") @db.Boolean
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  globalUserId     String?   @unique(map: "app_users_global_user_id_key") @map("global_user_id") @db.Uuid
+  organizationId   String?   @map("organization_id") @db.Uuid
+  cloudRevision    BigInt    @default(0) @map("cloud_revision") @db.BigInt
+  authEpoch        BigInt    @default(0) @map("auth_epoch") @db.BigInt
+  activationStatus String    @default("legacy") @map("activation_status") @db.Text
+  sessionEpoch     BigInt    @default(0) @map("session_epoch") @db.BigInt
+
+  organization          Organization?        @relation("AppUserOrganization", fields: [organizationId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "app_users_organization_fk")
+  grants                UserBranchGrant[]    @relation("GrantUser")
+  activationTokens      UserActivationToken[] @relation("ActivationTokenUser")
+  createdActivationTokens UserActivationToken[] @relation("ActivationTokenCreator")
+  changeLogs            UserChangeLog[]      @relation("ChangeLogUser")
+  actorAuditLogs        AuthAuditLog[]       @relation("AuditActor")
+  subjectAuditLogs      AuthAuditLog[]       @relation("AuditSubject")
+  publishedReleases     ConfigurationRelease[] @relation("ReleasePublisher")
+
+  @@unique([organizationId, globalUserId], map: "app_users_organization_identity_key")
+  @@map("app_users")
+}
+
+model Organization {
+  id                     String                    @id(map: "organizations_pkey") @db.Uuid
+  name                   String                    @db.Text
+  createdAt              DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  users                  AppUser[]                 @relation("AppUserOrganization")
+  branches               Branch[]
+  changeLogs             UserChangeLog[]
+  auditLogs              AuthAuditLog[]
+
+  @@map("organizations")
+}
+
+model Branch {
+  id                    String                    @id(map: "branches_pkey") @db.Uuid
+  organizationId        String                    @map("organization_id") @db.Uuid
+  code                  String                    @db.Text
+  name                  String                    @db.Text
+  businessTimezone      String                    @map("business_timezone") @db.Text
+  createdAt             DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization          Organization              @relation(fields: [organizationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  grants                UserBranchGrant[]         @relation("GrantBranch")
+  syncNodes             SyncNode[]
+  cashierDevices        CashierDevice[]
+  enrollments           DeviceEnrollment[]
+  changeLogs            UserChangeLog[]           @relation("ChangeLogBranch")
+  configurationReleases ConfigurationRelease[]    @relation("ReleaseBranch")
+  configurationState    BranchConfigurationState?
+  configurationAcks     BranchConfigurationAck[]
+  activationTokens      UserActivationToken[]     @relation("ActivationTokenBranch")
+  syncEventsByOrganization CloudSyncEvent[]       @relation("EventBranchByOrganization")
+  transactionsByOrganization CloudTransaction[]   @relation("TransactionBranchByOrganization")
+
+  @@unique([organizationId, code], map: "branches_organization_id_code_key")
+  @@unique([organizationId, id], map: "branches_organization_id_id_key")
+  @@map("branches")
+}
+
+model UserBranchGrant {
+  organizationId   String   @map("organization_id") @db.Uuid
+  globalUserId     String   @map("global_user_id") @db.Uuid
+  branchId         String   @map("branch_id") @db.Uuid
+  role             String   @db.Text
+  permissions      Json     @default("[]") @db.JsonB
+  revision         BigInt   @db.BigInt
+  authEpoch        BigInt   @map("auth_epoch") @db.BigInt
+  validFrom        DateTime @map("valid_from") @db.Timestamptz(6)
+  offlineValidUntil DateTime @map("offline_valid_until") @db.Timestamptz(6)
+  updatedAt        DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  isActive         Boolean  @default(true) @map("is_active") @db.Boolean
+
+  user         AppUser      @relation("GrantUser", fields: [organizationId, globalUserId], references: [organizationId, globalUserId], onDelete: NoAction, onUpdate: NoAction)
+  branch       Branch       @relation("GrantBranch", fields: [organizationId, branchId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([globalUserId, branchId], map: "user_branch_grants_pkey")
+  @@index([branchId, role], map: "user_branch_grants_branch_role_idx")
+  @@map("user_branch_grants")
+}
+
+model SyncNode {
+  id              String   @id(map: "sync_nodes_pkey") @db.Uuid
+  branchId        String   @map("branch_id") @db.Uuid
+  status          String   @db.Text
+  tokenEpoch      BigInt   @default(0) @map("token_epoch") @db.BigInt
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastSeenAt      DateTime? @map("last_seen_at") @db.Timestamptz(6)
+  cashierDeviceId String?  @unique(map: "sync_nodes_device_key") @map("cashier_device_id") @db.Uuid
+
+  branch             Branch                    @relation(fields: [branchId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  cashierDevice      CashierDevice?            @relation("SyncNodeDevice", fields: [branchId, cashierDeviceId], references: [branchId, id], onDelete: NoAction, onUpdate: NoAction, map: "sync_nodes_device_fk")
+  keys               SyncNodeKey[]
+  enrollments        DeviceEnrollment[]        @relation("EnrollmentSyncNode")
+  configurationAcks  BranchConfigurationAck[]
+  syncEvents         CloudSyncEvent[]
+  transactions       CloudTransaction[]
+
+  @@unique([branchId, id], map: "sync_nodes_branch_id_id_key")
+  @@index([branchId, status], map: "sync_nodes_branch_status_idx")
+  @@map("sync_nodes")
+}
+
+model SyncNodeKey {
+  id           String    @id(map: "sync_node_keys_pkey") @db.Uuid
+  syncNodeId   String    @map("sync_node_id") @db.Uuid
+  publicKeyPem String    @map("public_key_pem") @db.Text
+  status       String    @db.Text
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt    DateTime? @map("expires_at") @db.Timestamptz(6)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  syncNode SyncNode @relation(fields: [syncNodeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("sync_node_keys")
+}
+
+model CashierDevice {
+  id         String    @id(map: "cashier_devices_pkey") @db.Uuid
+  branchId   String    @map("branch_id") @db.Uuid
+  label      String    @db.Text
+  status     String    @db.Text
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastSeenAt DateTime? @map("last_seen_at") @db.Timestamptz(6)
+
+  branch      Branch             @relation(fields: [branchId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  syncNodes   SyncNode[] @relation("SyncNodeDevice")
+  enrollments DeviceEnrollment[] @relation("EnrollmentDevice")
+  syncEvents  CloudSyncEvent[]
+  transactions CloudTransaction[]
+
+  @@unique([branchId, id], map: "cashier_devices_branch_id_id_key")
+  @@index([branchId, status], map: "cashier_devices_branch_status_idx")
+  @@map("cashier_devices")
+}
+
+model DeviceEnrollment {
+  id                 String    @id(map: "device_enrollments_pkey") @db.Uuid
+  branchId           String    @map("branch_id") @db.Uuid
+  codeDigest         Bytes     @unique(map: "device_enrollments_code_digest_key") @map("code_digest") @db.ByteA
+  expiresAt          DateTime  @map("expires_at") @db.Timestamptz(6)
+  consumedAt         DateTime? @map("consumed_at") @db.Timestamptz(6)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  enrollmentRequestId String?  @unique(map: "device_enrollments_request_id_key") @map("enrollment_request_id") @db.Uuid
+  cashierDeviceId    String?   @map("cashier_device_id") @db.Uuid
+  syncNodeId         String?   @map("sync_node_id") @db.Uuid
+  publicKeySha256    Bytes?    @map("public_key_sha256") @db.ByteA
+
+  branch       Branch        @relation(fields: [branchId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  cashierDevice CashierDevice? @relation("EnrollmentDevice", fields: [branchId, cashierDeviceId], references: [branchId, id], onDelete: NoAction, onUpdate: NoAction, map: "device_enrollments_device_fk")
+  syncNode     SyncNode?     @relation("EnrollmentSyncNode", fields: [branchId, syncNodeId], references: [branchId, id], onDelete: NoAction, onUpdate: NoAction, map: "device_enrollments_sync_node_fk")
+
+  @@map("device_enrollments")
+}
+
+model UserChangeLog {
+  cursor         BigInt   @id(map: "user_change_log_pkey") @default(autoincrement()) @db.BigInt
+  organizationId String   @map("organization_id") @db.Uuid
+  globalUserId   String   @map("global_user_id") @db.Uuid
+  branchId       String?  @map("branch_id") @db.Uuid
+  revision       BigInt   @db.BigInt
+  changePayload  Json     @map("change_payload") @db.JsonB
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user         AppUser      @relation("ChangeLogUser", fields: [organizationId, globalUserId], references: [organizationId, globalUserId], onDelete: NoAction, onUpdate: NoAction)
+  branch       Branch?      @relation("ChangeLogBranch", fields: [organizationId, branchId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([organizationId, cursor], map: "user_change_log_org_cursor_idx")
+  @@map("user_change_log")
+}
+
+model ConfigurationRelease {
+  releaseId      String   @id(map: "configuration_releases_pkey") @map("release_id") @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  branchId       String   @map("branch_id") @db.Uuid
+  version        BigInt   @db.BigInt
+  schemaVersion  Int      @map("schema_version") @db.Integer
+  payload        Json     @db.JsonB
+  payloadSha256  Bytes    @map("payload_sha256") @db.ByteA
+  signature      Bytes    @db.ByteA
+  publishedBy    String?  @map("published_by") @db.Uuid
+  publishedAt    DateTime @map("published_at") @db.Timestamptz(6)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  branch       Branch                     @relation("ReleaseBranch", fields: [organizationId, branchId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  publisher    AppUser?                   @relation("ReleasePublisher", fields: [organizationId, publishedBy], references: [organizationId, globalUserId], onDelete: NoAction, onUpdate: NoAction)
+  states       BranchConfigurationState[] @relation("ConfigurationStateRelease")
+  acknowledgements BranchConfigurationAck[] @relation("ConfigurationAckRelease")
+
+  @@unique([branchId, version], map: "configuration_releases_branch_id_version_key")
+  @@unique([branchId, releaseId], map: "configuration_releases_branch_id_release_id_key")
+  @@map("configuration_releases")
+}
+
+model BranchConfigurationState {
+  branchId       String   @id(map: "branch_configuration_state_pkey") @map("branch_id") @db.Uuid
+  latestReleaseId String?  @map("latest_release_id") @db.Uuid
+  latestVersion  BigInt   @default(0) @map("latest_version") @db.BigInt
+  updatedAt      DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  branch  Branch                @relation(fields: [branchId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  release ConfigurationRelease? @relation("ConfigurationStateRelease", fields: [branchId, latestReleaseId], references: [branchId, releaseId], onDelete: NoAction, onUpdate: NoAction, map: "branch_configuration_state_branch_id_latest_release_id_fkey")
+
+  @@map("branch_configuration_state")
+}
+
+model BranchConfigurationAck {
+  branchId      String   @map("branch_id") @db.Uuid
+  syncNodeId    String   @map("sync_node_id") @db.Uuid
+  releaseId     String   @map("release_id") @db.Uuid
+  appliedAt     DateTime @map("applied_at") @db.Timestamptz(6)
+  payloadSha256 Bytes    @map("payload_sha256") @db.ByteA
+
+  branch Branch               @relation(fields: [branchId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  syncNode SyncNode           @relation(fields: [branchId, syncNodeId], references: [branchId, id], onDelete: NoAction, onUpdate: NoAction)
+  release ConfigurationRelease @relation("ConfigurationAckRelease", fields: [branchId, releaseId], references: [branchId, releaseId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([syncNodeId, releaseId], map: "branch_configuration_acks_pkey")
+  @@map("branch_configuration_acks")
+}
+
+model UserActivationToken {
+  id           String    @db.Uuid
+  organizationId String  @map("organization_id") @db.Uuid
+  globalUserId String    @map("global_user_id") @db.Uuid
+  branchId     String    @map("branch_id") @db.Uuid
+  tokenDigest  Bytes     @unique(map: "user_activation_tokens_token_digest_key") @map("token_digest") @db.ByteA
+  requestId    String?   @map("request_id") @db.Uuid
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(6)
+  consumedAt   DateTime? @map("consumed_at") @db.Timestamptz(6)
+  createdBy    BigInt    @map("created_by") @db.BigInt
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user         AppUser      @relation("ActivationTokenUser", fields: [organizationId, globalUserId], references: [organizationId, globalUserId], onDelete: NoAction, onUpdate: NoAction)
+  branch       Branch       @relation("ActivationTokenBranch", fields: [organizationId, branchId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  creator      AppUser      @relation("ActivationTokenCreator", fields: [createdBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([id], map: "user_activation_tokens_pkey")
+  @@unique([id, organizationId, globalUserId, branchId], map: "user_activation_tokens_id_organization_id_global_user_id_branch")
+  @@map("user_activation_tokens")
+}
+
+model AuthAuditLog {
+  id                 String   @id(map: "auth_audit_log_pkey") @db.Uuid
+  organizationId     String   @map("organization_id") @db.Uuid
+  actorUserId        BigInt?  @map("actor_user_id") @db.BigInt
+  subjectGlobalUserId String? @map("subject_global_user_id") @db.Uuid
+  action             String   @db.Text
+  metadata           Json     @default("{}") @db.JsonB
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  actor        AppUser?     @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  subject      AppUser?     @relation("AuditSubject", fields: [organizationId, subjectGlobalUserId], references: [organizationId, globalUserId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([organizationId, createdAt(sort: Desc)], map: "auth_audit_log_org_created_idx")
+  @@map("auth_audit_log")
+}
+
+model CloudSyncEvent {
+  eventId          String   @id(map: "cloud_sync_events_pkey") @map("event_id") @db.Uuid
+  organizationId   String   @map("organization_id") @db.Uuid
+  branchId         String   @map("branch_id") @db.Uuid
+  deviceId         String   @map("device_id") @db.Uuid
+  syncNodeId       String   @map("sync_node_id") @db.Uuid
+  sequence         BigInt   @db.BigInt
+  eventType        String   @map("event_type") @db.Text
+  schemaVersion    Int      @map("schema_version") @db.Integer
+  aggregateId      String   @map("aggregate_id") @db.Uuid
+  aggregateVersion BigInt   @map("aggregate_version") @db.BigInt
+  occurredAt       DateTime @map("occurred_at") @db.Timestamptz(6)
+  payload          Json     @db.JsonB
+  payloadSha256    Bytes    @map("payload_sha256") @db.ByteA
+  receivedAt       DateTime @default(now()) @map("received_at") @db.Timestamptz(6)
+
+  branch       Branch             @relation("EventBranchByOrganization", fields: [organizationId, branchId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  device       CashierDevice      @relation(fields: [branchId, deviceId], references: [branchId, id], onDelete: NoAction, onUpdate: NoAction)
+  syncNode     SyncNode           @relation(fields: [branchId, syncNodeId], references: [branchId, id], onDelete: NoAction, onUpdate: NoAction)
+  transaction  CloudTransaction?
+
+  @@unique([syncNodeId, sequence], map: "cloud_sync_events_sync_node_id_sequence_key")
+  @@unique([syncNodeId, aggregateId, aggregateVersion], map: "cloud_sync_events_sync_node_id_aggregate_id_aggregate_version_k")
+  @@index([branchId, receivedAt(sort: Desc)], map: "cloud_sync_events_branch_received_idx")
+  @@map("cloud_sync_events")
+}
+
+model CloudTransaction {
+  transactionId      String   @id(map: "cloud_transactions_pkey") @map("transaction_id") @db.Uuid
+  organizationId     String   @map("organization_id") @db.Uuid
+  branchId           String   @map("branch_id") @db.Uuid
+  deviceId           String   @map("device_id") @db.Uuid
+  syncNodeId         String   @map("sync_node_id") @db.Uuid
+  eventId            String   @unique(map: "cloud_transactions_event_id_key") @map("event_id") @db.Uuid
+  aggregateVersion   BigInt   @map("aggregate_version") @db.BigInt
+  tableId            String   @map("table_id") @db.Text
+  relayNumber        Int      @map("relay_number") @db.Integer
+  location           String   @db.Text
+  cashierName        String   @map("cashier_name") @db.Text
+  customerName       String   @map("customer_name") @db.Text
+  startTime          DateTime @map("start_time") @db.Timestamptz(6)
+  endTime            DateTime @map("end_time") @db.Timestamptz(6)
+  durationSeconds    Int      @map("duration_seconds") @db.Integer
+  paymentType        String   @map("payment_type") @db.Text
+  paymentOption      String   @map("payment_option") @db.Text
+  paymentStatus      String   @map("payment_status") @db.Text
+  pricingType        String   @map("pricing_type") @db.Text
+  promoId            String?  @map("promo_id") @db.Text
+  totalAmount        Decimal  @map("total_amount") @db.Decimal(14, 2)
+  pricingSnapshot    Json     @map("pricing_snapshot") @db.JsonB
+  billingRuleSnapshot Json    @map("billing_rule_snapshot") @db.JsonB
+  payments           Json     @default("[]") @db.JsonB
+  note               String?  @db.Text
+  sourceCreatedAt    DateTime @map("source_created_at") @db.Timestamptz(6)
+  sourceUpdatedAt    DateTime @map("source_updated_at") @db.Timestamptz(6)
+  receivedAt         DateTime @default(now()) @map("received_at") @db.Timestamptz(6)
+
+  branch       Branch        @relation("TransactionBranchByOrganization", fields: [organizationId, branchId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  device       CashierDevice @relation(fields: [branchId, deviceId], references: [branchId, id], onDelete: NoAction, onUpdate: NoAction)
+  syncNode     SyncNode      @relation(fields: [branchId, syncNodeId], references: [branchId, id], onDelete: NoAction, onUpdate: NoAction)
+  event        CloudSyncEvent @relation(fields: [eventId], references: [eventId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([branchId, endTime(sort: Desc)], map: "cloud_transactions_branch_end_time_idx")
+  @@index([branchId, paymentStatus, endTime(sort: Desc)], map: "cloud_transactions_branch_status_idx")
+  @@map("cloud_transactions")
+}

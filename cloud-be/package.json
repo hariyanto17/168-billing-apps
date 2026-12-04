@@ -5,14 +5,22 @@
   "author": "Hari",
   "license": "MIT",
   "scripts": {
-    "build": "rm -rf dist && tsc && mkdir -p dist/cloud-be/src/db/migrations && cp -R src/db/migrations/. dist/cloud-be/src/db/migrations/",
+    "build": "npm run prisma:generate && rm -rf dist && tsc",
     "start": "node dist/cloud-be/src/app.js",
+    "predev": "npm run prisma:generate",
     "dev": "ts-node src/app.ts",
     "test": "npm run build && node --test test/*.test.js",
     "seed:accounts": "ts-node src/scripts/createInitialAccounts.ts",
-    "bootstrap:organization": "ts-node src/scripts/bootstrapOrganization.ts"
+    "bootstrap:organization": "ts-node src/scripts/bootstrapOrganization.ts",
+    "prisma:validate": "prisma validate",
+    "prisma:generate": "prisma generate",
+    "migrate:dev": "prisma migrate dev",
+    "migrate:deploy": "prisma migrate deploy"
   },
   "dependencies": {
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "argon2": "^0.44.0",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
@@ -25,10 +33,12 @@
     "winston-daily-rotate-file": "^5.0.0"
   },
   "devDependencies": {
+    "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^25.0.3",
     "@types/pg": "^8.23.1",
+    "prisma": "^7.10.1",
     "ts-node": "^10.9.2",
     "typescript": "^5.9.3"
   }

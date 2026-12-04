@@ -5,8 +5,8 @@ import {
   sign as signBytes,
 } from "crypto";
 import { canonicalJson } from "../../../shared/utils/canonicalJson";
-import { PoolClient } from "pg";
-import { pool } from "../db/pool";
+import type { Prisma } from "../generated/prisma/client";
+import { prisma } from "../db/prisma";
 import { AuthError, CloudPrincipal } from "./authService";
 
 interface ConfigurationPayload {
@@ -19,13 +19,6 @@ interface ConfigurationPayload {
     createdAt: string;
     updatedAt: string;
   }>;
-}
-
-interface SyncNodeIdentity {
-  branch_id: string;
-  organization_id: string;
-  node_status: string;
-  device_status: string;
 }
 
 export class ConfigurationError extends Error {
@@ -141,6 +134,65 @@ const validateConfiguration = (value: unknown): ConfigurationPayload => {
   return { pricingTiers, promos };
 };
 
+const configurationJson = (
+  configuration: ConfigurationPayload
+): Prisma.InputJsonObject => ({
+  pricingTiers: configuration.pricingTiers.map((tier) => ({
+    from: tier.from,
+    to: tier.to,
+    price: tier.price,
+  })),
+  promos: configuration.promos.map((promo) => ({
+    id: promo.id,
+    name: promo.name,
+    totalHour: promo.totalHour,
+    price: promo.price,
+    createdAt: promo.createdAt,
+    updatedAt: promo.updatedAt,
+  })),
+});
+
+const parseStoredConfiguration = (
+  value: Prisma.JsonValue
+): ConfigurationPayload => {
+  if (!isRecord(value) || !Array.isArray(value.pricingTiers) || !Array.isArray(value.promos)) {
+    throw new Error("Stored configuration payload is invalid.");
+  }
+  const pricingTiers = value.pricingTiers.map((tier) => {
+    if (
+      !isRecord(tier) ||
+      typeof tier.from !== "string" ||
+      typeof tier.to !== "string" ||
+      typeof tier.price !== "number"
+    ) {
+      throw new Error("Stored configuration contains an invalid pricing tier.");
+    }
+    return { from: tier.from, to: tier.to, price: tier.price };
+  });
+  const promos = value.promos.map((promo) => {
+    if (
+      !isRecord(promo) ||
+      typeof promo.id !== "string" ||
+      typeof promo.name !== "string" ||
+      typeof promo.totalHour !== "number" ||
+      typeof promo.price !== "number" ||
+      typeof promo.createdAt !== "string" ||
+      typeof promo.updatedAt !== "string"
+    ) {
+      throw new Error("Stored configuration contains an invalid promotion.");
+    }
+    return {
+      id: promo.id,
+      name: promo.name,
+      totalHour: promo.totalHour,
+      price: promo.price,
+      createdAt: promo.createdAt,
+      updatedAt: promo.updatedAt,
+    };
+  });
+  return { pricingTiers, promos };
+};
+
 const signedRelease = (
   releaseId: string,
   organizationId: string,
@@ -189,66 +241,76 @@ export const publishConfigurationRelease = async (
     .digest();
   const payloadHashHex = payloadSha256.toString("hex");
   const releaseId = randomUUID();
-  const publishedAt = new Date().toISOString();
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const branch = await client.query(
-      `SELECT id FROM branches
-       WHERE id = $1 AND organization_id = $2
-       FOR UPDATE`,
-      [branchId, organizationId]
-    );
-    if (!branch.rowCount) {
+  const publishedAt = new Date();
+  return prisma.$transaction(async (client) => {
+    // Branch-level locking serializes version allocation for a branch.
+    const branch = await client.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM branches
+      WHERE id = ${branchId}::uuid
+        AND organization_id = ${organizationId}::uuid
+      FOR UPDATE
+    `;
+    if (!branch.length) {
       throw new ConfigurationError(
         "BRANCH_NOT_FOUND",
         "The requested branch is not in this organization.",
         404
       );
     }
-    await client.query(
-      `INSERT INTO branch_configuration_state (branch_id, latest_version)
-       VALUES ($1, 0) ON CONFLICT (branch_id) DO NOTHING`,
-      [branchId]
-    );
-    const state = await client.query<{ latest_version: string }>(
-      `SELECT latest_version FROM branch_configuration_state
-       WHERE branch_id = $1 FOR UPDATE`,
-      [branchId]
-    );
-    const version = Number(state.rows[0].latest_version) + 1;
+    await client.branchConfigurationState.upsert({
+      where: { branchId },
+      create: { branchId, latestVersion: 0n },
+      update: {},
+    });
+    // Lock the version row while reading and updating its current release.
+    await client.$queryRaw<Array<{ branchId: string }>>`
+      SELECT branch_id AS "branchId"
+      FROM branch_configuration_state
+      WHERE branch_id = ${branchId}::uuid
+      FOR UPDATE
+    `;
+    const state = await client.branchConfigurationState.findUniqueOrThrow({
+      where: { branchId },
+      select: { latestVersion: true },
+    });
+    const version = Number(state.latestVersion) + 1;
+    if (!Number.isSafeInteger(version)) {
+      throw new ConfigurationError(
+        "CONFIGURATION_VERSION_EXHAUSTED",
+        "The branch configuration version is outside the supported range.",
+        409
+      );
+    }
     const signature = signedRelease(
       releaseId,
       organizationId,
       branchId,
       version,
-      publishedAt,
+      publishedAt.toISOString(),
       payloadHashHex
     );
-    await client.query(
-      `INSERT INTO configuration_releases (
-         release_id, organization_id, branch_id, version, schema_version,
-         payload, payload_sha256, signature, published_by, published_at
-       ) VALUES ($1, $2, $3, $4, 1, $5, $6, $7, $8, $9)`,
-      [
+    await client.configurationRelease.create({
+      data: {
         releaseId,
         organizationId,
         branchId,
-        version,
-        payloadJson,
-        payloadSha256,
-        signature,
-        principal.globalUserId,
+        version: BigInt(version),
+        schemaVersion: 1,
+        payload: configurationJson(configuration),
+        payloadSha256: Uint8Array.from(payloadSha256),
+        signature: Uint8Array.from(signature),
+        publishedBy: principal.globalUserId,
         publishedAt,
-      ]
-    );
-    await client.query(
-      `UPDATE branch_configuration_state
-       SET latest_release_id = $2, latest_version = $3, updated_at = NOW()
-       WHERE branch_id = $1`,
-      [branchId, releaseId, version]
-    );
-    await client.query("COMMIT");
+      },
+    });
+    await client.branchConfigurationState.update({
+      where: { branchId },
+      data: {
+        latestReleaseId: releaseId,
+        latestVersion: BigInt(version),
+        updatedAt: new Date(),
+      },
+    });
     return {
       releaseId,
       organizationId,
@@ -257,15 +319,10 @@ export const publishConfigurationRelease = async (
       schemaVersion: 1,
       payloadSha256: payloadHashHex,
       signature: signature.toString("base64url"),
-      publishedAt,
+      publishedAt: publishedAt.toISOString(),
       configuration,
     };
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
+  });
 };
 
 export const getLatestConfigurationRelease = async (
@@ -273,108 +330,74 @@ export const getLatestConfigurationRelease = async (
   branchId: string
 ) => {
   const organizationId = requireOrganization(principal);
-  const result = await pool.query<{
-    release_id: string;
-    branch_id: string;
-    version: string;
-    schema_version: number;
-    payload: ConfigurationPayload;
-    payload_sha256: Buffer;
-    signature: Buffer;
-    published_at: Date;
-  }>(
-    `SELECT r.release_id, r.branch_id, r.version, r.schema_version,
-            r.payload, r.payload_sha256, r.signature, r.published_at
-     FROM branch_configuration_state s
-     JOIN configuration_releases r
-       ON r.branch_id = s.branch_id AND r.release_id = s.latest_release_id
-     WHERE s.branch_id = $1 AND r.organization_id = $2`,
-    [branchId, organizationId]
-  );
-  const row = result.rows[0];
-  if (!row) {
-    const branch = await pool.query(
-      "SELECT 1 FROM branches WHERE id = $1 AND organization_id = $2",
-      [branchId, organizationId]
+  const branch = await prisma.branch.findFirst({
+    where: { id: branchId, organizationId },
+    select: { id: true },
+  });
+  if (!branch) {
+    throw new ConfigurationError(
+      "BRANCH_NOT_FOUND",
+      "The requested branch is not in this organization.",
+      404
     );
-    if (!branch.rowCount) {
-      throw new ConfigurationError(
-        "BRANCH_NOT_FOUND",
-        "The requested branch is not in this organization.",
-        404
-      );
-    }
+  }
+  const state = await prisma.branchConfigurationState.findUnique({
+    where: { branchId },
+    include: { release: true },
+  });
+  const row = state?.release;
+  if (!row) {
     return null;
   }
   return {
-    releaseId: row.release_id,
+    releaseId: row.releaseId,
     organizationId,
-    branchId: row.branch_id,
+    branchId: row.branchId,
     version: Number(row.version),
-    schemaVersion: row.schema_version,
-    payloadSha256: row.payload_sha256.toString("hex"),
-    signature: row.signature.toString("base64url"),
-    publishedAt: row.published_at.toISOString(),
-    configuration: row.payload,
+    schemaVersion: row.schemaVersion,
+    payloadSha256: Buffer.from(row.payloadSha256).toString("hex"),
+    signature: Buffer.from(row.signature).toString("base64url"),
+    publishedAt: row.publishedAt.toISOString(),
+    configuration: parseStoredConfiguration(row.payload),
   };
 };
 
 export const getConfigurationForSyncNode = async (syncNodeId: string) => {
-  const node = await pool.query<SyncNodeIdentity>(
-    `SELECT n.branch_id, b.organization_id,
-            n.status AS node_status, d.status AS device_status
-     FROM sync_nodes n
-     JOIN branches b ON b.id = n.branch_id
-     JOIN cashier_devices d
-       ON d.branch_id = n.branch_id AND d.id = n.cashier_device_id
-     WHERE n.id = $1`,
-    [syncNodeId]
-  );
-  const identity = node.rows[0];
-  if (!identity) {
+  const node = await prisma.syncNode.findUnique({
+    where: { id: syncNodeId },
+    include: { branch: true, cashierDevice: true },
+  });
+  if (!node || !node.cashierDevice) {
     throw new ConfigurationError(
       "SYNC_NODE_UNAUTHORIZED",
       "The Local device is not registered.",
       401
     );
   }
-  if (identity.node_status !== "active" || identity.device_status !== "active") {
+  if (node.status !== "active" || node.cashierDevice.status !== "active") {
     throw new ConfigurationError(
       "SYNC_NODE_REVOKED",
       "The Local device is not authorized to synchronize configuration.",
       403
     );
   }
-  const result = await pool.query<{
-    release_id: string;
-    version: string;
-    schema_version: number;
-    payload: ConfigurationPayload;
-    payload_sha256: Buffer;
-    signature: Buffer;
-    published_at: Date;
-  }>(
-    `SELECT r.release_id, r.version, r.schema_version, r.payload,
-            r.payload_sha256, r.signature, r.published_at
-     FROM branch_configuration_state s
-     JOIN configuration_releases r
-       ON r.branch_id = s.branch_id AND r.release_id = s.latest_release_id
-     WHERE s.branch_id = $1`,
-    [identity.branch_id]
-  );
-  const release = result.rows[0];
+  const state = await prisma.branchConfigurationState.findUnique({
+    where: { branchId: node.branchId },
+    include: { release: true },
+  });
+  const release = state?.release;
   return {
     release: release
       ? {
-          releaseId: release.release_id,
-          organizationId: identity.organization_id,
-          branchId: identity.branch_id,
+          releaseId: release.releaseId,
+          organizationId: node.branch.organizationId,
+          branchId: node.branchId,
           version: Number(release.version),
-          schemaVersion: release.schema_version,
-          payloadSha256: release.payload_sha256.toString("hex"),
-          signature: release.signature.toString("base64url"),
-          publishedAt: release.published_at.toISOString(),
-          configuration: release.payload,
+          schemaVersion: release.schemaVersion,
+          payloadSha256: Buffer.from(release.payloadSha256).toString("hex"),
+          signature: Buffer.from(release.signature).toString("base64url"),
+          publishedAt: release.publishedAt.toISOString(),
+          configuration: parseStoredConfiguration(release.payload),
         }
       : null,
   };
@@ -385,30 +408,22 @@ export const acknowledgeConfigurationRelease = async (
   releaseId: string,
   payloadSha256: string
 ): Promise<void> => {
-  const client: PoolClient = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const release = await client.query<{
-      branch_id: string;
-      payload_sha256: Buffer;
-      node_branch_id: string;
-      node_status: string;
-      device_status: string;
-    }>(
-      `SELECT r.branch_id, r.payload_sha256, n.branch_id AS node_branch_id,
-              n.status AS node_status, d.status AS device_status
-       FROM configuration_releases r
-       JOIN sync_nodes n ON n.id = $2
-       JOIN cashier_devices d
-         ON d.branch_id = n.branch_id AND d.id = n.cashier_device_id
-       WHERE r.release_id = $1`,
-      [releaseId, syncNodeId]
-    );
-    const row = release.rows[0];
+  await prisma.$transaction(async (client) => {
+    const [release, node] = await Promise.all([
+      client.configurationRelease.findUnique({
+        where: { releaseId },
+        select: { branchId: true, payloadSha256: true },
+      }),
+      client.syncNode.findUnique({
+        where: { id: syncNodeId },
+        include: { cashierDevice: true },
+      }),
+    ]);
     if (
-      !row ||
-      row.branch_id !== row.node_branch_id ||
-      row.payload_sha256.toString("hex") !== payloadSha256
+      !release ||
+      !node?.cashierDevice ||
+      release.branchId !== node.branchId ||
+      Buffer.from(release.payloadSha256).toString("hex") !== payloadSha256
     ) {
       throw new ConfigurationError(
         "CONFIGURATION_RELEASE_MISMATCH",
@@ -416,40 +431,39 @@ export const acknowledgeConfigurationRelease = async (
         409
       );
     }
-    if (row.node_status !== "active" || row.device_status !== "active") {
+    if (node.status !== "active" || node.cashierDevice.status !== "active") {
       throw new ConfigurationError(
         "SYNC_NODE_REVOKED",
         "The Local device is not authorized to acknowledge configuration.",
         403
       );
     }
-    await client.query(
-      `INSERT INTO branch_configuration_acks (
-         branch_id, sync_node_id, release_id, applied_at, payload_sha256
-       ) VALUES ($1, $2, $3, NOW(), $4)
-       ON CONFLICT (sync_node_id, release_id) DO UPDATE
-         SET applied_at = EXCLUDED.applied_at
-         WHERE branch_configuration_acks.payload_sha256 = EXCLUDED.payload_sha256`,
-      [row.branch_id, syncNodeId, releaseId, row.payload_sha256]
-    );
-    const acknowledgment = await client.query(
-      `SELECT 1 FROM branch_configuration_acks
-       WHERE sync_node_id = $1 AND release_id = $2
-         AND payload_sha256 = $3`,
-      [syncNodeId, releaseId, row.payload_sha256]
-    );
-    if (!acknowledgment.rowCount) {
+    await client.branchConfigurationAck.upsert({
+      where: { syncNodeId_releaseId: { syncNodeId, releaseId } },
+      create: {
+        branchId: release.branchId,
+        syncNodeId,
+        releaseId,
+        appliedAt: new Date(),
+        payloadSha256: release.payloadSha256,
+      },
+      update: { appliedAt: new Date() },
+    });
+    const acknowledgment = await client.branchConfigurationAck.findUnique({
+      where: { syncNodeId_releaseId: { syncNodeId, releaseId } },
+      select: { payloadSha256: true },
+    });
+    if (
+      !acknowledgment ||
+      !Buffer.from(acknowledgment.payloadSha256).equals(
+        Buffer.from(release.payloadSha256)
+      )
+    ) {
       throw new ConfigurationError(
         "CONFIGURATION_ACK_CONFLICT",
         "The configuration release acknowledgment conflicts with a prior receipt.",
         409
       );
     }
-    await client.query("COMMIT");
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
+  });
 };

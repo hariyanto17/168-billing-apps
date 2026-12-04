@@ -1,6 +1,6 @@
 import { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
-import { pool } from "../db/pool";
+import { prisma } from "../db/prisma";
 import {
   AuthError,
   authenticateSyncNode,
@@ -93,41 +93,38 @@ export const requireCloudAuth = async (
     ) {
       throw new AuthError("UNAUTHORIZED", "A Cloud administrator session is required.", 401);
     }
-    const user = await pool.query<{
-      id: string;
-      global_user_id: string | null;
-      organization_id: string | null;
-      name: string;
-      email: string;
-      role: "admin" | "employee";
-      auth_epoch: number;
-      session_epoch: number | string;
-      is_active: boolean;
-    }>(
-      `SELECT id, global_user_id, organization_id, name, email,
-              role, auth_epoch, session_epoch, is_active
-       FROM app_users WHERE id = $1`,
-      [verified.sub]
-    );
-    const row = user.rows[0];
+    const user = await prisma.appUser.findUnique({
+      where: { id: BigInt(verified.sub) },
+      select: {
+        id: true,
+        globalUserId: true,
+        organizationId: true,
+        name: true,
+        email: true,
+        role: true,
+        authEpoch: true,
+        sessionEpoch: true,
+        isActive: true,
+      },
+    });
     if (
-      !row ||
-      !row.is_active ||
-      row.role !== "admin" ||
-      Number(row.auth_epoch) !== Number(verified.authEpoch) ||
-      Number(row.session_epoch) !== verified.sessionEpoch
+      !user ||
+      !user.isActive ||
+      user.role !== "admin" ||
+      Number(user.authEpoch) !== Number(verified.authEpoch) ||
+      Number(user.sessionEpoch) !== verified.sessionEpoch
     ) {
       throw new AuthError("UNAUTHORIZED", "Cloud administrator session is no longer valid.", 401);
     }
     request.cloudPrincipal = {
-      id: String(row.id),
-      globalUserId: row.global_user_id,
-      organizationId: row.organization_id,
-      name: row.name,
-      email: row.email,
-      role: row.role,
-      authEpoch: Number(row.auth_epoch),
-      isActive: row.is_active,
+      id: String(user.id),
+      globalUserId: user.globalUserId,
+      organizationId: user.organizationId,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      authEpoch: Number(user.authEpoch),
+      isActive: user.isActive,
     };
     next();
   } catch (error) {

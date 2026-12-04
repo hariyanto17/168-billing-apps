@@ -27,6 +27,7 @@ lerna-debug.log*
 # Build/dist
 dist/
 build/
+/src/generated/
 
 # Data
 data/

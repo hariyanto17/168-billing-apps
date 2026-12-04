@@ -22,7 +22,9 @@ const integrationOptions = runIntegration
         "Set RUN_LOCAL_AUTH_INTEGRATION_TESTS=1 and PGDATABASE=api_relay_local_auth_test.",
     };
 
-const { pool } = require("../dist/local-be/src/db/pool");
+const { createDatabasePool } = require("./helpers/databasePool");
+const pool = createDatabasePool();
+const { prisma } = require("../dist/local-be/src/db/prisma");
 const { initializeDatabase } = require("../dist/local-be/src/db/initializeDatabase");
 const {
   activateUser,
@@ -829,21 +831,9 @@ test(
         const {
           enqueueTransactionSnapshot,
         } = require("../dist/local-be/src/services/transactionOutbox");
-        const outboxClient = await pool.connect();
-        try {
-          await outboxClient.query("BEGIN");
-          await enqueueTransactionSnapshot(
-            outboxClient,
-            transactionId,
-            new Date()
-          );
-          await outboxClient.query("COMMIT");
-        } catch (error) {
-          await outboxClient.query("ROLLBACK");
-          throw error;
-        } finally {
-          outboxClient.release();
-        }
+        await prisma.$transaction((client) =>
+          enqueueTransactionSnapshot(client, transactionId, new Date())
+        );
         return transactionId;
       };
       const paymentTestTransactionId = await createUnpaidTransaction(6);
@@ -1292,6 +1282,7 @@ test(
         }
       }
       await pool.end();
+      await prisma.$disconnect();
     }
   }
 );

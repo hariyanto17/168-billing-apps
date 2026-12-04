@@ -1,7 +1,7 @@
 import { createHash } from "crypto";
 import { canonicalJson } from "../../../shared/utils/canonicalJson";
-import { PoolClient } from "pg";
-import { pool } from "../db/pool";
+import { Prisma } from "../generated/prisma/client";
+import { prisma } from "../db/prisma";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -22,6 +22,8 @@ interface TransactionPayload extends JsonRecord {
   totalAmount: number;
   pricingSnapshot: JsonRecord;
   billingRuleSnapshot: JsonRecord;
+  promoId: string | null;
+  note?: string | null;
   createdAt: string;
   updatedAt: string;
   payments: JsonRecord[];
@@ -161,6 +163,8 @@ const validateTransaction = (value: unknown, aggregateId: string): TransactionPa
     totalAmount: value.totalAmount,
     pricingSnapshot: value.pricingSnapshot,
     billingRuleSnapshot: value.billingRuleSnapshot,
+    promoId: typeof value.promoId === "string" ? value.promoId : null,
+    note: typeof value.note === "string" ? value.note : null,
     createdAt: value.createdAt,
     updatedAt: value.updatedAt,
     payments: value.payments.map((payment) => validatePayment(payment, value.id as string)),
@@ -212,21 +216,20 @@ const validateEvent = (value: unknown): IncomingSyncEvent => {
 };
 
 const assertSyncNode = async (
-  client: PoolClient,
+  client: Prisma.TransactionClient,
   syncNodeId: string
 ): Promise<SyncNodeIdentity> => {
-  const result = await client.query<SyncNodeIdentity>(
-    `SELECT b.organization_id, n.branch_id, d.id AS device_id,
-            n.status AS node_status, d.status AS device_status
-     FROM sync_nodes n
-     JOIN branches b ON b.id = n.branch_id
-     JOIN cashier_devices d
-       ON d.branch_id = n.branch_id AND d.id = n.cashier_device_id
-     WHERE n.id = $1
-     FOR SHARE OF n, d`,
-    [syncNodeId]
-  );
-  const identity = result.rows[0];
+  // Keep the node and device rows stable while this batch is authorized and written.
+  const [identity] = await client.$queryRaw<SyncNodeIdentity[]>`
+    SELECT b.organization_id, n.branch_id, d.id AS device_id,
+           n.status AS node_status, d.status AS device_status
+    FROM sync_nodes n
+    JOIN branches b ON b.id = n.branch_id
+    JOIN cashier_devices d
+      ON d.branch_id = n.branch_id AND d.id = n.cashier_device_id
+    WHERE n.id = ${syncNodeId}::uuid
+    FOR SHARE OF n, d
+  `;
   if (!identity) {
     throw new SyncError("SYNC_NODE_UNAUTHORIZED", "The Local device is not registered.", 401);
   }
@@ -237,7 +240,7 @@ const assertSyncNode = async (
 };
 
 const persistTransaction = async (
-  client: PoolClient,
+  client: Prisma.TransactionClient,
   syncNodeId: string,
   identity: SyncNodeIdentity,
   event: IncomingSyncEvent
@@ -254,146 +257,129 @@ const persistTransaction = async (
   const eventHash = createHash("sha256")
     .update(canonicalJson(event))
     .digest();
-  const inserted = await client.query(
-    `INSERT INTO cloud_sync_events (
-       event_id, organization_id, branch_id, device_id, sync_node_id,
-       sequence, event_type, schema_version, aggregate_id,
-       aggregate_version, occurred_at, payload, payload_sha256
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-     ON CONFLICT (event_id) DO NOTHING
-     RETURNING event_id`,
-    [
-      event.eventId,
-      identity.organization_id,
-      identity.branch_id,
-      identity.device_id,
-      syncNodeId,
-      event.sequence,
-      event.eventType,
-      event.schemaVersion,
-      event.aggregateId,
-      event.aggregateVersion,
-      event.occurredAt,
-      JSON.stringify(event.payload),
-      eventHash,
-    ]
-  );
-  if (!inserted.rowCount) {
-    const existing = await client.query<{
-      sync_node_id: string;
-      sequence: string;
-      payload_sha256: Buffer;
-    }>(
-      `SELECT sync_node_id, sequence, payload_sha256
-       FROM cloud_sync_events WHERE event_id = $1`,
-      [event.eventId]
-    );
-    const prior = existing.rows[0];
+  // Advisory locking covers the no-row-yet case for idempotent event insertion.
+  await client.$queryRaw<Array<{ pg_advisory_xact_lock: string }>>`
+    SELECT pg_advisory_xact_lock(hashtextextended(${event.eventId}, 0))::text AS pg_advisory_xact_lock
+  `;
+  const prior = await client.cloudSyncEvent.findUnique({
+    where: { eventId: event.eventId },
+  });
+  if (prior) {
     if (
-      prior?.sync_node_id === syncNodeId &&
-      Number(prior.sequence) === event.sequence &&
-      prior.payload_sha256.equals(eventHash)
+      prior.syncNodeId === syncNodeId &&
+      prior.sequence === BigInt(event.sequence) &&
+      Buffer.from(prior.payloadSha256).equals(eventHash)
     ) {
       return;
+    } else {
+      throw new SyncError(
+        "EVENT_ID_CONFLICT",
+        "The event ID was already used for different data.",
+        409
+      );
     }
-    throw new SyncError("EVENT_ID_CONFLICT", "The event ID was already used for different data.", 409);
   }
+  await client.cloudSyncEvent.create({
+    data: {
+      eventId: event.eventId,
+      organizationId: identity.organization_id,
+      branchId: identity.branch_id,
+      deviceId: identity.device_id,
+      syncNodeId,
+      sequence: BigInt(event.sequence),
+      eventType: event.eventType,
+      schemaVersion: event.schemaVersion,
+      aggregateId: event.aggregateId,
+      aggregateVersion: BigInt(event.aggregateVersion),
+      occurredAt: new Date(event.occurredAt),
+      payload: event.payload as Prisma.InputJsonValue,
+      payloadSha256: eventHash,
+    },
+  });
 
-  const existingTransaction = await client.query<{
-    organization_id: string;
-    branch_id: string;
-    device_id: string;
-    sync_node_id: string;
-    aggregate_version: string;
-  }>(
-    `SELECT organization_id, branch_id, device_id, sync_node_id,
-            aggregate_version
-     FROM cloud_transactions WHERE transaction_id = $1 FOR UPDATE`,
-    [transaction.id]
-  );
-  const current = existingTransaction.rows[0];
+  // Advisory locking serializes version checks even before the transaction row exists.
+  await client.$queryRaw<Array<{ pg_advisory_xact_lock: string }>>`
+    SELECT pg_advisory_xact_lock(hashtextextended(${transaction.id}, 0))::text AS pg_advisory_xact_lock
+  `;
+  const current = await client.cloudTransaction.findUnique({
+    where: { transactionId: transaction.id },
+  });
   if (
     current &&
-    (current.organization_id !== identity.organization_id ||
-      current.branch_id !== identity.branch_id ||
-      current.device_id !== identity.device_id ||
-      current.sync_node_id !== syncNodeId)
+    (current.organizationId !== identity.organization_id ||
+      current.branchId !== identity.branch_id ||
+      current.deviceId !== identity.device_id ||
+      current.syncNodeId !== syncNodeId)
   ) {
     throw new SyncError("TRANSACTION_SCOPE_CONFLICT", "The transaction is already assigned to another device.", 409);
   }
   if (
     current &&
-    Number(current.aggregate_version) >= event.aggregateVersion
+    current.aggregateVersion >= BigInt(event.aggregateVersion)
   ) {
     return;
   }
 
-  await client.query(
-    `INSERT INTO cloud_transactions (
-       transaction_id, organization_id, branch_id, device_id, sync_node_id,
-       event_id, aggregate_version, table_id, relay_number, location,
-       cashier_name, customer_name, start_time, end_time, duration_seconds,
-       payment_type, payment_option, payment_status, pricing_type, promo_id,
-       total_amount, pricing_snapshot, billing_rule_snapshot, payments, note,
-       source_created_at, source_updated_at
-     ) VALUES (
-       $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
-       $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27
-     )
-     ON CONFLICT (transaction_id) DO UPDATE SET
-       event_id = EXCLUDED.event_id,
-       aggregate_version = EXCLUDED.aggregate_version,
-       table_id = EXCLUDED.table_id,
-       relay_number = EXCLUDED.relay_number,
-       cashier_name = EXCLUDED.cashier_name,
-       customer_name = EXCLUDED.customer_name,
-       start_time = EXCLUDED.start_time,
-       end_time = EXCLUDED.end_time,
-       duration_seconds = EXCLUDED.duration_seconds,
-       payment_type = EXCLUDED.payment_type,
-       payment_option = EXCLUDED.payment_option,
-       payment_status = EXCLUDED.payment_status,
-       pricing_type = EXCLUDED.pricing_type,
-       promo_id = EXCLUDED.promo_id,
-       total_amount = EXCLUDED.total_amount,
-       pricing_snapshot = EXCLUDED.pricing_snapshot,
-       billing_rule_snapshot = EXCLUDED.billing_rule_snapshot,
-       payments = EXCLUDED.payments,
-       note = EXCLUDED.note,
-       source_created_at = EXCLUDED.source_created_at,
-       source_updated_at = EXCLUDED.source_updated_at,
-       received_at = NOW()
-     WHERE cloud_transactions.aggregate_version < EXCLUDED.aggregate_version`,
-    [
-      transaction.id,
-      identity.organization_id,
-      identity.branch_id,
-      identity.device_id,
-      syncNodeId,
-      event.eventId,
-      event.aggregateVersion,
-      transaction.tableId,
-      transaction.relayNumber,
-      transaction.location,
-      transaction.cashierName,
-      transaction.customerName,
-      transaction.startTime,
-      transaction.endTime,
-      transaction.durationSeconds,
-      transaction.paymentType,
-      transaction.paymentOption,
-      transaction.paymentStatus,
-      transaction.pricingType,
-      transaction.promoId ?? null,
-      transaction.totalAmount,
-      JSON.stringify(transaction.pricingSnapshot),
-      JSON.stringify(transaction.billingRuleSnapshot),
-      JSON.stringify(transaction.payments),
-      transaction.note ?? null,
-      transaction.createdAt,
-      transaction.updatedAt,
-    ]
-  );
+  const createData = {
+    transactionId: transaction.id,
+    organizationId: identity.organization_id,
+    branchId: identity.branch_id,
+    deviceId: identity.device_id,
+    syncNodeId,
+    eventId: event.eventId,
+    aggregateVersion: BigInt(event.aggregateVersion),
+    tableId: transaction.tableId,
+    relayNumber: transaction.relayNumber,
+    location: transaction.location,
+    cashierName: transaction.cashierName,
+    customerName: transaction.customerName,
+    startTime: new Date(transaction.startTime),
+    endTime: new Date(transaction.endTime),
+    durationSeconds: transaction.durationSeconds,
+    paymentType: transaction.paymentType,
+    paymentOption: transaction.paymentOption,
+    paymentStatus: transaction.paymentStatus,
+    pricingType: transaction.pricingType,
+    promoId: transaction.promoId ?? null,
+    totalAmount: transaction.totalAmount,
+    pricingSnapshot: transaction.pricingSnapshot as Prisma.InputJsonValue,
+    billingRuleSnapshot: transaction.billingRuleSnapshot as Prisma.InputJsonValue,
+    payments: transaction.payments as Prisma.InputJsonValue,
+    note: transaction.note ?? null,
+    sourceCreatedAt: new Date(transaction.createdAt),
+    sourceUpdatedAt: new Date(transaction.updatedAt),
+  };
+  if (current) {
+    await client.cloudTransaction.update({
+      where: { transactionId: transaction.id },
+      data: {
+        eventId: createData.eventId,
+        aggregateVersion: createData.aggregateVersion,
+        tableId: createData.tableId,
+        relayNumber: createData.relayNumber,
+        cashierName: createData.cashierName,
+        customerName: createData.customerName,
+        startTime: createData.startTime,
+        endTime: createData.endTime,
+        durationSeconds: createData.durationSeconds,
+        paymentType: createData.paymentType,
+        paymentOption: createData.paymentOption,
+        paymentStatus: createData.paymentStatus,
+        pricingType: createData.pricingType,
+        promoId: createData.promoId,
+        totalAmount: createData.totalAmount,
+        pricingSnapshot: createData.pricingSnapshot,
+        billingRuleSnapshot: createData.billingRuleSnapshot,
+        payments: createData.payments,
+        note: createData.note,
+        sourceCreatedAt: createData.sourceCreatedAt,
+        sourceUpdatedAt: createData.sourceUpdatedAt,
+        receivedAt: new Date(),
+      },
+    });
+    return;
+  }
+  await client.cloudTransaction.create({ data: createData });
 };
 
 export const ingestTransactionEvents = async (
@@ -413,30 +399,29 @@ export const ingestTransactionEvents = async (
     throw new SyncError("DUPLICATE_BATCH_SEQUENCE", "A batch cannot repeat an event sequence.", 400);
   }
 
-  const client = await pool.connect();
   try {
-    await client.query("BEGIN");
-    const identity = await assertSyncNode(client, syncNodeId);
-    for (const event of events) {
-      await persistTransaction(client, syncNodeId, identity, event);
-    }
-    await client.query("COMMIT");
+    await prisma.$transaction(
+      async (client) => {
+        const identity = await assertSyncNode(client, syncNodeId);
+        for (const event of events) {
+          await persistTransaction(client, syncNodeId, identity, event);
+        }
+      },
+      { maxWait: 10_000, timeout: 30_000 }
+    );
     return {
       acknowledged: events.map((event) => event.eventId),
       acknowledgedAt: new Date().toISOString(),
     };
   } catch (error) {
-    await client.query("ROLLBACK");
     if (error instanceof SyncError) throw error;
     if (
-      isRecord(error) &&
-      error.code === "23505"
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
     ) {
       throw new SyncError("SYNC_SEQUENCE_CONFLICT", "A sequence or transaction version was already used.", 409);
     }
     throw error;
-  } finally {
-    client.release();
   }
 };
 
@@ -447,58 +432,96 @@ export const getCloudSalesReport = async (
   to: Date
 ) => {
   if (branchId) {
-    const branch = await pool.query(
-      `SELECT 1 FROM branches
-       WHERE id = $1 AND organization_id = $2`,
-      [branchId, organizationId]
-    );
-    if (!branch.rowCount) {
+    const branch = await prisma.branch.findFirst({
+      where: { id: branchId, organizationId },
+      select: { id: true },
+    });
+    if (!branch) {
       throw new SyncError("BRANCH_NOT_FOUND", "The requested branch is not in this organization.", 404);
     }
   }
-  const result = await pool.query(
-    `SELECT transaction_id AS id, branch_id AS "branchId",
-            table_id AS "tableId", relay_number AS "relayNumber",
-            cashier_name AS "cashierName", customer_name AS "customerName",
-            start_time AS "startTime", end_time AS "endTime",
-            duration_seconds AS "durationSeconds", payment_type AS "paymentType",
-            payment_option AS "paymentOption", payment_status AS "paymentStatus",
-            pricing_type AS "pricingType", promo_id AS "promoId",
-            total_amount::float8 AS "totalAmount", payments,
-            source_created_at AS "createdAt", received_at AS "syncedAt"
-     FROM cloud_transactions
-     WHERE organization_id = $1
-       AND ($2::uuid IS NULL OR branch_id = $2)
-       AND end_time >= $3 AND end_time < $4
-     ORDER BY end_time DESC`,
-    [organizationId, branchId, from, to]
-  );
-  const totals = await pool.query(
-    `SELECT COUNT(*)::integer AS "transactionCount",
-            COALESCE(SUM(t.total_amount), 0)::float8 AS "grossSales",
-            COUNT(*) FILTER (
-              WHERE t.payment_status IN ('unpaid', 'partial')
-            )::integer AS "unpaidCount",
-            COALESCE(
-              SUM(GREATEST(t.total_amount - paid.amount, 0))
-                FILTER (WHERE t.payment_status IN ('unpaid', 'partial')),
-              0
-            )::float8 AS "unpaidAmount"
-     FROM cloud_transactions t
-     CROSS JOIN LATERAL (
-       SELECT COALESCE(
-         SUM((payment->>'amount')::numeric), 0
-       ) AS amount
-       FROM jsonb_array_elements(t.payments) AS item(payment)
-     ) paid
-     WHERE t.organization_id = $1
-       AND ($2::uuid IS NULL OR t.branch_id = $2)
-       AND t.end_time >= $3 AND t.end_time < $4`,
-    [organizationId, branchId, from, to]
-  );
+  const rows = await prisma.cloudTransaction.findMany({
+    where: {
+      organizationId,
+      ...(branchId ? { branchId } : {}),
+      endTime: { gte: from, lt: to },
+    },
+    orderBy: { endTime: "desc" },
+    select: {
+      transactionId: true,
+      branchId: true,
+      tableId: true,
+      relayNumber: true,
+      cashierName: true,
+      customerName: true,
+      startTime: true,
+      endTime: true,
+      durationSeconds: true,
+      paymentType: true,
+      paymentOption: true,
+      paymentStatus: true,
+      pricingType: true,
+      promoId: true,
+      totalAmount: true,
+      payments: true,
+      sourceCreatedAt: true,
+      receivedAt: true,
+    },
+  });
+  let grossSalesCents = 0;
+  let unpaidCount = 0;
+  let unpaidAmountCents = 0;
+  const transactions = rows.map((row) => {
+    const totalAmountCents = Math.round(row.totalAmount.mul(100).toNumber());
+    grossSalesCents += totalAmountCents;
+    if (row.paymentStatus === "unpaid" || row.paymentStatus === "partial") {
+      unpaidCount += 1;
+      if (!Array.isArray(row.payments)) {
+        throw new Error("Stored transaction contains invalid payment data.");
+      }
+      const paidAmountCents = row.payments.reduce<number>((sum, payment) => {
+        if (
+          !payment ||
+          typeof payment !== "object" ||
+          Array.isArray(payment) ||
+          typeof payment.amount !== "number" ||
+          !Number.isFinite(payment.amount)
+        ) {
+          throw new Error("Stored transaction contains an invalid payment.");
+        }
+        return sum + Math.round(payment.amount * 100);
+      }, 0);
+      unpaidAmountCents += Math.max(0, totalAmountCents - paidAmountCents);
+    }
+    return {
+      id: row.transactionId,
+      branchId: row.branchId,
+      tableId: row.tableId,
+      relayNumber: row.relayNumber,
+      cashierName: row.cashierName,
+      customerName: row.customerName,
+      startTime: row.startTime,
+      endTime: row.endTime,
+      durationSeconds: row.durationSeconds,
+      paymentType: row.paymentType,
+      paymentOption: row.paymentOption,
+      paymentStatus: row.paymentStatus,
+      pricingType: row.pricingType,
+      promoId: row.promoId,
+      totalAmount: row.totalAmount.toNumber(),
+      payments: row.payments,
+      createdAt: row.sourceCreatedAt,
+      syncedAt: row.receivedAt,
+    };
+  });
   return {
-    transactions: result.rows,
-    summary: totals.rows[0],
+    transactions,
+    summary: {
+      transactionCount: rows.length,
+      grossSales: grossSalesCents / 100,
+      unpaidCount,
+      unpaidAmount: unpaidAmountCents / 100,
+    },
     from: from.toISOString(),
     to: to.toISOString(),
   };

@@ -1,8 +1,8 @@
 import { createHash, createPublicKey, verify as verifyBytes } from "crypto";
 import { canonicalJson } from "../../../shared/utils/canonicalJson";
 import { BillingConfiguration, ConfigurationRelease } from "@shared-types/sync";
-import { PoolClient } from "pg";
-import { pool } from "../db/pool";
+import type { Prisma } from "../generated/prisma/client";
+import { prisma } from "../db/prisma";
 import { createSyncNodeAssertion } from "./authService";
 
 type CloudEnvelope<T> = {
@@ -86,6 +86,24 @@ const parseConfiguration = (value: unknown): BillingConfiguration => {
   return { pricingTiers, promos };
 };
 
+const configurationJson = (
+  configuration: BillingConfiguration
+): Prisma.InputJsonObject => ({
+  pricingTiers: configuration.pricingTiers.map((tier) => ({
+    from: tier.from,
+    to: tier.to,
+    price: tier.price,
+  })),
+  promos: configuration.promos.map((promo) => ({
+    id: promo.id,
+    name: promo.name,
+    totalHour: promo.totalHour,
+    price: promo.price,
+    createdAt: promo.createdAt,
+    updatedAt: promo.updatedAt,
+  })),
+});
+
 const verifyRelease = (value: unknown): ConfigurationRelease<BillingConfiguration> => {
   if (
     !isRecord(value) ||
@@ -155,130 +173,117 @@ const applyRelease = async (
   release: ConfigurationRelease<BillingConfiguration>,
   syncNodeId: string
 ): Promise<void> => {
-  const client: PoolClient = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const installation = await client.query<{
-      organization_id: string | null;
-      branch_id: string | null;
-      sync_node_id: string | null;
-      enrollment_status: string;
-    }>(
-      `SELECT organization_id, branch_id, sync_node_id, enrollment_status
-       FROM local_installation WHERE id = 1 FOR UPDATE`
-    );
-    const identity = installation.rows[0];
+  await prisma.$transaction(async (client) => {
+    // Lock the installation so enrollment and release activation cannot race.
+    await client.$queryRaw<Array<{ id: number }>>`
+      SELECT id FROM local_installation WHERE id = 1 FOR UPDATE
+    `;
+    const identity = await client.localInstallation.findUnique({
+      where: { id: 1 },
+      select: {
+        organizationId: true,
+        branchId: true,
+        syncNodeId: true,
+        enrollmentStatus: true,
+      },
+    });
     if (
       !identity ||
-      identity.enrollment_status !== "active" ||
-      identity.organization_id !== release.organizationId ||
-      identity.branch_id !== release.branchId ||
-      identity.sync_node_id !== syncNodeId
+      identity.enrollmentStatus !== "active" ||
+      identity.organizationId !== release.organizationId ||
+      identity.branchId !== release.branchId ||
+      identity.syncNodeId !== syncNodeId
     ) {
       throw new Error("Configuration release does not match the enrolled branch.");
     }
-    const current = await client.query<{
-      release_id: string;
-      version: string;
-      payload_sha256: Buffer;
-    }>(
-      `SELECT r.release_id, r.version, r.payload_sha256
-       FROM active_configuration a
-       JOIN configuration_releases r
-         ON r.branch_id = a.branch_id AND r.release_id = a.release_id
-       WHERE a.branch_id = $1 FOR UPDATE OF a`,
-      [release.branchId]
-    );
-    const active = current.rows[0];
-    if (active && Number(active.version) > release.version) {
+
+    // Lock the active pointer before comparing versions and replacing it.
+    await client.$queryRaw<Array<{ branchId: string }>>`
+      SELECT branch_id AS "branchId"
+      FROM active_configuration
+      WHERE branch_id = ${release.branchId}::uuid
+      FOR UPDATE
+    `;
+    const active = await client.activeConfiguration.findUnique({
+      where: { branchId: release.branchId },
+      include: { release: true },
+    });
+    if (active && Number(active.release.version) > release.version) {
       throw new Error("A newer Local configuration release is already active.");
     }
-    if (active && Number(active.version) === release.version) {
+    if (active && Number(active.release.version) === release.version) {
       if (
-        active.release_id !== release.releaseId ||
-        active.payload_sha256.toString("hex") !== release.payloadSha256
+        active.releaseId !== release.releaseId ||
+        Buffer.from(active.release.payloadSha256).toString("hex") !==
+          release.payloadSha256
       ) {
         throw new Error("Configuration release version conflicts with the active version.");
       }
-      await client.query("COMMIT");
       return;
     }
-    const existing = await client.query<{
-      branch_id: string;
-      version: string;
-      payload_sha256: Buffer;
-      signature: Buffer;
-    }>(
-      `SELECT branch_id, version, payload_sha256, signature
-       FROM configuration_releases WHERE release_id = $1 FOR UPDATE`,
-      [release.releaseId]
-    );
-    if (existing.rowCount) {
-      const prior = existing.rows[0];
+    const prior = await client.configurationRelease.findUnique({
+      where: { releaseId: release.releaseId },
+      select: {
+        branchId: true,
+        version: true,
+        payloadSha256: true,
+        signature: true,
+      },
+    });
+    if (prior) {
       if (
-        prior.branch_id !== release.branchId ||
+        prior.branchId !== release.branchId ||
         Number(prior.version) !== release.version ||
-        prior.payload_sha256.toString("hex") !== release.payloadSha256 ||
-        prior.signature.toString("base64url") !== release.signature
+        Buffer.from(prior.payloadSha256).toString("hex") !==
+          release.payloadSha256 ||
+        Buffer.from(prior.signature).toString("base64url") !==
+          release.signature
       ) {
         throw new Error("Configuration release ID conflicts with previously received data.");
       }
     } else {
-      await client.query(
-        `INSERT INTO configuration_releases (
-           release_id, organization_id, branch_id, version, schema_version,
-           payload, payload_sha256, signature, published_at
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-        [
-          release.releaseId,
-          release.organizationId,
-          release.branchId,
-          release.version,
-          release.schemaVersion,
-          JSON.stringify(release.configuration),
-          Buffer.from(release.payloadSha256, "hex"),
-          Buffer.from(release.signature, "base64url"),
-          release.publishedAt,
-        ]
-      );
+      await client.configurationRelease.create({
+        data: {
+          releaseId: release.releaseId,
+          organizationId: release.organizationId,
+          branchId: release.branchId,
+          version: BigInt(release.version),
+          schemaVersion: release.schemaVersion,
+          payload: configurationJson(release.configuration),
+          payloadSha256: Buffer.from(release.payloadSha256, "hex"),
+          signature: Buffer.from(release.signature, "base64url"),
+          publishedAt: new Date(release.publishedAt),
+        },
+      });
     }
-    await client.query(
-      `INSERT INTO active_configuration (branch_id, release_id, activated_at)
-       VALUES ($1, $2, NOW())
-       ON CONFLICT (branch_id) DO UPDATE
-         SET release_id = EXCLUDED.release_id, activated_at = NOW()`,
-      [release.branchId, release.releaseId]
-    );
-    await client.query("COMMIT");
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
+    await client.activeConfiguration.upsert({
+      where: { branchId: release.branchId },
+      create: {
+        branchId: release.branchId,
+        releaseId: release.releaseId,
+        activatedAt: new Date(),
+      },
+      update: { releaseId: release.releaseId, activatedAt: new Date() },
+    });
+  });
 };
 
 export const getActiveConfiguration = async () => {
-  const result = await pool.query<{
-    release_id: string;
-    version: string;
-    payload: BillingConfiguration;
-    activated_at: Date;
-  }>(
-    `SELECT r.release_id, r.version, r.payload, a.activated_at
-     FROM local_installation i
-     JOIN active_configuration a ON a.branch_id = i.branch_id
-     JOIN configuration_releases r
-       ON r.branch_id = a.branch_id AND r.release_id = a.release_id
-     WHERE i.id = 1`
-  );
-  const row = result.rows[0];
-  return row
+  const installation = await prisma.localInstallation.findUnique({
+    where: { id: 1 },
+    select: { branchId: true },
+  });
+  if (!installation?.branchId) return null;
+  const active = await prisma.activeConfiguration.findUnique({
+    where: { branchId: installation.branchId },
+    include: { release: true },
+  });
+  return active
     ? {
-        releaseId: row.release_id,
-        version: Number(row.version),
-        configuration: row.payload,
-        activatedAt: row.activated_at,
+        releaseId: active.release.releaseId,
+        version: Number(active.release.version),
+        configuration: parseConfiguration(active.release.payload),
+        activatedAt: active.activatedAt,
       }
     : null;
 };

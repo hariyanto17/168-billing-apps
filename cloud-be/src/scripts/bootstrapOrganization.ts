@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { randomUUID } from "crypto";
-import { pool } from "../db/pool";
+import type { Prisma } from "../generated/prisma/client";
+import { prisma } from "../db/prisma";
 
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -10,7 +11,6 @@ const adminPermissions = [
   "transaction:resolve",
   "users:manage",
   "devices:manage",
-  "printer:manage",
   "pricing:manage",
   "reports:read",
 ];
@@ -21,7 +21,22 @@ const required = (name: string): string => {
   return value;
 };
 
+const samePermissions = (value: Prisma.JsonValue): boolean =>
+  Array.isArray(value) &&
+  value.length === adminPermissions.length &&
+  value.every((permission, index) => permission === adminPermissions[index]);
+
 const bootstrapOrganization = async (): Promise<void> => {
+  if (
+    process.env.NODE_ENV !== "development" ||
+    process.env.PGHOST !== "127.0.0.1" ||
+    process.env.PGDATABASE !== "api_relay_cloud_test"
+  ) {
+    throw new Error(
+      "Cloud organization bootstrap is restricted to the configured Development database."
+    );
+  }
+
   const organizationId = required("CLOUD_BOOTSTRAP_ORGANIZATION_ID");
   const branchId = required("CLOUD_BOOTSTRAP_BRANCH_ID");
   const globalUserId = required("CLOUD_BOOTSTRAP_ADMIN_GLOBAL_USER_ID");
@@ -37,98 +52,188 @@ const bootstrapOrganization = async (): Promise<void> => {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail)) {
     throw new Error("CLOUD_BOOTSTRAP_ADMIN_EMAIL is invalid.");
   }
-  if (!Intl.DateTimeFormat(undefined, { timeZone: timezone })) {
+  try {
+    new Intl.DateTimeFormat(undefined, { timeZone: timezone });
+  } catch {
     throw new Error("BUSINESS_TIMEZONE is invalid.");
   }
 
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const migrations = await client.query<{ version: string }>(
-      `SELECT version FROM cloud_schema_migrations WHERE version IN ('001', '002')`
-    );
-    if (migrations.rowCount !== 2) {
-      throw new Error("Cloud authentication migrations 001 and 002 must be applied first.");
-    }
-    const admin = await client.query<{
-      id: string;
-      auth_epoch: number;
-      global_user_id: string | null;
-      organization_id: string | null;
-    }>(
-      `SELECT id, auth_epoch, global_user_id, organization_id
-       FROM app_users
-       WHERE lower(email) = $1 AND role = 'admin' AND is_active = TRUE
-       FOR UPDATE`,
-      [adminEmail]
-    );
-    if (
-      !admin.rows[0] ||
-      admin.rows[0].global_user_id ||
-      admin.rows[0].organization_id
-    ) {
-      throw new Error("The active legacy administrator is missing or already mapped.");
-    }
-    await client.query(
-      `INSERT INTO organizations (id, name) VALUES ($1, $2)`,
-      [organizationId, organizationName]
-    );
-    await client.query(
-      `INSERT INTO branches (id, organization_id, code, name, business_timezone)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [branchId, organizationId, branchCode, branchName, timezone]
-    );
-    const updated = await client.query(
-      `UPDATE app_users
-       SET global_user_id = $1, organization_id = $2,
-           cloud_revision = cloud_revision + 1
-       WHERE id = $3 AND global_user_id IS NULL AND organization_id IS NULL`,
-      [globalUserId, organizationId, admin.rows[0].id]
-    );
-    if (updated.rowCount !== 1) {
-      throw new Error("The legacy administrator mapping changed during bootstrap.");
-    }
-    await client.query(
-      `INSERT INTO user_branch_grants (
-         organization_id, global_user_id, branch_id, role, permissions,
-         revision, auth_epoch, valid_from, offline_valid_until, is_active
-       ) VALUES ($1, $2, $3, 'admin', $4, 1, $5, NOW(),
-                 NOW() + INTERVAL '24 hours', TRUE)`,
-      [
-        organizationId,
-        globalUserId,
-        branchId,
-        JSON.stringify(adminPermissions),
-        admin.rows[0].auth_epoch,
-      ]
-    );
-    await client.query(
-      `INSERT INTO user_change_log (
-         organization_id, global_user_id, branch_id, revision, change_payload
-       ) VALUES ($1, $2, $3, 1, '{"action":"organization_bootstrap"}')`,
-      [organizationId, globalUserId, branchId]
-    );
-    await client.query(
-      `INSERT INTO auth_audit_log (
-         id, organization_id, actor_user_id, subject_global_user_id,
-         action, metadata
-       ) VALUES ($1, $2, $3, $4, 'organization.initialized', $5)`,
-      [
-        randomUUID(),
-        organizationId,
-        admin.rows[0].id,
-        globalUserId,
-        JSON.stringify({ branchId }),
-      ]
-    );
-    await client.query("COMMIT");
-    console.info("Cloud administrator and initial branch were mapped successfully.");
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
+  await prisma.$transaction(
+    async (tx) => {
+      // Protect the existing administrator mapping from concurrent bootstrap runs.
+      await tx.$queryRaw<Array<{ id: bigint }>>`
+        SELECT id FROM app_users
+        WHERE lower(email) = ${adminEmail}
+        FOR UPDATE
+      `;
+      const admin = await tx.appUser.findFirst({
+        where: { email: { equals: adminEmail, mode: "insensitive" } },
+        select: {
+          id: true,
+          role: true,
+          isActive: true,
+          passwordHash: true,
+          authEpoch: true,
+          cloudRevision: true,
+          globalUserId: true,
+          organizationId: true,
+        },
+      });
+      if (
+        !admin ||
+        admin.role !== "admin" ||
+        !admin.isActive ||
+        !admin.passwordHash
+      ) {
+        throw new Error("The active administrator account is missing or cannot authenticate.");
+      }
+
+      const existingOrganization = await tx.organization.findUnique({
+        where: { id: organizationId },
+        select: { name: true },
+      });
+      if (existingOrganization && existingOrganization.name !== organizationName) {
+        throw new Error("The organization ID is already assigned to different data.");
+      }
+      if (!existingOrganization) {
+        await tx.organization.create({
+          data: { id: organizationId, name: organizationName },
+        });
+      }
+
+      const branchById = await tx.branch.findUnique({
+        where: { id: branchId },
+        select: {
+          organizationId: true,
+          code: true,
+          name: true,
+          businessTimezone: true,
+        },
+      });
+      const branchByCode = await tx.branch.findUnique({
+        where: { organizationId_code: { organizationId, code: branchCode } },
+        select: { id: true },
+      });
+      if (
+        (branchById &&
+          (branchById.organizationId !== organizationId ||
+            branchById.code !== branchCode ||
+            branchById.name !== branchName ||
+            branchById.businessTimezone !== timezone)) ||
+        (branchByCode && branchByCode.id !== branchId)
+      ) {
+        throw new Error("The branch identity is already assigned to different data.");
+      }
+      if (!branchById) {
+        await tx.branch.create({
+          data: {
+            id: branchId,
+            organizationId,
+            code: branchCode,
+            name: branchName,
+            businessTimezone: timezone,
+          },
+        });
+      }
+
+      const alreadyMapped =
+        admin.globalUserId === globalUserId &&
+        admin.organizationId === organizationId;
+      if (
+        !alreadyMapped &&
+        (admin.globalUserId !== null || admin.organizationId !== null)
+      ) {
+        throw new Error("The administrator is already mapped to a different identity.");
+      }
+      const conflictingUser = await tx.appUser.findUnique({
+        where: { globalUserId },
+        select: { id: true },
+      });
+      if (conflictingUser && conflictingUser.id !== admin.id) {
+        throw new Error("The global administrator identity is already assigned.");
+      }
+
+      let revision = admin.cloudRevision;
+      if (!alreadyMapped) {
+        revision += 1n;
+        await tx.appUser.update({
+          where: { id: admin.id },
+          data: {
+            globalUserId,
+            organizationId,
+            cloudRevision: revision,
+          },
+        });
+      }
+
+      const grant = await tx.userBranchGrant.findUnique({
+        where: { globalUserId_branchId: { globalUserId, branchId } },
+        select: {
+          organizationId: true,
+          role: true,
+          permissions: true,
+          revision: true,
+          authEpoch: true,
+          isActive: true,
+          offlineValidUntil: true,
+        },
+      });
+      if (grant) {
+        if (
+          grant.organizationId !== organizationId ||
+          grant.role !== "admin" ||
+          !grant.isActive ||
+          !samePermissions(grant.permissions) ||
+          grant.authEpoch !== admin.authEpoch ||
+          grant.offlineValidUntil <= new Date()
+        ) {
+          throw new Error("The existing administrator branch authorization conflicts with bootstrap data.");
+        }
+      } else {
+        const now = new Date();
+        await tx.userBranchGrant.create({
+          data: {
+            organizationId,
+            globalUserId,
+            branchId,
+            role: "admin",
+            permissions: adminPermissions,
+            revision: 1n,
+            authEpoch: admin.authEpoch,
+            validFrom: now,
+            offlineValidUntil: new Date(now.getTime() + 24 * 60 * 60 * 1000),
+            isActive: true,
+          },
+        });
+      }
+
+      if (!alreadyMapped) {
+        await tx.userChangeLog.create({
+          data: {
+            organizationId,
+            globalUserId,
+            branchId,
+            revision,
+            changePayload: {
+              action: "organization_bootstrap",
+            },
+          },
+        });
+        await tx.authAuditLog.create({
+          data: {
+            id: randomUUID(),
+            organizationId,
+            actorUserId: admin.id,
+            subjectGlobalUserId: globalUserId,
+            action: "organization.initialized",
+            metadata: { branchId },
+          },
+        });
+      }
+    },
+    { maxWait: 10_000, timeout: 30_000 }
+  );
+  console.info("Cloud administrator and initial branch are ready.");
 };
 
 bootstrapOrganization()
@@ -138,4 +243,4 @@ bootstrapOrganization()
     );
     process.exitCode = 1;
   })
-  .finally(async () => pool.end());
+  .finally(async () => prisma.$disconnect());

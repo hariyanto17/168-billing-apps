@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from "crypto";
 import { existsSync, readFileSync } from "fs";
-import { PoolClient } from "pg";
 import { RelayData, PaymentOption, PaymentType } from "@shared-types/common";
 import { BUSINESS_TIMEZONE, STATE_FILE } from "../config/constants";
-import { pool } from "../db/pool";
+import type { Prisma } from "../generated/prisma/client";
+import { prisma } from "../db/prisma";
 import { calculateFinalPayment } from "./priceCalculator";
 import { enqueueTransactionSnapshot } from "./transactionOutbox";
 import { getRelayState, updateRelayState } from "./relayState";
@@ -31,7 +31,7 @@ interface BillingSessionForFinalization {
   payment_type: PaymentType;
   payment_option: PaymentOption;
   pricing_snapshot: PaymentSnapshot;
-  billing_rule_snapshot: Record<string, unknown>;
+  billing_rule_snapshot: Prisma.InputJsonObject;
   started_at: Date;
   organization_id: string | null;
   branch_id: string | null;
@@ -52,7 +52,7 @@ export interface RecoverableBillingSession {
   payment_option: PaymentOption;
   selected_promo_id: string | null;
   pricing_snapshot: PaymentSnapshot;
-  billing_rule_snapshot: Record<string, unknown>;
+  billing_rule_snapshot: Prisma.InputJsonObject;
   started_at: Date;
   scheduled_end_at: Date | null;
 }
@@ -74,12 +74,96 @@ interface LegacyRelayRecord {
   cashierName?: unknown;
 }
 
-const BILLING_RULE_SNAPSHOT = {
+const BILLING_RULE_SNAPSHOT: Prisma.InputJsonObject = {
   remainderThresholdMinutes: 10,
   billingBlockMinutes: 10,
   roundingIncrement: 1000,
   roundingMode: "ceil",
   businessTimezone: BUSINESS_TIMEZONE,
+};
+
+const toPaymentSnapshotJson = (
+  snapshot: PaymentSnapshot
+): Prisma.InputJsonObject => ({
+  pricingTiers: snapshot.pricingTiers.map((tier) => ({
+    from: tier.from,
+    to: tier.to,
+    price: tier.price,
+  })),
+  promos: snapshot.promos.map((promo) => ({
+    id: promo.id,
+    name: promo.name,
+    totalHour: promo.totalHour,
+    price: promo.price,
+    createdAt: promo.createdAt,
+    updatedAt: promo.updatedAt,
+  })),
+  selectedPromoId: snapshot.selectedPromoId,
+});
+
+const parsePaymentSnapshot = (value: Prisma.JsonValue): PaymentSnapshot => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Billing session has an invalid pricing snapshot.");
+  }
+  const pricingTiers = value.pricingTiers;
+  const promos = value.promos;
+  const selectedPromoId = value.selectedPromoId;
+  if (
+    !Array.isArray(pricingTiers) ||
+    !Array.isArray(promos) ||
+    (selectedPromoId !== null && typeof selectedPromoId !== "string")
+  ) {
+    throw new Error("Billing session has an invalid pricing snapshot.");
+  }
+  return {
+    pricingTiers: pricingTiers.map((tier) => {
+      if (
+        !tier ||
+        typeof tier !== "object" ||
+        Array.isArray(tier) ||
+        typeof tier.from !== "string" ||
+        typeof tier.to !== "string" ||
+        typeof tier.price !== "number"
+      ) {
+        throw new Error("Billing session has an invalid pricing tier.");
+      }
+      return { from: tier.from, to: tier.to, price: tier.price };
+    }),
+    promos: promos.map((promo) => {
+      if (
+        !promo ||
+        typeof promo !== "object" ||
+        Array.isArray(promo) ||
+        typeof promo.id !== "string" ||
+        typeof promo.name !== "string" ||
+        typeof promo.totalHour !== "number" ||
+        typeof promo.price !== "number" ||
+        typeof promo.createdAt !== "string" ||
+        typeof promo.updatedAt !== "string"
+      ) {
+        throw new Error("Billing session has an invalid promotion.");
+      }
+      return {
+        id: promo.id,
+        name: promo.name,
+        totalHour: promo.totalHour,
+        price: promo.price,
+        createdAt: promo.createdAt,
+        updatedAt: promo.updatedAt,
+      };
+    }),
+    selectedPromoId: typeof selectedPromoId === "string" ? selectedPromoId : null,
+  };
+};
+
+const parseJsonObject = (
+  value: Prisma.JsonValue,
+  fieldName: string
+): Prisma.InputJsonObject => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(`Billing session has an invalid ${fieldName}.`);
+  }
+  return value;
 };
 
 const getPaymentSnapshot = (relay: RelayRecord) => ({
@@ -100,57 +184,42 @@ const parseDate = (value: unknown, fallback: Date): Date => {
   return Number.isNaN(date.getTime()) ? fallback : date;
 };
 
-const withTransaction = async <T>(
-  callback: (client: PoolClient) => Promise<T>
-): Promise<T> => {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const result = await callback(client);
-    await client.query("COMMIT");
-    return result;
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
-};
+const withTransaction = <T>(
+  callback: (client: Prisma.TransactionClient) => Promise<T>
+): Promise<T> =>
+  prisma.$transaction(callback, { maxWait: 10_000, timeout: 30_000 });
 
 const writeRelayState = async (
-  client: PoolClient,
+  client: Prisma.TransactionClient,
   relay: RelayRecord,
   sessionId: string | null,
   status: "vacant" | "starting" | "occupied" | "stopping" | "fault"
 ) => {
   const occupied = sessionId !== null;
-  await client.query(
-    `INSERT INTO relay_states (
-       table_id, relay_number, location, relay_on, is_occupied,
-       occupancy_status, billing_session_id, end_time, updated_at
-     )
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())
-     ON CONFLICT (table_id) DO UPDATE SET
-       relay_number = EXCLUDED.relay_number,
-       location = EXCLUDED.location,
-       relay_on = EXCLUDED.relay_on,
-       is_occupied = EXCLUDED.is_occupied,
-       occupancy_status = EXCLUDED.occupancy_status,
-       billing_session_id = EXCLUDED.billing_session_id,
-       end_time = EXCLUDED.end_time,
-       updated_at = NOW()`,
-    [
-      relay.tableId,
-      relay.relay,
-      relay.location,
-      relay.on,
-      occupied,
-      status,
-      sessionId,
-      relay.endTime,
-    ]
-  );
+  const data = {
+    relayNumber: relay.relay,
+    location: relay.location,
+    relayOn: relay.on,
+    isOccupied: occupied,
+    occupancyStatus: status,
+    billingSessionId: sessionId,
+    endTime: relay.endTime,
+    updatedAt: new Date(),
+  };
+  await client.relayState.upsert({
+    where: { tableId: relay.tableId },
+    create: { tableId: relay.tableId, ...data },
+    update: data,
+  });
 };
+
+const lockBillingSession = (
+  client: Prisma.TransactionClient,
+  sessionId: string
+): Promise<Array<{ id: string }>> =>
+  client.$queryRaw<Array<{ id: string }>>`
+    SELECT id FROM billing_sessions WHERE id = ${sessionId}::uuid FOR UPDATE
+  `;
 
 export const prepareBillingSession = async (
   relay: PersistedRelayData,
@@ -167,74 +236,66 @@ export const prepareBillingSession = async (
       globalUserId: string;
     } | null = null;
     if (globalUserId) {
-      const installation = await client.query<{
-        organization_id: string | null;
-        branch_id: string | null;
-        device_id: string | null;
-        enrollment_status: string;
-      }>(
-        `SELECT organization_id, branch_id, device_id, enrollment_status
-         FROM local_installation WHERE id = 1 FOR SHARE`
-      );
-      const row = installation.rows[0];
+      await client.$queryRaw<Array<{ id: number }>>`
+        SELECT id FROM local_installation WHERE id = 1 FOR SHARE
+      `;
+      const row = await client.localInstallation.findUnique({
+        where: { id: 1 },
+        select: {
+          organizationId: true,
+          branchId: true,
+          deviceId: true,
+          enrollmentStatus: true,
+        },
+      });
       if (
-        row?.enrollment_status !== "active" ||
-        !row.organization_id ||
-        !row.branch_id ||
-        !row.device_id
+        row?.enrollmentStatus !== "active" ||
+        !row.organizationId ||
+        !row.branchId ||
+        !row.deviceId
       ) {
         throw new Error("Cannot persist a billing session without an enrolled device.");
       }
       identity = {
-        organizationId: row.organization_id,
-        branchId: row.branch_id,
-        deviceId: row.device_id,
+        organizationId: row.organizationId,
+        branchId: row.branchId,
+        deviceId: row.deviceId,
         globalUserId,
       };
     }
 
-    await client.query(
-      `INSERT INTO billing_sessions (
-         id, table_id, relay_number, location, status, cashier_name,
-         customer_name, payment_type, payment_option, selected_promo_id,
-         pricing_snapshot, billing_rule_snapshot, started_at, scheduled_end_at,
-         organization_id, branch_id, device_id, global_user_id
-       )
-       VALUES ($1, $2, $3, $4, 'starting', $5, $6, $7, $8, $9, $10, $11,
-               $12, $13, $14, $15, $16, $17)`,
-      [
-        relay.billingSessionId,
-        relay.tableId,
-        relay.relay,
-        relay.location,
-        relay.cashierName,
-        relay.customerName ?? "org",
-        relay.paymentType,
-        relay.paymentOption,
-        paymentSnapshot.selectedPromoId,
-        paymentSnapshot,
-        BILLING_RULE_SNAPSHOT,
-        startTime,
-        relay.endTime,
-        identity?.organizationId ?? null,
-        identity?.branchId ?? null,
-        identity?.deviceId ?? null,
-        identity?.globalUserId ?? null,
-      ]
-    );
-    await client.query(
-      `INSERT INTO billing_session_pricing_revisions (
-         billing_session_id, revision, effective_at, reason,
-         pricing_snapshot, billing_rule_snapshot
-       )
-       VALUES ($1, 1, $2, 'session_start', $3, $4)`,
-      [
-        relay.billingSessionId,
-        startTime,
-        paymentSnapshot,
-        BILLING_RULE_SNAPSHOT,
-      ]
-    );
+    await client.billingSession.create({
+      data: {
+        id: relay.billingSessionId,
+        tableId: relay.tableId,
+        relayNumber: relay.relay,
+        location: relay.location,
+        status: "starting",
+        cashierName: relay.cashierName,
+        customerName: relay.customerName ?? "org",
+        paymentType: relay.paymentType,
+        paymentOption: relay.paymentOption,
+        selectedPromoId: paymentSnapshot.selectedPromoId,
+        pricingSnapshot: toPaymentSnapshotJson(paymentSnapshot),
+        billingRuleSnapshot: BILLING_RULE_SNAPSHOT,
+        startedAt: startTime,
+        scheduledEndAt: relay.endTime,
+        organizationId: identity?.organizationId ?? null,
+        branchId: identity?.branchId ?? null,
+        deviceId: identity?.deviceId ?? null,
+        globalUserId: identity?.globalUserId ?? null,
+      },
+    });
+    await client.billingSessionPricingRevision.create({
+      data: {
+        billingSessionId: relay.billingSessionId,
+        revision: 1,
+        effectiveAt: startTime,
+        reason: "session_start",
+        pricingSnapshot: toPaymentSnapshotJson(paymentSnapshot),
+        billingRuleSnapshot: BILLING_RULE_SNAPSHOT,
+      },
+    });
 
     await writeRelayState(
       client,
@@ -251,80 +312,68 @@ export const activateBillingSession = async (
 ): Promise<void> => {
   const paymentSnapshot = getPaymentSnapshot(relay);
   await withTransaction(async (client) => {
-    const current = await client.query<{
-      pricing_snapshot: Record<string, unknown>;
-      billing_rule_snapshot: Record<string, unknown>;
-      started_at: Date;
-    }>(
-      `SELECT pricing_snapshot, billing_rule_snapshot, started_at
-       FROM billing_sessions
-       WHERE id = $1 AND status IN ('starting', 'active')
-       FOR UPDATE`,
-      [relay.billingSessionId]
-    );
-    if (current.rowCount !== 1) {
+    await lockBillingSession(client, relay.billingSessionId);
+    const current = await client.billingSession.findFirst({
+      where: {
+        id: relay.billingSessionId,
+        status: { in: ["starting", "active"] },
+      },
+      select: {
+        pricingSnapshot: true,
+        billingRuleSnapshot: true,
+        startedAt: true,
+      },
+    });
+    if (!current) {
       throw new Error(
         `Cannot activate missing or closed billing session ${relay.billingSessionId}.`
       );
     }
 
-    let activePricingSnapshot = current.rows[0].pricing_snapshot;
-    let activeBillingRuleSnapshot = current.rows[0].billing_rule_snapshot;
+    let activePricingSnapshot = toPaymentSnapshotJson(
+      parsePaymentSnapshot(current.pricingSnapshot)
+    );
+    const activeBillingRuleSnapshot = parseJsonObject(
+      current.billingRuleSnapshot,
+      "billing rule snapshot"
+    );
     if (recordPricingRevision) {
-      const revision = await client.query<{ next_revision: number }>(
-        `SELECT COALESCE(MAX(revision), 0) + 1 AS next_revision
-         FROM billing_session_pricing_revisions
-         WHERE billing_session_id = $1`,
-        [relay.billingSessionId]
-      );
-      await client.query(
-        `INSERT INTO billing_session_pricing_revisions (
-           billing_session_id, revision, effective_at, reason,
-           pricing_snapshot, billing_rule_snapshot
-         )
-         VALUES ($1, $2, $3, 'extension', $4, $5)`,
-        [
-          relay.billingSessionId,
-          revision.rows[0].next_revision,
-          new Date(),
-          paymentSnapshot,
-          activeBillingRuleSnapshot,
-        ]
-      );
-      activePricingSnapshot = paymentSnapshot;
+      const revision = await client.billingSessionPricingRevision.aggregate({
+        where: { billingSessionId: relay.billingSessionId },
+        _max: { revision: true },
+      });
+      await client.billingSessionPricingRevision.create({
+        data: {
+          billingSessionId: relay.billingSessionId,
+          revision: (revision._max.revision ?? 0) + 1,
+          effectiveAt: new Date(),
+          reason: "extension",
+          pricingSnapshot: toPaymentSnapshotJson(paymentSnapshot),
+          billingRuleSnapshot: activeBillingRuleSnapshot,
+        },
+      });
+      activePricingSnapshot = toPaymentSnapshotJson(paymentSnapshot);
     }
 
-    const updated = await client.query(
-      `UPDATE billing_sessions
-       SET table_id = $2, relay_number = $3, location = $4, status = 'active',
-           cashier_name = $5, customer_name = $6, payment_type = $7,
-           payment_option = $8, selected_promo_id = $9, pricing_snapshot = $10,
-           billing_rule_snapshot = $11, scheduled_end_at = $12, started_at = $13,
-           updated_at = NOW()
-       WHERE id = $1 AND status IN ('starting', 'active')
-       RETURNING id`,
-      [
-        relay.billingSessionId,
-        relay.tableId,
-        relay.relay,
-        relay.location,
-        relay.cashierName,
-        relay.customerName ?? "org",
-        relay.paymentType,
-        relay.paymentOption,
-        paymentSnapshot.selectedPromoId,
-        activePricingSnapshot,
-        activeBillingRuleSnapshot,
-        relay.endTime,
-        recordPricingRevision ? current.rows[0].started_at : relay.startTime,
-      ]
-    );
-
-    if (updated.rowCount !== 1) {
-      throw new Error(
-        `Cannot activate missing or closed billing session ${relay.billingSessionId}.`
-      );
-    }
+    await client.billingSession.update({
+      where: { id: relay.billingSessionId },
+      data: {
+        tableId: relay.tableId,
+        relayNumber: relay.relay,
+        location: relay.location,
+        status: "active",
+        cashierName: relay.cashierName,
+        customerName: relay.customerName ?? "org",
+        paymentType: relay.paymentType,
+        paymentOption: relay.paymentOption,
+        selectedPromoId: paymentSnapshot.selectedPromoId,
+        pricingSnapshot: activePricingSnapshot,
+        billingRuleSnapshot: activeBillingRuleSnapshot,
+        scheduledEndAt: relay.endTime,
+        startedAt: recordPricingRevision ? current.startedAt : relay.startTime,
+        updatedAt: new Date(),
+      },
+    });
 
     await writeRelayState(client, relay, relay.billingSessionId, "occupied");
   });
@@ -335,13 +384,18 @@ export const cancelBillingSession = async (
   reason: string
 ): Promise<void> => {
   await withTransaction(async (client) => {
-    await client.query(
-      `UPDATE billing_sessions
-       SET status = 'cancelled', ended_at = NOW(), failure_reason = $2,
-           updated_at = NOW()
-       WHERE id = $1 AND status IN ('starting', 'active')`,
-      [relay.billingSessionId, reason]
-    );
+    await client.billingSession.updateMany({
+      where: {
+        id: relay.billingSessionId,
+        status: { in: ["starting", "active"] },
+      },
+      data: {
+        status: "cancelled",
+        endedAt: new Date(),
+        failureReason: reason,
+        updatedAt: new Date(),
+      },
+    });
     await writeRelayState(client, { ...relay, on: false, endTime: null }, null, "vacant");
   });
 };
@@ -352,14 +406,29 @@ export const markBillingSessionStopping = async (
   const sessionId = getRelayState()[tableId]?.billingSessionId;
   if (!sessionId) return;
 
-  const result = await pool.query(
-    `UPDATE billing_sessions
-     SET status = 'stopping', stop_requested_at = COALESCE(stop_requested_at, NOW()),
-         updated_at = NOW()
-     WHERE id = $1 AND status IN ('starting', 'active', 'stopping')`,
-    [sessionId]
-  );
-  if (result.rowCount !== 1) {
+  const result = await prisma.$transaction(async (client) => {
+    const updated = await client.billingSession.updateMany({
+      where: {
+        id: sessionId,
+        status: { in: ["starting", "active", "stopping"] },
+        stopRequestedAt: null,
+      },
+      data: {
+        status: "stopping",
+        stopRequestedAt: new Date(),
+        updatedAt: new Date(),
+      },
+    });
+    if (updated.count === 1) return updated;
+    return client.billingSession.updateMany({
+      where: {
+        id: sessionId,
+        status: { in: ["starting", "active", "stopping"] },
+      },
+      data: { status: "stopping", updatedAt: new Date() },
+    });
+  });
+  if (result.count !== 1) {
     throw new Error(`Could not mark billing session ${sessionId} as stopping.`);
   }
 };
@@ -376,31 +445,46 @@ export const completeBillingSession = async (
   const transactionId = randomUUID();
 
   await withTransaction(async (client) => {
-    const result = await client.query<BillingSessionForFinalization>(
-      `SELECT id, table_id, relay_number, location, cashier_name,
-              customer_name, payment_type, payment_option,
-              pricing_snapshot, billing_rule_snapshot, started_at,
-              organization_id, branch_id, device_id, global_user_id,
-              configuration_release_id
-       FROM billing_sessions
-       WHERE id = $1 AND status IN ('starting', 'active', 'stopping')
-       FOR UPDATE`,
-      [relay.billingSessionId]
-    );
-    if (result.rowCount !== 1) {
-      const completed = await client.query(
-        `SELECT id FROM billing_sessions
-         WHERE id = $1 AND status = 'completed'`,
-        [relay.billingSessionId]
-      );
-      if (completed.rowCount === 1) {
+    await lockBillingSession(client, relay.billingSessionId);
+    const storedSession = await client.billingSession.findFirst({
+      where: {
+        id: relay.billingSessionId,
+        status: { in: ["starting", "active", "stopping"] },
+      },
+    });
+    if (!storedSession) {
+      const completed = await client.billingSession.findFirst({
+        where: { id: relay.billingSessionId, status: "completed" },
+        select: { id: true },
+      });
+      if (completed) {
         return;
       }
       throw new Error(
         `Billing session ${relay.billingSessionId} is missing or already closed.`
       );
     }
-    const session = result.rows[0];
+    const session: BillingSessionForFinalization = {
+      id: storedSession.id,
+      table_id: storedSession.tableId,
+      relay_number: storedSession.relayNumber,
+      location: "vip2",
+      cashier_name: storedSession.cashierName,
+      customer_name: storedSession.customerName,
+      payment_type: storedSession.paymentType as PaymentType,
+      payment_option: storedSession.paymentOption as PaymentOption,
+      pricing_snapshot: parsePaymentSnapshot(storedSession.pricingSnapshot),
+      billing_rule_snapshot: parseJsonObject(
+        storedSession.billingRuleSnapshot,
+        "billing rule snapshot"
+      ),
+      started_at: storedSession.startedAt,
+      organization_id: storedSession.organizationId,
+      branch_id: storedSession.branchId,
+      device_id: storedSession.deviceId,
+      global_user_id: storedSession.globalUserId,
+      configuration_release_id: storedSession.configurationReleaseId,
+    };
     const snapshot = session.pricing_snapshot;
     if (
       !snapshot ||
@@ -422,7 +506,10 @@ export const completeBillingSession = async (
         pricingTiers: snapshot.pricingTiers,
         promos: snapshot.promos,
         selectedPromoId: snapshot.selectedPromoId,
-        billingRuleSnapshot: session.billing_rule_snapshot,
+        billingRuleSnapshot: parseJsonObject(
+          storedSession.billingRuleSnapshot,
+          "billing rule snapshot"
+        ),
       },
       seconds
     );
@@ -449,65 +536,62 @@ export const completeBillingSession = async (
       customerName: session.customer_name,
     };
 
-    const inserted = await client.query(
-      `INSERT INTO transactions (
-         id, billing_session_id, table_id, relay_number, location,
-         cashier_name, customer_name, start_time, end_time, duration_seconds,
-         payment_type, payment_option, payment_status, pricing_type, promo_id,
-         total_amount, pricing_snapshot, billing_rule_snapshot,
-         organization_id, branch_id, device_id, global_user_id,
-         configuration_release_id
-       )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
-               $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
-       ON CONFLICT (billing_session_id) DO NOTHING
-       RETURNING id, created_at, updated_at`,
-      [
-        transactionId,
-        session.id,
-        session.table_id,
-        session.relay_number,
-        session.location,
-        session.cashier_name,
-        session.customer_name,
-        session.started_at,
-        endedAt,
-        seconds,
-        session.payment_type,
-        session.payment_option,
-        isPaid ? "paid" : "unpaid",
-        payment.pricingType,
-        snapshot.selectedPromoId,
-        payment.amount,
-        snapshot,
-        session.billing_rule_snapshot,
-        session.organization_id,
-        session.branch_id,
-        session.device_id,
-        session.global_user_id,
-        session.configuration_release_id,
-      ]
-    );
+    const inserted = await client.transaction.createMany({
+      data: [
+        {
+          id: transactionId,
+          billingSessionId: session.id,
+          tableId: session.table_id,
+          relayNumber: session.relay_number,
+          location: session.location,
+          cashierName: session.cashier_name,
+          customerName: session.customer_name,
+          startTime: session.started_at,
+          endTime: endedAt,
+          durationSeconds: seconds,
+          paymentType: session.payment_type,
+          paymentOption: session.payment_option,
+          paymentStatus: isPaid ? "paid" : "unpaid",
+          pricingType: payment.pricingType,
+          promoId: snapshot.selectedPromoId,
+          totalAmount: payment.amount,
+          pricingSnapshot: toPaymentSnapshotJson(snapshot),
+          billingRuleSnapshot: session.billing_rule_snapshot,
+          organizationId: session.organization_id,
+          branchId: session.branch_id,
+          deviceId: session.device_id,
+          globalUserId: session.global_user_id,
+          configurationReleaseId: session.configuration_release_id,
+        },
+      ],
+      skipDuplicates: true,
+    });
 
-    if (inserted.rowCount === 1 && isPaid) {
-      await client.query(
-        `INSERT INTO payments (id, transaction_id, payment_type, amount)
-         VALUES ($1, $2, $3, $4)`,
-        [randomUUID(), transactionId, session.payment_type, payment.amount]
-      );
+    if (inserted.count === 1 && isPaid) {
+      await client.payment.create({
+        data: {
+          id: randomUUID(),
+          transactionId,
+          paymentType: session.payment_type,
+          amount: payment.amount,
+        },
+      });
     }
 
-    if (inserted.rowCount === 1) {
+    if (inserted.count === 1) {
       await enqueueTransactionSnapshot(client, transactionId, endedAt);
     }
 
-    await client.query(
-      `UPDATE billing_sessions
-       SET status = 'completed', ended_at = $2, duration_seconds = $3,
-           total_amount = $4, updated_at = NOW()
-       WHERE id = $1`,
-      [session.id, endedAt, seconds, payment.amount]
-    );
+    await client.billingSession.update({
+      where: { id: session.id },
+      data: {
+        status: "completed",
+        endedAt,
+        durationSeconds: seconds,
+        totalAmount: payment.amount,
+        updatedAt: new Date(),
+      },
+    });
     await writeRelayState(
       client,
       { ...relayForState, on: false, endTime: null },
@@ -527,14 +611,15 @@ export const transferBillingSession = async (
   }
 
   await withTransaction(async (client) => {
-    const updated = await client.query(
-      `UPDATE billing_sessions
-       SET table_id = $2, relay_number = $3, updated_at = NOW()
-       WHERE id = $1 AND status = 'active'
-       RETURNING id`,
-      [sessionId, toRelay.tableId, toRelay.relay]
-    );
-    if (updated.rowCount !== 1) {
+    const updated = await client.billingSession.updateMany({
+      where: { id: sessionId, status: "active" },
+      data: {
+        tableId: toRelay.tableId,
+        relayNumber: toRelay.relay,
+        updatedAt: new Date(),
+      },
+    });
+    if (updated.count !== 1) {
       throw new Error(`Cannot transfer billing session ${sessionId}.`);
     }
 
@@ -548,22 +633,19 @@ export const transferBillingSession = async (
       null,
       "vacant"
     );
-    await client.query(
-      `UPDATE relay_states
-       SET relay_number = $2, location = $3, relay_on = TRUE,
-           is_occupied = $4, occupancy_status = $5,
-           billing_session_id = $6, end_time = $7, updated_at = NOW()
-       WHERE table_id = $1`,
-      [
-        toRelay.tableId,
-        toRelay.relay,
-        toRelay.location,
-        true,
-        "occupied",
-        sessionId,
-        toRelay.endTime,
-      ]
-    );
+    await client.relayState.update({
+      where: { tableId: toRelay.tableId },
+      data: {
+        relayNumber: toRelay.relay,
+        location: toRelay.location,
+        relayOn: true,
+        isOccupied: true,
+        occupancyStatus: "occupied",
+        billingSessionId: sessionId,
+        endTime: toRelay.endTime,
+        updatedAt: new Date(),
+      },
+    });
 
     const source = getRelayState()[fromTableId];
     if (source) {
@@ -588,16 +670,20 @@ export const importLegacyRelayState = async (): Promise<number> => {
   let recordCount = 0;
 
   await withTransaction(async (client) => {
-    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
-      "api-relay-legacy-state-import",
-    ]);
-
-    const existing = await client.query(
-      `SELECT source_sha256 FROM legacy_relay_state_imports
-       WHERE source_path = $1 FOR UPDATE`,
-      [sourcePath]
-    );
-    if (existing.rowCount) {
+    await client.$queryRaw<Array<{ pg_advisory_xact_lock: string }>>`
+      SELECT pg_advisory_xact_lock(hashtext(${"api-relay-legacy-state-import"}))::text AS pg_advisory_xact_lock
+    `;
+    await client.$queryRaw<Array<{ sourcePath: string }>>`
+      SELECT source_path AS "sourcePath"
+      FROM legacy_relay_state_imports
+      WHERE source_path = ${sourcePath}
+      FOR UPDATE
+    `;
+    const existing = await client.legacyRelayStateImport.findUnique({
+      where: { sourcePath },
+      select: { sourcePath: true },
+    });
+    if (existing) {
       return;
     }
 
@@ -626,11 +712,53 @@ export const importLegacyRelayState = async (): Promise<number> => {
         ? parseDate(record.endTime, now)
         : null;
       const sessionId = active ? randomUUID() : null;
-      const paymentSnapshot = {
+      const paymentSnapshot: PaymentSnapshot = {
         pricingTiers: Array.isArray(record.pricingTiers)
-          ? record.pricingTiers
+          ? record.pricingTiers.map((tier) => {
+              if (!tier || typeof tier !== "object" || Array.isArray(tier)) {
+                throw new Error(`Invalid legacy pricing tier for ${key}.`);
+              }
+              const value = tier as Record<string, unknown>;
+              if (
+                typeof value.from !== "string" ||
+                typeof value.to !== "string" ||
+                typeof value.price !== "number"
+              ) {
+                throw new Error(`Invalid legacy pricing tier for ${key}.`);
+              }
+              return {
+                from: value.from,
+                to: value.to,
+                price: value.price,
+              };
+            })
           : [],
-        promos: Array.isArray(record.promos) ? record.promos : [],
+        promos: Array.isArray(record.promos)
+          ? record.promos.map((promo) => {
+              if (!promo || typeof promo !== "object" || Array.isArray(promo)) {
+                throw new Error(`Invalid legacy promotion for ${key}.`);
+              }
+              const value = promo as Record<string, unknown>;
+              if (
+                typeof value.id !== "string" ||
+                typeof value.name !== "string" ||
+                typeof value.totalHour !== "number" ||
+                typeof value.price !== "number" ||
+                typeof value.createdAt !== "string" ||
+                typeof value.updatedAt !== "string"
+              ) {
+                throw new Error(`Invalid legacy promotion for ${key}.`);
+              }
+              return {
+                id: value.id,
+                name: value.name,
+                totalHour: value.totalHour,
+                price: value.price,
+                createdAt: value.createdAt,
+                updatedAt: value.updatedAt,
+              };
+            })
+          : [],
         selectedPromoId:
           (typeof record.selectedPromoId === "string"
             ? record.selectedPromoId
@@ -646,83 +774,76 @@ export const importLegacyRelayState = async (): Promise<number> => {
         : "later";
 
       if (sessionId) {
-        await client.query(
-          `INSERT INTO billing_sessions (
-             id, table_id, relay_number, location, status, cashier_name,
-             customer_name, payment_type, payment_option, selected_promo_id,
-             pricing_snapshot, billing_rule_snapshot, started_at,
-             scheduled_end_at
-           )
-           VALUES ($1, $2, $3, 'vip2', 'active', $4, $5, $6, $7, $8,
-                   $9, $10, $11, $12)`,
-          [
-            sessionId,
+        await client.billingSession.create({
+          data: {
+            id: sessionId,
             tableId,
             relayNumber,
-            typeof record.cashierName === "string"
-              ? record.cashierName
-              : "legacy-import",
-            typeof record.customerName === "string" &&
-            record.customerName.trim()
-              ? record.customerName
-              : "org",
+            location: "vip2",
+            status: "active",
+            cashierName:
+              typeof record.cashierName === "string"
+                ? record.cashierName
+                : "legacy-import",
+            customerName:
+              typeof record.customerName === "string" &&
+              record.customerName.trim()
+                ? record.customerName
+                : "org",
             paymentType,
             paymentOption,
-            paymentSnapshot.selectedPromoId,
-            paymentSnapshot,
-            BILLING_RULE_SNAPSHOT,
-            startTime,
-            endTime,
-          ]
-        );
+            selectedPromoId: paymentSnapshot.selectedPromoId,
+            pricingSnapshot: toPaymentSnapshotJson(paymentSnapshot),
+            billingRuleSnapshot: BILLING_RULE_SNAPSHOT,
+            startedAt: startTime,
+            scheduledEndAt: endTime,
+          },
+        });
       }
 
-      await client.query(
-        `INSERT INTO relay_states (
-           table_id, relay_number, location, relay_on, is_occupied,
-           occupancy_status, billing_session_id, end_time
-         )
-         VALUES ($1, $2, 'vip2', $3, $4, $5, $6, $7)
-         ON CONFLICT (table_id) DO NOTHING`,
-        [
-          tableId,
-          relayNumber,
-          active,
-          active,
-          active ? "occupied" : "vacant",
-          sessionId,
-          endTime,
-        ]
-      );
+      await client.relayState.createMany({
+        data: [
+          {
+            tableId,
+            relayNumber,
+            location: "vip2",
+            relayOn: active,
+            isOccupied: active,
+            occupancyStatus: active ? "occupied" : "vacant",
+            billingSessionId: sessionId,
+            endTime,
+          },
+        ],
+        skipDuplicates: true,
+      });
       recordCount += 1;
     }
 
-    await client.query(
-      `INSERT INTO legacy_relay_state_imports (
-         source_path, source_sha256, payload, record_count
-       ) VALUES ($1, $2, $3, $4)`,
-      [sourcePath, checksum, payload, recordCount]
-    );
+    await client.legacyRelayStateImport.create({
+      data: {
+        sourcePath,
+        sourceSha256: checksum,
+        payload: JSON.parse(raw) as Prisma.InputJsonValue,
+        recordCount,
+      },
+    });
   });
 
   return recordCount;
 };
 
 export const restoreBillingSessionLinks = async (): Promise<void> => {
-  const result = await pool.query<{
-    table_id: string;
-    billing_session_id: string;
-  }>(
-    `SELECT table_id, billing_session_id
-     FROM relay_states
-     WHERE billing_session_id IS NOT NULL`
-  );
+  const rows = await prisma.relayState.findMany({
+    where: { billingSessionId: { not: null } },
+    select: { tableId: true, billingSessionId: true },
+  });
 
-  for (const row of result.rows) {
-    const relay = getRelayState()[row.table_id];
+  for (const row of rows) {
+    if (!row.billingSessionId) continue;
+    const relay = getRelayState()[row.tableId];
     if (relay?.on) {
-      updateRelayState(row.table_id, {
-        billingSessionId: row.billing_session_id,
+      updateRelayState(row.tableId, {
+        billingSessionId: row.billingSessionId,
       });
     }
   }
@@ -730,14 +851,27 @@ export const restoreBillingSessionLinks = async (): Promise<void> => {
 
 export const getRecoverableBillingSessions =
   async (): Promise<RecoverableBillingSession[]> => {
-    const result = await pool.query<RecoverableBillingSession>(
-      `SELECT id, table_id, relay_number, location, status, cashier_name,
-              customer_name, payment_type, payment_option, selected_promo_id,
-              pricing_snapshot, billing_rule_snapshot, started_at,
-              scheduled_end_at
-       FROM billing_sessions
-       WHERE status IN ('starting', 'active', 'stopping')
-       ORDER BY started_at`
-    );
-    return result.rows;
+    const sessions = await prisma.billingSession.findMany({
+      where: { status: { in: ["starting", "active", "stopping"] } },
+      orderBy: { startedAt: "asc" },
+    });
+    return sessions.map((session) => ({
+      id: session.id,
+      table_id: session.tableId,
+      relay_number: session.relayNumber,
+      location: "vip2",
+      status: session.status as RecoverableBillingSession["status"],
+      cashier_name: session.cashierName,
+      customer_name: session.customerName,
+      payment_type: session.paymentType as PaymentType,
+      payment_option: session.paymentOption as PaymentOption,
+      selected_promo_id: session.selectedPromoId,
+      pricing_snapshot: parsePaymentSnapshot(session.pricingSnapshot),
+      billing_rule_snapshot: parseJsonObject(
+        session.billingRuleSnapshot,
+        "billing rule snapshot"
+      ),
+      started_at: session.startedAt,
+      scheduled_end_at: session.scheduledEndAt,
+    }));
   };

@@ -1,7 +1,7 @@
 import { randomUUID } from "crypto";
 import { Request, Response, Router } from "express";
-import { Pool } from "pg";
-import { pool } from "../db/pool";
+import type { Prisma } from "../generated/prisma/client";
+import { prisma } from "../db/prisma";
 import {
   requireLocalAuth,
   requireLocalPermission,
@@ -62,7 +62,6 @@ const ensureTransactionReadAccess = async (
 };
 
 const getTransactions = async (
-  database: Pick<Pool, "query">,
   principal: LocalPrincipal,
   options: {
     startDate: Date | null;
@@ -73,61 +72,69 @@ const getTransactions = async (
     transactionId: string | null;
   }
 ) => {
-  const result = await database.query(
-    `SELECT t.id, t.cashier_name AS "cashierName",
-            t.customer_name AS "customerName",
-            t.relay_number AS switch, t.start_time AS "startTime",
-            t.end_time AS "endTime", t.duration_seconds AS "durationSeconds",
-            t.payment_type AS "paymentType",
-            t.payment_option AS "paymentOption",
-            t.payment_status AS "paymentStatus",
-            t.pricing_type AS "pricingType", t.location,
-            t.promo_id AS "promoId", t.table_id AS "tableId",
-            t.total_amount::float8 AS "totalAmount", t.note,
-            t.created_at AS "createdAt", t.updated_at AS "updatedAt",
-            COALESCE(
-              jsonb_agg(
-                jsonb_build_object(
-                  'id', p.id,
-                  'transactionId', p.transaction_id,
-                  'paymentType', p.payment_type,
-                  'amount', p.amount::float8,
-                  'createdAt', p.created_at
-                ) ORDER BY p.created_at
-              ) FILTER (WHERE p.id IS NOT NULL),
-              '[]'::jsonb
-            ) AS payments
-     FROM transactions t
-     LEFT JOIN payments p ON p.transaction_id = t.id
-     WHERE (t.branch_id IS NULL OR t.branch_id = $1)
-       AND ($2::timestamptz IS NULL OR t.end_time >= $2)
-       AND ($3::timestamptz IS NULL OR t.end_time < $3)
-       AND ($4::text IS NULL OR t.cashier_name = $4)
-       AND ($5::text IS NULL OR t.payment_status = $5)
-       AND (
-         $6::text IS NULL OR EXISTS (
-           SELECT 1 FROM transaction_outbox o
-           WHERE o.aggregate_id = t.id
-             AND o.sync_status <> 'acknowledged'
-         )
-       )
-       AND ($7::uuid IS NULL OR t.id = $7)
-     GROUP BY t.id
-     ORDER BY t.end_time DESC
-     LIMIT 2000`,
-    [
-      principal.branchId,
-      options.startDate,
-      options.endDate,
-      principal.role === "employee"
-        ? principal.name
-        : options.cashierName,
-      options.paymentStatus,
-      options.syncStatus,
-      options.transactionId,
-    ]
-  );
-  return result.rows;
+  const where: Prisma.TransactionWhereInput = {};
+  if (principal.branchId) {
+    where.OR = [{ branchId: null }, { branchId: principal.branchId }];
+  } else {
+    where.branchId = null;
+  }
+  if (options.startDate || options.endDate) {
+    where.endTime = {
+      ...(options.startDate ? { gte: options.startDate } : {}),
+      ...(options.endDate ? { lt: options.endDate } : {}),
+    };
+  }
+  const cashierName =
+    principal.role === "employee" ? principal.name : options.cashierName;
+  if (cashierName !== null) where.cashierName = cashierName;
+  if (options.paymentStatus !== null) {
+    where.paymentStatus = options.paymentStatus;
+  }
+  if (options.transactionId !== null) where.id = options.transactionId;
+  if (options.syncStatus !== null) {
+    const unsynced = await prisma.transactionOutbox.findMany({
+      where: { syncStatus: { not: "acknowledged" } },
+      select: { aggregateId: true },
+      distinct: ["aggregateId"],
+    });
+    if (!unsynced.length) return [];
+    where.id = { in: unsynced.map((row) => row.aggregateId) };
+  }
+  const transactions = await prisma.transaction.findMany({
+    where,
+    include: {
+      payments: { orderBy: { createdAt: "asc" } },
+    },
+    orderBy: { endTime: "desc" },
+    take: 2000,
+  });
+  return transactions.map((transaction) => ({
+    id: transaction.id,
+    cashierName: transaction.cashierName,
+    customerName: transaction.customerName,
+    switch: transaction.relayNumber,
+    startTime: transaction.startTime,
+    endTime: transaction.endTime,
+    durationSeconds: transaction.durationSeconds,
+    paymentType: transaction.paymentType,
+    paymentOption: transaction.paymentOption,
+    paymentStatus: transaction.paymentStatus,
+    pricingType: transaction.pricingType,
+    location: transaction.location,
+    promoId: transaction.promoId,
+    tableId: transaction.tableId,
+    totalAmount: transaction.totalAmount.toNumber(),
+    note: transaction.note,
+    createdAt: transaction.createdAt,
+    updatedAt: transaction.updatedAt,
+    payments: transaction.payments.map((payment) => ({
+      id: payment.id,
+      transactionId: payment.transactionId,
+      paymentType: payment.paymentType,
+      amount: payment.amount.toNumber(),
+      createdAt: payment.createdAt,
+    })),
+  }));
 };
 
 const sendQueryError = (response: Response, error: unknown): void => {
@@ -289,115 +296,118 @@ const runPaymentMutation = async (
     });
   }
 
-  const client = await pool.connect();
-  let transactionOpen = false;
   let changed = false;
   try {
-    await client.query("BEGIN");
-    transactionOpen = true;
-    const found = await client.query<{
-      id: string;
-      total_amount: string;
-      payment_status: "unpaid" | "partial" | "paid";
-      customer_name: string;
-      payment_type: "tunai" | "qris" | "bb";
-    }>(
-      `SELECT t.id, t.total_amount::text AS total_amount,
-              t.payment_status, t.customer_name, t.payment_type
-       FROM transactions t
-       WHERE t.id = $1
-         AND (t.branch_id IS NULL OR t.branch_id = $2)
-         AND ($3::text IS NULL OR t.cashier_name = $3)
-       FOR UPDATE OF t`,
-      [
-        transactionId,
-        principal.branchId,
-        principal.role === "employee" ? principal.name : null,
-      ]
-    );
-    const transaction = found.rows[0];
-    if (!transaction) {
-      throw new TransactionRouteError(
-        "TRANSACTION_NOT_FOUND",
-        "Transaction was not found.",
-        404
-      );
-    }
-
-    const paidResult = await client.query<{ paid_amount: string }>(
-      `SELECT COALESCE(SUM(amount), 0)::text AS paid_amount
-       FROM payments WHERE transaction_id = $1`,
-      [transactionId]
-    );
-    const totalCents = Math.round(Number(transaction.total_amount) * 100);
-    const paidCents = Math.round(Number(paidResult.rows[0].paid_amount) * 100);
-    const dueCents = Math.max(0, totalCents - paidCents);
-    if (transaction.payment_status !== "paid" && dueCents <= 0) {
-      throw new TransactionRouteError(
-        "PAYMENT_STATE_INVALID",
-        "The unpaid transaction has no remaining balance.",
-        409
-      );
-    }
-    if (mode === "single" && transaction.payment_status !== "paid" && paymentType) {
-      await client.query(
-        `INSERT INTO payments (id, transaction_id, payment_type, amount)
-         VALUES ($1, $2, $3, $4)`,
-        [randomUUID(), transactionId, paymentType, dueCents / 100]
-      );
-      changed = true;
-    } else if (mode === "split" && transaction.payment_status !== "paid") {
-      const splitTotal = splitPayments.reduce(
-        (sum, payment) => sum + Math.round(payment.amount * 100),
-        0
-      );
-      if (splitTotal !== dueCents) {
+    await prisma.$transaction(async (client) => {
+      const cashierName =
+        principal.role === "employee" ? principal.name : null;
+      await client.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM transactions
+        WHERE id = ${transactionId}::uuid
+          AND (branch_id IS NULL OR branch_id = ${principal.branchId}::uuid)
+          AND (${cashierName}::text IS NULL OR cashier_name = ${cashierName}::text)
+        FOR UPDATE
+      `;
+      const transaction = await client.transaction.findFirst({
+        where: {
+          id: transactionId,
+          ...(principal.branchId
+            ? { OR: [{ branchId: null }, { branchId: principal.branchId }] }
+            : { branchId: null }),
+          ...(cashierName === null ? {} : { cashierName }),
+        },
+        select: {
+          id: true,
+          totalAmount: true,
+          paymentStatus: true,
+          customerName: true,
+          paymentType: true,
+        },
+      });
+      if (!transaction) {
         throw new TransactionRouteError(
-          "SPLIT_PAYMENT_TOTAL_MISMATCH",
-          "Split payment amounts must equal the remaining transaction balance.",
-          400
+          "TRANSACTION_NOT_FOUND",
+          "Transaction was not found.",
+          404
         );
       }
-      for (const payment of splitPayments) {
-        await client.query(
-          `INSERT INTO payments (id, transaction_id, payment_type, amount)
-           VALUES ($1, $2, $3, $4)`,
-          [randomUUID(), transactionId, payment.paymentType, payment.amount]
-        );
-      }
-      changed = true;
-    }
 
-    const nextCustomerName = customerName ?? transaction.customer_name;
-    if (changed || nextCustomerName !== transaction.customer_name) {
-      await client.query(
-        `UPDATE transactions
-         SET customer_name = $2,
-             payment_type = CASE WHEN $3::text IS NULL THEN payment_type ELSE $3 END,
-             payment_status = CASE
-               WHEN $4::boolean AND payment_status <> 'paid' THEN 'paid'
-               ELSE payment_status
-             END,
-             updated_at = NOW()
-         WHERE id = $1`,
-        [
-          transactionId,
-          nextCustomerName,
+      const paidResult = await client.payment.aggregate({
+        where: { transactionId },
+        _sum: { amount: true },
+      });
+      const totalCents = Math.round(transaction.totalAmount.toNumber() * 100);
+      const paidCents = Math.round(
+        (paidResult._sum.amount?.toNumber() ?? 0) * 100
+      );
+      const dueCents = Math.max(0, totalCents - paidCents);
+      if (transaction.paymentStatus !== "paid" && dueCents <= 0) {
+        throw new TransactionRouteError(
+          "PAYMENT_STATE_INVALID",
+          "The unpaid transaction has no remaining balance.",
+          409
+        );
+      }
+      if (
+        mode === "single" &&
+        transaction.paymentStatus !== "paid" &&
+        paymentType
+      ) {
+        await client.payment.create({
+          data: {
+            id: randomUUID(),
+            transactionId,
+            paymentType,
+            amount: dueCents / 100,
+          },
+        });
+        changed = true;
+      } else if (mode === "split" && transaction.paymentStatus !== "paid") {
+        const splitTotal = splitPayments.reduce(
+          (sum, payment) => sum + Math.round(payment.amount * 100),
+          0
+        );
+        if (splitTotal !== dueCents) {
+          throw new TransactionRouteError(
+            "SPLIT_PAYMENT_TOTAL_MISMATCH",
+            "Split payment amounts must equal the remaining transaction balance.",
+            400
+          );
+        }
+        await client.payment.createMany({
+          data: splitPayments.map((payment) => ({
+            id: randomUUID(),
+            transactionId,
+            paymentType: payment.paymentType,
+            amount: payment.amount,
+          })),
+        });
+        changed = true;
+      }
+
+      const nextCustomerName = customerName ?? transaction.customerName;
+      if (changed || nextCustomerName !== transaction.customerName) {
+        const nextPaymentType =
           mode === "single"
-            ? paymentType ?? null
+            ? paymentType
             : changed
               ? splitPayments[0].paymentType
-              : null,
-          changed,
-        ]
-      );
-      await enqueueTransactionSnapshot(client, transactionId);
-      changed = true;
-    }
-    await client.query("COMMIT");
-    transactionOpen = false;
+              : undefined;
+        await client.transaction.update({
+          where: { id: transactionId },
+          data: {
+            customerName: nextCustomerName,
+            ...(nextPaymentType ? { paymentType: nextPaymentType } : {}),
+            ...(changed ? { paymentStatus: "paid" } : {}),
+            updatedAt: new Date(),
+          },
+        });
+        await enqueueTransactionSnapshot(client, transactionId);
+        changed = true;
+      }
+    });
 
-    const rows = await getTransactions(pool, principal, {
+    const rows = await getTransactions(principal, {
       startDate: null,
       endDate: null,
       cashierName: null,
@@ -412,10 +422,7 @@ const runPaymentMutation = async (
       meta: {},
     });
   } catch (error) {
-    if (transactionOpen) await client.query("ROLLBACK");
     sendMutationError(response, error);
-  } finally {
-    client.release();
   }
 };
 
@@ -428,7 +435,7 @@ router.get(
       if (!principal || !(await ensureTransactionReadAccess(principal, response))) {
         return;
       }
-      const rows = await getTransactions(pool, principal, {
+      const rows = await getTransactions(principal, {
         startDate: parseRangeDate(queryValue(request, "startDate"), false),
         endDate: parseRangeDate(queryValue(request, "endDate"), true),
         cashierName:
@@ -467,7 +474,7 @@ router.get(
         });
         return;
       }
-      const rows = await getTransactions(pool, principal, {
+      const rows = await getTransactions(principal, {
         startDate: null,
         endDate: null,
         cashierName: null,
@@ -496,7 +503,7 @@ router.get(
       if (!principal || !(await ensureTransactionReadAccess(principal, response))) {
         return;
       }
-      const rows = await getTransactions(pool, principal, {
+      const rows = await getTransactions(principal, {
         startDate: null,
         endDate: null,
         cashierName: null,
@@ -536,7 +543,7 @@ router.get(
       if (!principal || !(await ensureTransactionReadAccess(principal, response))) {
         return;
       }
-      const rows = await getTransactions(pool, principal, {
+      const rows = await getTransactions(principal, {
         startDate: null,
         endDate: null,
         cashierName: null,

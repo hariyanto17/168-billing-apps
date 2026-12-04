@@ -23,6 +23,7 @@ const makePool = (options = {}) =>
     database: expectedDatabase,
     user: process.env.PGUSER || process.env.USER || "postgres",
     password: process.env.PGPASSWORD || undefined,
+    options: process.env.PGOPTIONS || undefined,
     ...options,
   });
 
@@ -40,12 +41,19 @@ test("Local sync worker retries a Cloud outage and retains acknowledged events",
   let acceptingEvents = false;
   const receivedEventIds = [];
   let eventId;
+  let testPrisma;
   try {
     await adminPool.query(`CREATE SCHEMA ${schema}`);
     schemaCreated = true;
     await adminPool.query(`GRANT USAGE, CREATE ON SCHEMA ${schema} TO api_relay_app`);
+    process.env.PGSCHEMA = schema;
     process.env.PGOPTIONS = `-c search_path=${schema},public`;
-    const { pool } = require("../dist/local-be/src/db/pool");
+    require("./helpers/deployPrismaTestSchema").deployPrismaTestSchema(
+      expectedDatabase,
+      schema
+    );
+    const pool = makePool();
+    ({ prisma: testPrisma } = require("../dist/local-be/src/db/prisma"));
     const { initializeDatabase } = require("../dist/local-be/src/db/initializeDatabase");
     const { runSyncWorkerOnce } = require("../dist/local-be/src/services/syncWorker");
     migrationPool = pool;
@@ -181,19 +189,34 @@ test("Local sync worker retries a Cloud outage and retains acknowledged events",
     });
     process.env.CLOUD_API_URL = `http://127.0.0.1:${server.address().port}`;
 
+    await testPrisma.transactionOutbox.update({
+      where: { eventId },
+      data: { nextAttemptAt: new Date(Date.now() - 1_000) },
+    });
+    const pendingEvent = await testPrisma.transactionOutbox.findUnique({
+      where: { eventId },
+      select: { syncStatus: true, nextAttemptAt: true },
+    });
+    assert.ok(pendingEvent);
+    assert.equal(pendingEvent.syncStatus, "pending");
+    assert.ok(pendingEvent.nextAttemptAt <= new Date());
     await runSyncWorkerOnce();
     let outbox = await pool.query(
       "SELECT sync_status, attempt_count, last_error_code FROM transaction_outbox WHERE event_id = $1",
       [eventId]
     );
     assert.equal(outbox.rows[0].sync_status, "pending");
-    assert.equal(outbox.rows[0].attempt_count, 1);
+    assert.equal(
+      outbox.rows[0].attempt_count,
+      1,
+      JSON.stringify({ outbox: outbox.rows[0], receivedEventIds })
+    );
     assert.equal(outbox.rows[0].last_error_code, "CLOUD_UNAVAILABLE");
 
-    await pool.query(
-      "UPDATE transaction_outbox SET next_attempt_at = NOW() WHERE event_id = $1",
-      [eventId]
-    );
+    await testPrisma.transactionOutbox.update({
+      where: { eventId },
+      data: { nextAttemptAt: new Date(Date.now() - 1_000) },
+    });
     acceptingEvents = true;
     await runSyncWorkerOnce();
     outbox = await pool.query(
@@ -210,6 +233,7 @@ test("Local sync worker retries a Cloud outage and retains acknowledged events",
     assert.equal(retained.rows[0].count, 1);
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve));
+    if (testPrisma) await testPrisma.$disconnect();
     if (migrationPool) {
       await migrationPool.query("UPDATE local_installation SET organization_id = NULL, branch_id = NULL, device_id = NULL, sync_node_id = NULL, enrollment_status = 'unregistered', device_private_key_ciphertext = NULL WHERE id = 1");
       if (eventId) {

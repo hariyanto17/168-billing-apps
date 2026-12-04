@@ -1,149 +1,131 @@
 import { randomUUID } from "crypto";
-import { PoolClient } from "pg";
+import type { Prisma } from "../generated/prisma/client";
+
+type TransactionDatabase = Prisma.TransactionClient;
+
+const oneOf = <T extends string>(
+  value: string,
+  allowed: readonly T[],
+  field: string
+): T => {
+  if (!allowed.includes(value as T)) {
+    throw new Error(`Transaction contains an unsupported ${field}.`);
+  }
+  return value as T;
+};
 
 export const enqueueTransactionSnapshot = async (
-  client: PoolClient,
+  client: TransactionDatabase,
   transactionId: string,
   occurredAt = new Date()
 ): Promise<void> => {
-  const result = await client.query<{
-    id: string;
-    organization_id: string | null;
-    branch_id: string | null;
-    device_id: string | null;
-    table_id: string;
-    relay_number: number;
-    location: "vip2";
-    cashier_name: string;
-    customer_name: string;
-    start_time: Date;
-    end_time: Date;
-    duration_seconds: number;
-    payment_type: "tunai" | "qris" | "bb";
-    payment_option: "now" | "later";
-    payment_status: "unpaid" | "partial" | "paid";
-    pricing_type: "hourly" | "promo";
-    promo_id: string | null;
-    total_amount: number;
-    pricing_snapshot: Record<string, unknown>;
-    billing_rule_snapshot: Record<string, unknown>;
-    note: string | null;
-    created_at: Date;
-    updated_at: Date;
-    payments: Array<{
-      id: string;
-      transactionId: string;
-      paymentType: "tunai" | "qris";
-      amount: number;
-      createdAt: string;
-    }>;
-  }>(
-    `SELECT t.id, t.organization_id, t.branch_id, t.device_id,
-            t.table_id, t.relay_number, t.location, t.cashier_name,
-            t.customer_name, t.start_time, t.end_time, t.duration_seconds,
-            t.payment_type, t.payment_option, t.payment_status,
-            t.pricing_type, t.promo_id, t.total_amount::float8 AS total_amount,
-            t.pricing_snapshot, t.billing_rule_snapshot, t.note,
-            t.created_at, t.updated_at,
-            COALESCE(
-              jsonb_agg(
-                jsonb_build_object(
-                  'id', p.id,
-                  'transactionId', p.transaction_id,
-                  'paymentType', p.payment_type,
-                  'amount', p.amount::float8,
-                  'createdAt', p.created_at
-                ) ORDER BY p.created_at, p.id
-              ) FILTER (WHERE p.id IS NOT NULL),
-              '[]'::jsonb
-            ) AS payments
-     FROM transactions t
-     LEFT JOIN payments p ON p.transaction_id = t.id
-     WHERE t.id = $1
-     GROUP BY t.id`,
-    [transactionId]
-  );
-  const transaction = result.rows[0];
+  const transaction = await client.transaction.findUnique({
+    where: { id: transactionId },
+    include: {
+      payments: {
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      },
+    },
+  });
   if (!transaction) {
     throw new Error(`Transaction ${transactionId} was not found for synchronization.`);
   }
 
-  const nextVersion = await client.query<{ version: string }>(
-    `SELECT (COALESCE(MAX(aggregate_version), 0) + 1)::text AS version
-     FROM transaction_outbox
-     WHERE aggregate_id = $1`,
-    [transactionId]
-  );
-  const aggregateVersion = Number(nextVersion.rows[0]?.version);
-  if (!Number.isSafeInteger(aggregateVersion) || aggregateVersion <= 0) {
+  const previous = await client.transactionOutbox.aggregate({
+    where: { aggregateId: transactionId },
+    _max: { aggregateVersion: true },
+  });
+  const aggregateVersion = (previous._max.aggregateVersion ?? 0n) + 1n;
+  if (!Number.isSafeInteger(Number(aggregateVersion)) || aggregateVersion <= 0n) {
     throw new Error("Local transaction version is outside the supported range.");
   }
-  const sequenceResult = await client.query<{ sequence: string }>(
-    "SELECT nextval('local_sync_event_sequence')::text AS sequence"
-  );
-  const sequence = Number(sequenceResult.rows[0]?.sequence);
+  // The event sequence is a database-owned PostgreSQL sequence, not a row ID.
+  const [sequenceRow] = await client.$queryRaw<Array<{ sequence: bigint }>>`
+    SELECT nextval('local_sync_event_sequence') AS sequence
+  `;
+  const sequence = Number(sequenceRow?.sequence);
   if (!Number.isSafeInteger(sequence) || sequence <= 0) {
     throw new Error("Local sync event sequence is outside the supported range.");
   }
 
-  const occurredAtIso = occurredAt.toISOString();
   const event = {
     eventId: randomUUID(),
-    organizationId: transaction.organization_id,
-    branchId: transaction.branch_id,
-    deviceId: transaction.device_id,
+    organizationId: transaction.organizationId,
+    branchId: transaction.branchId,
+    deviceId: transaction.deviceId,
     sequence,
     eventType: "transaction.completed",
     schemaVersion: 1,
     aggregateId: transaction.id,
-    aggregateVersion,
-    occurredAt: occurredAtIso,
+    aggregateVersion: Number(aggregateVersion),
+    occurredAt: occurredAt.toISOString(),
     payload: {
       transaction: {
         id: transaction.id,
-        tableId: transaction.table_id,
-        relayNumber: transaction.relay_number,
-        location: transaction.location,
-        cashierName: transaction.cashier_name,
-        customerName: transaction.customer_name,
-        startTime: transaction.start_time.toISOString(),
-        endTime: transaction.end_time.toISOString(),
-        durationSeconds: transaction.duration_seconds,
-        paymentType: transaction.payment_type,
-        paymentOption: transaction.payment_option,
-        paymentStatus: transaction.payment_status,
-        pricingType: transaction.pricing_type,
-        promoId: transaction.promo_id,
-        totalAmount: transaction.total_amount,
-        pricingSnapshot: transaction.pricing_snapshot,
-        billingRuleSnapshot: transaction.billing_rule_snapshot,
+        tableId: transaction.tableId,
+        relayNumber: transaction.relayNumber,
+        location: oneOf(transaction.location, ["vip2"], "location"),
+        cashierName: transaction.cashierName,
+        customerName: transaction.customerName,
+        startTime: transaction.startTime.toISOString(),
+        endTime: transaction.endTime.toISOString(),
+        durationSeconds: transaction.durationSeconds,
+        paymentType: oneOf(
+          transaction.paymentType,
+          ["tunai", "qris", "bb"],
+          "payment type"
+        ),
+        paymentOption: oneOf(
+          transaction.paymentOption,
+          ["now", "later"],
+          "payment option"
+        ),
+        paymentStatus: oneOf(
+          transaction.paymentStatus,
+          ["unpaid", "partial", "paid"],
+          "payment status"
+        ),
+        pricingType: oneOf(
+          transaction.pricingType,
+          ["hourly", "promo"],
+          "pricing type"
+        ),
+        promoId: transaction.promoId,
+        totalAmount: transaction.totalAmount.toNumber(),
+        pricingSnapshot: transaction.pricingSnapshot,
+        billingRuleSnapshot: transaction.billingRuleSnapshot,
         note: transaction.note,
-        createdAt: transaction.created_at.toISOString(),
-        updatedAt: transaction.updated_at.toISOString(),
-        payments: transaction.payments,
+        createdAt: transaction.createdAt.toISOString(),
+        updatedAt: transaction.updatedAt.toISOString(),
+        payments: transaction.payments.map((payment) => ({
+          id: payment.id,
+          transactionId: payment.transactionId,
+          paymentType: oneOf(
+            payment.paymentType,
+            ["tunai", "qris"],
+            "payment type"
+          ),
+          amount: payment.amount.toNumber(),
+          createdAt: payment.createdAt.toISOString(),
+        })),
       },
     },
   };
   const identityAvailable = Boolean(
-    transaction.organization_id && transaction.branch_id && transaction.device_id
+    transaction.organizationId && transaction.branchId && transaction.deviceId
   );
-  await client.query(
-    `INSERT INTO transaction_outbox (
-       event_id, sequence, event_type, schema_version, aggregate_id,
-       aggregate_version, occurred_at, payload, sync_status,
-       last_error_code
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-    [
-      event.eventId,
-      sequence,
-      event.eventType,
-      event.schemaVersion,
-      transactionId,
+  await client.transactionOutbox.create({
+    data: {
+      eventId: event.eventId,
+      sequence: BigInt(sequence),
+      eventType: event.eventType,
+      schemaVersion: event.schemaVersion,
+      aggregateId: transactionId,
       aggregateVersion,
       occurredAt,
-      JSON.stringify(event),
-      identityAvailable ? "pending" : "blocked",
-      identityAvailable ? null : "IDENTITY_MISSING",
-    ]
-  );
+      payload: event as Prisma.InputJsonValue,
+      syncStatus: identityAvailable ? "pending" : "blocked",
+      lastErrorCode: identityAvailable ? null : "IDENTITY_MISSING",
+    },
+  });
 };

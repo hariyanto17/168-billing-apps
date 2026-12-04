@@ -11,16 +11,16 @@ test("Cloud sessions are signed for the Cloud frontend with a bounded lifetime",
 
   try {
     const token = issueCloudSession({
-      id: "42",
-      global_user_id: "2a5a58e0-7a41-4b6f-9fbe-06b625830b0e",
-      organization_id: "9ee8d285-feb5-4a2d-b1ab-f49fb957a66a",
+      id: 42n,
+      globalUserId: "2a5a58e0-7a41-4b6f-9fbe-06b625830b0e",
+      organizationId: "9ee8d285-feb5-4a2d-b1ab-f49fb957a66a",
       name: "Test Administrator",
       email: "admin@example.invalid",
-      password_hash: null,
+      passwordHash: null,
       role: "admin",
-      is_active: true,
-      auth_epoch: 7,
-      session_epoch: 3,
+      isActive: true,
+      authEpoch: 7n,
+      sessionEpoch: 3n,
     });
     const claims = jwt.verify(token, secret, {
       algorithms: ["HS256"],

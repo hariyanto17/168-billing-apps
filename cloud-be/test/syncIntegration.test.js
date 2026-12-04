@@ -19,7 +19,8 @@ const integrationOptions = runIntegration
         "Set RUN_SYNC_INTEGRATION_TESTS=1 and PGDATABASE=api_relay_cloud_auth_test.",
     };
 
-const { pool } = require("../dist/cloud-be/src/db/pool");
+const { createDatabasePool } = require("./helpers/databasePool");
+const pool = createDatabasePool();
 const { initializeDatabase } = require("../dist/cloud-be/src/db/initializeDatabase");
 const syncRoutes = require("../dist/cloud-be/src/routes/syncRoutes").default;
 
@@ -158,7 +159,7 @@ test("Cloud transaction ingestion is idempotent and reports remain organization-
     const unauthenticated = await postEvents([event], "");
     assert.equal(unauthenticated.status, 401);
     const first = await postEvents([event]);
-    assert.equal(first.status, 200);
+    assert.equal(first.status, 200, await first.clone().text());
     const firstBody = await first.json();
     assert.deepEqual(firstBody.data.acknowledged, [eventId]);
 

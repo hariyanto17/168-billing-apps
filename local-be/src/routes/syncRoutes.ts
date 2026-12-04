@@ -1,5 +1,5 @@
 import { Request, Response, Router } from "express";
-import { pool } from "../db/pool";
+import { prisma } from "../db/prisma";
 import { requireLocalAuth } from "../middleware/auth";
 import { getActiveConfiguration } from "../services/configurationSync";
 
@@ -63,19 +63,11 @@ router.get(
   requireLocalAuth,
   async (_request: Request, response: Response) => {
     try {
-      const result = await pool.query<{
-        sync_status: string;
-        count: number;
-        last_attempted_at: Date | null;
-        last_error_code: string | null;
-      }>(
-        `SELECT sync_status, COUNT(*)::integer AS count,
-                MAX(last_attempted_at) AS last_attempted_at,
-                (ARRAY_AGG(last_error_code ORDER BY last_attempted_at DESC)
-                  FILTER (WHERE last_error_code IS NOT NULL))[1] AS last_error_code
-         FROM transaction_outbox
-         GROUP BY sync_status`
-      );
+      const groups = await prisma.transactionOutbox.groupBy({
+        by: ["syncStatus"],
+        _count: { _all: true },
+        _max: { lastAttemptedAt: true },
+      });
       const status = {
         pending: 0,
         acknowledged: 0,
@@ -83,18 +75,32 @@ router.get(
         lastAttemptedAt: null as Date | null,
         lastErrorCode: null as string | null,
       };
-      for (const row of result.rows) {
-        if (row.sync_status === "pending") status.pending = row.count;
-        if (row.sync_status === "acknowledged") status.acknowledged = row.count;
-        if (row.sync_status === "blocked") status.blocked = row.count;
-        if (
-          row.last_attempted_at &&
-          (!status.lastAttemptedAt ||
-            row.last_attempted_at > status.lastAttemptedAt)
-        ) {
-          status.lastAttemptedAt = row.last_attempted_at;
-          status.lastErrorCode = row.last_error_code;
+      let latestStatus: string | null = null;
+      for (const group of groups) {
+        if (group.syncStatus === "pending") status.pending = group._count._all;
+        if (group.syncStatus === "acknowledged") {
+          status.acknowledged = group._count._all;
         }
+        if (group.syncStatus === "blocked") status.blocked = group._count._all;
+        const attemptedAt = group._max.lastAttemptedAt;
+        if (
+          attemptedAt &&
+          (!status.lastAttemptedAt || attemptedAt > status.lastAttemptedAt)
+        ) {
+          status.lastAttemptedAt = attemptedAt;
+          latestStatus = group.syncStatus;
+        }
+      }
+      if (latestStatus) {
+        const latestError = await prisma.transactionOutbox.findFirst({
+          where: {
+            syncStatus: latestStatus,
+            lastErrorCode: { not: null },
+          },
+          orderBy: { lastAttemptedAt: "desc" },
+          select: { lastErrorCode: true },
+        });
+        status.lastErrorCode = latestError?.lastErrorCode ?? null;
       }
       response.json({
         status: "success",

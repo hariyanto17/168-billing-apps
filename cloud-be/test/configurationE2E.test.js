@@ -32,6 +32,7 @@ const makePool = (database) =>
     database,
     user: process.env.PGUSER || process.env.USER || "postgres",
     password: process.env.PGPASSWORD || undefined,
+    options: process.env.PGOPTIONS || undefined,
   });
 
 test(
@@ -44,6 +45,7 @@ test(
     const localAdminPool = makePool(localDatabase);
     const envKeys = [
       "PGDATABASE",
+      "PGSCHEMA",
       "PGOPTIONS",
       "CLOUD_API_URL",
       "CLOUD_AUTH_SIGNING_PRIVATE_KEY_BASE64",
@@ -55,6 +57,8 @@ test(
     );
     let cloudPool;
     let localPool;
+    let localPrisma;
+    let cloudPrisma;
     let server;
     let cloudSchemaCreated = false;
     let localSchemaCreated = false;
@@ -67,7 +71,12 @@ test(
         `GRANT USAGE, CREATE ON SCHEMA ${cloudSchema} TO api_relay_app`
       );
       process.env.PGDATABASE = cloudDatabase;
+      process.env.PGSCHEMA = cloudSchema;
       process.env.PGOPTIONS = `-c search_path=${cloudSchema},public`;
+      require("./helpers/deployPrismaTestSchema").deployPrismaTestSchema(
+        cloudDatabase,
+        cloudSchema
+      );
 
       const cloudPair = generateKeyPairSync("rsa", {
         modulusLength: 2048,
@@ -81,7 +90,8 @@ test(
         cloudPair.publicKey
       ).toString("base64");
 
-      const { pool: cloudDatabasePool } = require("../dist/cloud-be/src/db/pool");
+      const cloudDatabasePool = makePool(cloudDatabase);
+      ({ prisma: cloudPrisma } = require("../dist/cloud-be/src/db/prisma"));
       const {
         initializeDatabase: initializeCloudDatabase,
       } = require("../dist/cloud-be/src/db/initializeDatabase");
@@ -181,9 +191,15 @@ test(
         `GRANT USAGE, CREATE ON SCHEMA ${localSchema} TO api_relay_app`
       );
       process.env.PGDATABASE = localDatabase;
+      process.env.PGSCHEMA = localSchema;
       process.env.PGOPTIONS = `-c search_path=${localSchema},public`;
+      require("../../local-be/test/helpers/deployPrismaTestSchema").deployPrismaTestSchema(
+        localDatabase,
+        localSchema
+      );
 
-      const { pool: localDatabasePool } = require("../../local-be/dist/local-be/src/db/pool");
+      const localDatabasePool = makePool(localDatabase);
+      ({ prisma: localPrisma } = require("../../local-be/dist/local-be/src/db/prisma"));
       const {
         initializeDatabase: initializeLocalDatabase,
       } = require("../../local-be/dist/local-be/src/db/initializeDatabase");
@@ -333,17 +349,9 @@ test(
       const {
         enqueueTransactionSnapshot,
       } = require("../../local-be/dist/local-be/src/services/transactionOutbox");
-      const outboxClient = await localPool.connect();
-      try {
-        await outboxClient.query("BEGIN");
-        await enqueueTransactionSnapshot(outboxClient, transactionId);
-        await outboxClient.query("COMMIT");
-      } catch (error) {
-        await outboxClient.query("ROLLBACK");
-        throw error;
-      } finally {
-        outboxClient.release();
-      }
+      await localPrisma.$transaction((client) =>
+        enqueueTransactionSnapshot(client, transactionId)
+      );
 
       const app = express();
       app.use(express.json());
@@ -416,6 +424,8 @@ test(
     } finally {
       global.fetch = originalFetch;
       if (server) await new Promise((resolve) => server.close(resolve));
+      if (localPrisma) await localPrisma.$disconnect();
+      if (cloudPrisma) await cloudPrisma.$disconnect();
       if (localPool) await localPool.end();
       if (cloudPool) await cloudPool.end();
       if (localSchemaCreated) {
