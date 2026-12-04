@@ -27,16 +27,17 @@ production values or print secrets.
 | `CLOUD_AUTH_SIGNING_PRIVATE_KEY_BASE64` | Required | Base64-encoded RSA private-key PEM used for signed Local authorization/configuration artifacts. RSA modulus must be at least 2048 bits. Keep private key only on Cloud; distribute only the matching public key to authorized Local nodes. |
 | `ACTIVATION_TOKEN_TTL_MINUTES` | Optional | Activation/reset token expiry. Defaults to 60 minutes; allowed integer range is 5–1440. |
 
-## Development-only bootstrap variables
+## Bootstrap variables
 
-These values must not be automatically applied during PM2 startup. Current
-bootstrap scripts are guarded to the exact local Development database and are
-not production-capable.
+These values must not be automatically applied during PM2 startup. The
+`seed:accounts` and `bootstrap:organization` scripts remain limited to the
+local Development database or isolated test schema unless invoked by the
+dedicated staging bootstrap flow.
 
 | Variable | Required? | Purpose |
 |---|---|---|
-| `CLOUD_BOOTSTRAP_ADMIN_EMAIL` | Required for organization mapping; optional in initial seed | Initial administrator email. The seed script defaults to `admin@local.test` if omitted; always provide an explicit Development value. |
-| `CLOUD_BOOTSTRAP_ADMIN_PASSWORD` | Required by `seed:accounts` | Development bootstrap password, 12–128 characters; hashed with Argon2id. Never put it in a command argument or source file. |
+| `CLOUD_BOOTSTRAP_ADMIN_EMAIL` | Required for staging bootstrap and organization mapping | Initial administrator email. The Development seed defaults to `admin@local.test`; staging requires an explicit valid address. |
+| `CLOUD_BOOTSTRAP_ADMIN_PASSWORD` | Required when creating a new admin | One-time bootstrap password, 12–128 characters; hashed with Argon2id. Supply via protected, untracked environment only; never put it in a command argument or source file. |
 | `CLOUD_BOOTSTRAP_ORGANIZATION_ID` | Required by `bootstrap:organization` | Explicit organization UUID. |
 | `CLOUD_BOOTSTRAP_BRANCH_ID` | Required by `bootstrap:organization` | Explicit branch UUID. |
 | `CLOUD_BOOTSTRAP_ADMIN_GLOBAL_USER_ID` | Required by `bootstrap:organization` | Explicit global administrator UUID. |
@@ -49,6 +50,25 @@ The source rejects conflicting existing IDs/mappings and does not replace an
 existing administrator password. See
 [`createInitialAccounts.ts`](../../cloud-be/src/scripts/createInitialAccounts.ts)
 and [`bootstrapOrganization.ts`](../../cloud-be/src/scripts/bootstrapOrganization.ts).
+
+### Production-mode staging bootstrap
+
+For the isolated staging database `api_relay_cloud`, the one-time
+`npm run bootstrap:staging` command runs with `NODE_ENV=production` and requires
+`CLOUD_ENVIRONMENT=staging`, an exact
+`CLOUD_STAGING_BOOTSTRAP_CONFIRM=api_relay_cloud`, an exact
+`CLOUD_STAGING_DATABASE_HOST_CONFIRM=127.0.0.1`, and the approved staging DB
+user `ticketing_app`. Set both confirmations only on the one-time command; do
+not persist them. The command creates the admin only when absent, then maps
+the organization, branch, and administrator grant. Existing accounts/passwords
+remain unchanged; conflicts fail rather than being remapped.
+
+Run this manually after migrations, never through PM2 startup. Keep the
+confirmation marker and admin password out of tracked files and PM2 config.
+Keep the staging database private and verify its identity before running the
+command. The confirmation marker is an operator acknowledgment, not a
+replacement for that verification. Production databases are not supported by
+this bootstrap flow.
 
 ## Cloud Frontend
 

@@ -2,6 +2,7 @@ import "dotenv/config";
 import { randomUUID } from "crypto";
 import type { Prisma } from "../generated/prisma/client";
 import { prisma } from "../db/prisma";
+import { isStagingBootstrapTarget } from "./bootstrapTarget";
 
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -36,9 +37,13 @@ const bootstrapOrganization = async (): Promise<void> => {
     process.env.PGHOST === "127.0.0.1" &&
     process.env.PGDATABASE === "api_relay_cloud_auth_test" &&
     /^[a-z][a-z0-9_]*$/.test(process.env.PGSCHEMA || "");
-  if (!isDevelopmentTarget && !isIsolatedTestTarget) {
+  if (
+    !isDevelopmentTarget &&
+    !isIsolatedTestTarget &&
+    !isStagingBootstrapTarget()
+  ) {
     throw new Error(
-      "Cloud organization bootstrap is restricted to the configured Development database or an isolated Cloud test schema."
+      "Cloud organization bootstrap is restricted to the configured Development database, an isolated Cloud test schema, or the explicitly confirmed staging workflow."
     );
   }
 

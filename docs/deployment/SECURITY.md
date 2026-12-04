@@ -59,18 +59,21 @@ issue reports, terminal output, and client-side `NEXT_PUBLIC_*` variables.
 ## Development and production boundaries
 
 Never reuse the Development database, signing secrets, or bootstrap values.
-`cloud-be/.env.example` retains Development values for local work and includes
-commented production overrides. `ecosystem.config.js` sets
-`NODE_ENV=development` and references `api_relay_cloud_test`; it must not be
-used on a public server. The
+`cloud-be/.env.example` is a staging-shaped, production-mode example with
+empty secret fields; it is not a production configuration.
+`ecosystem.config.js` sets `NODE_ENV=development` and references
+`api_relay_cloud_test`; it must not be used on a public server. The
 [`ecosystem.staging.example.config.js`](../../ecosystem.staging.example.config.js)
 is staging-only and must not be used for production. No production PM2
 configuration is supplied.
 
-Both Cloud bootstrap scripts are restricted to the local Development DB or an
-isolated test schema. There is no supported production initial-admin process
-in this repository. Do not weaken the guards or run these scripts against
-production. Resolve this as a reviewed release prerequisite.
+The existing Cloud bootstrap scripts remain restricted to the local
+Development DB or an isolated test schema. A separate one-time bootstrap
+command is available only for the explicitly confirmed staging database
+`api_relay_cloud`; it requires `NODE_ENV=production`, `CLOUD_ENVIRONMENT=staging`,
+and a matching confirmation marker. It is not a production-admin workflow.
+Never put its password or confirmation marker in PM2 configuration or tracked
+files, and never run bootstrap as part of application startup.
 
 ## Known source/configuration observations
 
@@ -90,8 +93,8 @@ production. Resolve this as a reviewed release prerequisite.
 
 ## Pre-public-exposure checklist
 
-- [ ] Production admin provisioning workflow is approved and tested without
-  development seeders.
+- [ ] Production admin provisioning workflow is approved and tested; the
+  staging-only bootstrap command must not be used against production.
 - [ ] Production secrets are unique, injected securely, and not logged.
 - [ ] Cloud FE build contains only the approved public API URL.
 - [ ] Cookie Secure, CORS origin, and same-site hostnames are verified in a

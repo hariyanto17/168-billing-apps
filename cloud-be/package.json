@@ -12,6 +12,7 @@
     "test": "npm run build && node --test test/*.test.js",
     "seed:accounts": "ts-node src/scripts/createInitialAccounts.ts",
     "bootstrap:organization": "ts-node src/scripts/bootstrapOrganization.ts",
+    "bootstrap:staging": "node dist/cloud-be/src/scripts/bootstrapStaging.js",
     "prisma:validate": "prisma validate",
     "prisma:generate": "prisma generate",
     "migrate:dev": "prisma migrate dev",

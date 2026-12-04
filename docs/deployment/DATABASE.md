@@ -31,15 +31,19 @@ before restarting the backend.
 
 ## Development and production separation
 
-The values in `cloud-be/.env.example` are Development-only:
+`cloud-be/.env.example` is a non-secret staging-shaped example and uses
+`NODE_ENV=production` with `PGDATABASE=api_relay_cloud`. Do not copy it as a
+production configuration. Development migrations use a separate local
+environment:
 
 - Host: `127.0.0.1`
 - Database: `api_relay_cloud_test`
 - User: `api_relay_app`
 
-Never copy those values into production. Create a distinct production database
-and non-superuser role with a server-specific name. Confirm the actual hostname,
-database name, role, and environment before every migration or backup command.
+Never use the staging example for production. Create a distinct production
+database and non-superuser role with a server-specific name. Confirm the actual
+hostname, database name, role, and environment before every migration or backup
+command.
 
 The Prisma config restricts Development migrations to
 `api_relay_cloud_test` or its shadow database on `127.0.0.1`. It uses a shadow

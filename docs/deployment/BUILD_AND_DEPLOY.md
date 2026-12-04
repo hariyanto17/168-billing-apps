@@ -109,15 +109,37 @@ staging only. Verify PM2 status/logs, Cloudflare tunnel health, CORS, cookies,
 and the protected API response as described in
 [OPERATIONS.md](./OPERATIONS.md).
 
-## 6. First administrator
+## 6. Staging administrator bootstrap
 
-The current `seed:accounts` and `bootstrap:organization` scripts explicitly
-reject production targets. Do not bypass these guards, run a Development
-seeder, or expose a bootstrap endpoint. A production-safe first-admin
-provisioning procedure must be separately designed, reviewed, and approved
-before production acceptance.
+For a staging-only test database named `api_relay_cloud`, after migrations and
+before accepting test logins, set the bootstrap identity values in the
+protected, untracked Cloud BE environment. Keep
+`CLOUD_BOOTSTRAP_ADMIN_PASSWORD` out of command arguments and tracked files.
+From `cloud-be/`, run the one-time command:
 
-## 7. Rollback
+```bash
+CLOUD_ENVIRONMENT=staging \
+CLOUD_STAGING_BOOTSTRAP_CONFIRM=api_relay_cloud \
+CLOUD_STAGING_DATABASE_HOST_CONFIRM=127.0.0.1 \
+NODE_ENV=production npm run bootstrap:staging
+```
+
+The script refuses other database names/environments, creates the administrator
+only if absent, then initializes the organization/branch mapping. It does not
+reset an existing password or remap conflicting data. Do not put the
+confirmation marker in PM2. This flow is not supported for production
+databases.
+
+## 7. First production administrator
+
+The `seed:accounts` and `bootstrap:organization` commands are Development/test
+operations; only `bootstrap:staging` may invoke them in the explicitly
+confirmed staging context. Do not bypass these guards, run a Development
+seeder against production, or expose a bootstrap endpoint. A production-safe
+first-admin provisioning procedure must be separately designed, reviewed, and
+approved before production acceptance.
+
+## 8. Rollback
 
 1. If an application-only release fails, stop/restart to the previously
    recorded immutable application release and restore its approved environment
