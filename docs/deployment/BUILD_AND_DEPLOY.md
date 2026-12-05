@@ -119,25 +119,22 @@ From `cloud-be/`, run the one-time command:
 
 ```bash
 CLOUD_ENVIRONMENT=staging \
-CLOUD_STAGING_BOOTSTRAP_CONFIRM=api_relay_cloud \
-CLOUD_STAGING_DATABASE_HOST_CONFIRM=127.0.0.1 \
+PGHOST=127.0.0.1 PGPORT=5432 PGDATABASE=api_relay_cloud \
 NODE_ENV=production npm run bootstrap:staging
 ```
 
 The script refuses other database names/environments, creates the administrator
-only if absent, then initializes the organization/branch mapping. It does not
-reset an existing password or remap conflicting data. Do not put the
-confirmation marker in PM2. This flow is not supported for production
-databases.
+only if absent and initializes the singleton table configuration. It does not
+reset an existing password or create branches/organizations. This flow is not
+supported for production databases.
 
 ## 7. First production administrator
 
-The `seed:accounts` and `bootstrap:organization` commands are Development/test
-operations; only `bootstrap:staging` may invoke them in the explicitly
-confirmed staging context. Do not bypass these guards, run a Development
-seeder against production, or expose a bootstrap endpoint. A production-safe
-first-admin provisioning procedure must be separately designed, reviewed, and
-approved before production acceptance.
+The `bootstrap:installation` command is for Development/test setup. Only
+`bootstrap:staging` may provision the explicitly confirmed staging database.
+Do not run a Development seeder against production or expose a bootstrap
+endpoint. A production-safe first-admin provisioning procedure must be
+separately designed, reviewed, and approved.
 
 ## 8. Rollback
 

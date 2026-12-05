@@ -29,6 +29,8 @@ const makePool = (options = {}) =>
   });
 
 test("Local configuration applies atomically without changing active billing snapshots", async () => {
+  const sharedSecret = "test-only-sync-secret-with-at-least-32-bytes";
+  process.env.LOCAL_CLOUD_SHARED_SECRET = sharedSecret;
   const adminPool = makePool();
   const schema = `config_${randomUUID().replace(/-/g, "")}`;
   const originalFetch = global.fetch;
@@ -183,6 +185,7 @@ test("Local configuration applies atomically without changing active billing sna
     const jwt = require("jsonwebtoken");
     global.fetch = async (input, init = {}) => {
       const url = String(input);
+      assert.equal(init.headers?.["x-local-cloud-secret"], sharedSecret);
       const assertion = init.headers?.authorization?.replace(/^Bearer /, "");
       assert.ok(assertion);
       const claims = jwt.verify(assertion, devicePair.publicKey, {

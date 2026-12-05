@@ -91,7 +91,7 @@ const Home = () => {
       />
       <div className="flex justify-between">
         <h1 className="text-accent-silver mb-8 text-center text-xl font-bold">
-          {sessionData?.user.branch.code} — {sessionData?.user.branch.name}
+          Instalasi Local
         </h1>
         <h1 className="text-accent-silver mb-8 text-center text-xl font-bold">
           Hallo: {currentUser.name}

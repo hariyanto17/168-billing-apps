@@ -6,13 +6,23 @@ Local-only.
 
 ## PostgreSQL migrations
 
-Migrasi schema Cloud berada di `src/db/migrations/` dan dijalankan otomatis oleh backend saat startup, setelah tabel dasar `app_users` dibuat. Setiap migrasi berjalan dalam transaksi PostgreSQL dan checksum migrasi yang sudah diterapkan disimpan di `cloud_schema_migrations`.
+Cloud uses Prisma Migrate with the schema in `prisma/schema.prisma`. Migration
+history is stored in `prisma/migrations/`. Apply migrations explicitly before
+starting the backend; the backend and frontend do not create or alter database
+tables.
 
-Tambahkan perubahan schema sebagai file migrasi baru dengan pola `NNN_nama_migrasi.sql`. Jangan mengubah file migrasi yang checksum-nya sudah tercatat; buat migrasi baru sebagai gantinya. `npm run build` menyalin file migrasi ke direktori build agar tersedia saat backend dijalankan.
+For the singleton staging database `api_relay_cloud`, only the guarded reset
+command is allowed:
 
-Migrasi identitas Cloud bersifat additive dan dijalankan oleh runner yang sama
-pada startup. `003_cloud_session_revocation.sql` menambahkan epoch sesi Cloud;
-verifikasi berjalan pada database development runtime dan database tes Cloud.
+```bash
+NODE_ENV=production CLOUD_ENVIRONMENT=staging \
+PGHOST=127.0.0.1 PGPORT=5432 PGDATABASE=api_relay_cloud \
+npm run db:reset:staging
+```
+
+The reset command refuses every target other than the confirmed staging database
+and uses `prisma migrate reset --force`. It deletes all staging data. Never run
+it against production or a Development database.
 
 ## Development authentication
 

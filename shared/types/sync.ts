@@ -6,10 +6,8 @@ declare const uuidBrand: unique symbol;
 export type UUID<TKind extends string = string> = string & {
   readonly [uuidBrand]: TKind;
 };
-export type OrganizationId = UUID<"organization">;
-export type BranchId = UUID<"branch">;
+export type InstallationId = UUID<"installation">;
 export type DeviceId = UUID<"device">;
-export type SyncNodeId = UUID<"sync-node">;
 export type GlobalUserId = UUID<"global-user">;
 export type BillingSessionId = UUID<"billing-session">;
 export type TransactionId = UUID<"transaction">;
@@ -18,8 +16,7 @@ export type ConfigurationReleaseId = UUID<"configuration-release">;
 
 export interface SyncEvent<TPayload = unknown> {
   eventId: EventId;
-  organizationId: OrganizationId;
-  branchId: BranchId;
+  installationId: InstallationId;
   deviceId: DeviceId;
   sequence: number;
   eventType: string;
@@ -32,7 +29,6 @@ export interface SyncEvent<TPayload = unknown> {
 
 export interface UserBranchGrant {
   globalUserId: GlobalUserId;
-  branchId: BranchId;
   role: "admin" | "employee";
   permissions: readonly string[];
   revision: number;
@@ -44,8 +40,7 @@ export interface UserBranchGrant {
 
 export interface ConfigurationRelease<TConfiguration = unknown> {
   releaseId: ConfigurationReleaseId;
-  organizationId: OrganizationId;
-  branchId: BranchId;
+  installationId: InstallationId;
   version: number;
   schemaVersion: number;
   payloadSha256: string;

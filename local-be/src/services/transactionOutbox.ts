@@ -50,8 +50,10 @@ export const enqueueTransactionSnapshot = async (
 
   const event = {
     eventId: randomUUID(),
-    organizationId: transaction.organizationId,
-    branchId: transaction.branchId,
+    installationId: (await client.localInstallation.findUnique({
+      where: { id: 1 },
+      select: { installationId: true },
+    }))?.installationId,
     deviceId: transaction.deviceId,
     sequence,
     eventType: "transaction.completed",
@@ -112,7 +114,7 @@ export const enqueueTransactionSnapshot = async (
     },
   };
   const identityAvailable = Boolean(
-    transaction.organizationId && transaction.branchId && transaction.deviceId
+    event.installationId && transaction.deviceId
   );
   await client.transactionOutbox.create({
     data: {

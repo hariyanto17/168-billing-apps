@@ -4,7 +4,6 @@ import {
   AuthError,
   authenticateUser,
   changePassword,
-  enrollDevice,
   getAuthenticatedUser,
   getAuthorizationStatus,
   revokeLocalSession,
@@ -69,40 +68,6 @@ router.post("/auth/login", async (request: Request, response: Response) => {
   }
 });
 
-router.post("/auth/device-enroll", async (request: Request, response: Response) => {
-  const { enrollmentCode, label, requestId } = request.body ?? {};
-  if (
-    typeof enrollmentCode !== "string" ||
-    enrollmentCode.length < 40 ||
-    enrollmentCode.length > 128 ||
-    typeof label !== "string" ||
-    label.trim().length < 2 ||
-    label.trim().length > 120 ||
-    typeof requestId !== "string" ||
-    !uuidPattern.test(requestId)
-  ) {
-    response.status(400).json({
-      status: "error",
-      code: "INVALID_DEVICE_ENROLLMENT",
-      message: "Enrollment code, device label, and request ID are required.",
-      data: null,
-      meta: {},
-    });
-    return;
-  }
-  try {
-    const device = await enrollDevice(enrollmentCode, label, requestId);
-    response.status(201).json({
-      status: "success",
-      message: "Local device enrolled.",
-      data: device,
-      meta: {},
-    });
-  } catch (error) {
-    sendError(response, error, "Device enrollment failed.");
-  }
-});
-
 router.post("/auth/activate", async (request: Request, response: Response) => {
   const { activationToken, password, requestId } = request.body ?? {};
   if (
@@ -128,7 +93,7 @@ router.post("/auth/activate", async (request: Request, response: Response) => {
     const result = await activateUser(activationToken, password, requestId);
     response.status(201).json({
       status: "success",
-      message: "Account activation completed. Sign in with the new password.",
+      message: "Password reset completed. Sign in with the new password.",
       data: result,
       meta: {},
     });

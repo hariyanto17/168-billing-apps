@@ -100,12 +100,12 @@ const SignIn = () => {
           <Button type="submit">{isSubmitting ? 'Loading...' : 'Masuk'}</Button>
         </form>
         <div className="mt-2 flex justify-center gap-1 text-gray-200">
-          <p className="text-gray-300">Saya mau</p>
+          <p className="text-gray-300">Perlu mengatur password?</p>
           <Link
             className="text-primary-cta hover:text-primary-cta/80 font-semibold transition duration-200"
             href={'/auth/signup'}
           >
-            Daftar
+            Reset password
           </Link>
         </div>
       </div>

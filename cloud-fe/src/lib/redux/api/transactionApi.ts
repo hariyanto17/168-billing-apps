@@ -62,7 +62,6 @@ const buildReportUrl = (
     ? toIsoBoundary(queryParams.endDate, true)
     : fallback.endDate
   const searchParams = new URLSearchParams({ from, to })
-  if (queryParams.branchId) searchParams.set('branchId', queryParams.branchId)
   return `/reports/sales?${searchParams.toString()}`
 }
 
@@ -73,10 +72,6 @@ const transformTransactions = (
 ): ApiResponseSuccess<Transaction[]> => {
   const params = query || {}
   const transactions = response.data.transactions
-    .filter(
-      (transaction) =>
-        !params.branchId || transaction.branchId === params.branchId
-    )
     .map(
       (transaction): Transaction => ({
         ...transaction,

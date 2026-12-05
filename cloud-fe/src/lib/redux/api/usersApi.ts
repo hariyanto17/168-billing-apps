@@ -8,13 +8,6 @@ export interface Branch {
   businessTimezone: string
 }
 
-export interface UserGrant {
-  branchId: string
-  role: 'admin' | 'employee'
-  permissions: string[]
-  active: boolean
-}
-
 export interface User {
   id: string
   name: string
@@ -22,8 +15,8 @@ export interface User {
   role: 'admin' | 'employee'
   isActive: boolean
   activationStatus: 'legacy' | 'pending' | 'active'
-  revision: number
-  grants: UserGrant[]
+  revision: number | string
+  permissions: string[]
 }
 
 export interface UserMutationRequest {
@@ -31,20 +24,12 @@ export interface UserMutationRequest {
   email: string
   role: 'admin' | 'employee'
   permissions: string[]
-  branchIds: string[]
   isActive: boolean
+  branchIds?: string[]
 }
 
-export interface Device {
-  id: string
-  branchId: string
-  branchCode: string
-  branchName: string
-  label: string
-  status: 'pending' | 'active' | 'revoked'
-  createdAt: string
-  lastSeenAt: string | null
-  syncNodeId: string
+export interface CreateUserRequest extends UserMutationRequest {
+  password: string
 }
 
 interface SuccessEnvelope<T> {
@@ -60,11 +45,16 @@ export const usersApi = createApi({
     baseUrl: CLOUD_API_BASE_URL,
     credentials: 'include',
   }),
-  tagTypes: ['User', 'Branch', 'Device'],
+  tagTypes: ['User', 'Branch'],
   endpoints: (builder) => ({
     getBranches: builder.query<Branch[], void>({
-      query: () => '/auth/branches',
-      transformResponse: (response: SuccessEnvelope<Branch[]>) => response.data,
+      query: () => '/auth/installation',
+      transformResponse: (_response: SuccessEnvelope<unknown>) => [{
+        id: 'singleton',
+        code: 'LOCAL',
+        name: 'Local Installation',
+        businessTimezone: 'Asia/Jakarta',
+      }],
       providesTags: ['Branch'],
     }),
     getAllUsers: builder.query<User[], void>({
@@ -75,17 +65,17 @@ export const usersApi = createApi({
     createUser: builder.mutation<
       {
         id: string
-        activationToken: string
-        activationExpiresInMinutes: number
+        isActive: boolean
+        activationStatus: 'active'
       },
-      UserMutationRequest & { activationBranchId: string }
+      CreateUserRequest
     >({
       query: (body) => ({ url: '/auth/users', method: 'POST', body }),
       transformResponse: (
         response: SuccessEnvelope<{
           id: string
-          activationToken: string
-          activationExpiresInMinutes: number
+          isActive: boolean
+          activationStatus: 'active'
         }>
       ) => response.data,
       invalidatesTags: ['User'],
@@ -104,12 +94,12 @@ export const usersApi = createApi({
     }),
     resetUserPassword: builder.mutation<
       { activationToken: string; activationExpiresInMinutes: number },
-      { globalUserId: string; branchId: string }
+      { globalUserId: string }
     >({
-      query: ({ globalUserId, branchId }) => ({
+      query: ({ globalUserId }) => ({
         url: `/auth/users/${globalUserId}/password-reset`,
         method: 'POST',
-        body: { branchId },
+        body: {},
       }),
       transformResponse: (
         response: SuccessEnvelope<{
@@ -117,40 +107,6 @@ export const usersApi = createApi({
           activationExpiresInMinutes: number
         }>
       ) => response.data,
-    }),
-    createDeviceEnrollment: builder.mutation<
-      { enrollmentCode: string; expiresInMinutes: number },
-      { branchId: string }
-    >({
-      query: (body) => ({
-        url: '/auth/devices/enrollment',
-        method: 'POST',
-        body,
-      }),
-      transformResponse: (
-        response: SuccessEnvelope<{
-          enrollmentCode: string
-          expiresInMinutes: number
-        }>
-      ) => response.data,
-    }),
-    getDevices: builder.query<Device[], void>({
-      query: () => '/auth/devices',
-      transformResponse: (response: SuccessEnvelope<Device[]>) => response.data,
-      providesTags: ['Device'],
-    }),
-    revokeDevice: builder.mutation<
-      { id: string; status: 'revoked' },
-      { deviceId: string }
-    >({
-      query: ({ deviceId }) => ({
-        url: `/auth/devices/${deviceId}/revoke`,
-        method: 'POST',
-      }),
-      transformResponse: (
-        response: SuccessEnvelope<{ id: string; status: 'revoked' }>
-      ) => response.data,
-      invalidatesTags: ['Device'],
     }),
   }),
 })
@@ -161,7 +117,4 @@ export const {
   useCreateUserMutation,
   useUpdateUserMutation,
   useResetUserPasswordMutation,
-  useCreateDeviceEnrollmentMutation,
-  useGetDevicesQuery,
-  useRevokeDeviceMutation,
 } = usersApi

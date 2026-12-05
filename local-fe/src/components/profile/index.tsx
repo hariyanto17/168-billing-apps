@@ -1,6 +1,7 @@
 'use client'
 
 import Button from '@/components/button'
+import Input from '@/components/input'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
 import {
   useChangePasswordMutation,
@@ -27,6 +28,10 @@ const ProfileComponents = () => {
     }
     if (newPassword !== confirmation) {
       showErrorAlert('Konfirmasi password tidak sama.')
+      return
+    }
+    if (newPassword === currentPassword) {
+      showErrorAlert('Password baru harus berbeda dari password lama.')
       return
     }
     try {
@@ -62,8 +67,8 @@ const ProfileComponents = () => {
             <dd>{user.isActive ? 'Aktif' : 'Dinonaktifkan di Cloud'}</dd>
           </div>
           <div>
-            <dt className="text-gray-400">Cabang</dt>
-            <dd>{user.branch.code} — {user.branch.name}</dd>
+            <dt className="text-gray-400">Instalasi</dt>
+            <dd>{user.installationId}</dd>
           </div>
           <div>
             <dt className="text-gray-400">Status otorisasi offline</dt>
@@ -98,50 +103,45 @@ const ProfileComponents = () => {
 
       <form
         onSubmit={submitPasswordChange}
-        className="space-y-4 rounded-lg bg-gray-800 p-6 text-gray-100"
+        className="space-y-2 rounded-2xl border border-gray-700/60 bg-gray-800 p-6 text-gray-100 shadow-2xl"
       >
-        <h2 className="text-xl font-semibold">Ubah password Local</h2>
-        <p className="text-sm text-gray-300">
-          Verifier Argon2id disimpan hanya pada Local Backend. Perubahan ini
-          belum disinkronkan atau diakui Cloud.
+        <h2 className="text-xl font-semibold">Ubah Password</h2>
+        <p className="mb-5 text-sm text-gray-300">
+          Pegawai dapat mengganti password akunnya sendiri. Perubahan disimpan
+          di Local dan tetap berlaku saat aplikasi offline.
         </p>
-        <label className="block">
-          Password saat ini
-          <input
-            required
-            type="password"
-            autoComplete="current-password"
-            value={currentPassword}
-            onChange={(event) => setCurrentPassword(event.target.value)}
-            className="mt-1 w-full rounded bg-gray-700 p-2"
-          />
-        </label>
-        <label className="block">
-          Password baru
-          <input
-            required
-            minLength={12}
-            maxLength={128}
-            type="password"
-            autoComplete="new-password"
-            value={newPassword}
-            onChange={(event) => setNewPassword(event.target.value)}
-            className="mt-1 w-full rounded bg-gray-700 p-2"
-          />
-        </label>
-        <label className="block">
-          Konfirmasi password baru
-          <input
-            required
-            minLength={12}
-            maxLength={128}
-            type="password"
-            autoComplete="new-password"
-            value={confirmation}
-            onChange={(event) => setConfirmation(event.target.value)}
-            className="mt-1 w-full rounded bg-gray-700 p-2"
-          />
-        </label>
+        <Input
+          id="local-current-password"
+          label="Password lama"
+          required
+          type="password"
+          autoComplete="current-password"
+          value={currentPassword}
+          onChange={(event) => setCurrentPassword(event.target.value)}
+        />
+        <Input
+          id="local-new-password"
+          label="Password baru"
+          required
+          minLength={12}
+          maxLength={128}
+          type="password"
+          autoComplete="new-password"
+          value={newPassword}
+          onChange={(event) => setNewPassword(event.target.value)}
+          description="Minimal 12 karakter dan maksimal 128 karakter."
+        />
+        <Input
+          id="local-confirm-password"
+          label="Konfirmasi password baru"
+          required
+          minLength={12}
+          maxLength={128}
+          type="password"
+          autoComplete="new-password"
+          value={confirmation}
+          onChange={(event) => setConfirmation(event.target.value)}
+        />
         <Button type="submit" disabled={isChanging}>
           {isChanging ? 'Menyimpan...' : 'Ubah password'}
         </Button>

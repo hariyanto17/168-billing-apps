@@ -10,7 +10,7 @@ import type { PricingTier } from "../../../shared/types/pricingTier";
 import type { Prisma } from "../generated/prisma/client";
 import { prisma } from "../db/prisma";
 import { MAX_TABLE_COUNT } from "../config/constants";
-import { AuthError, CloudPrincipal } from "./authService";
+import { CloudPrincipal } from "./authService";
 
 interface ConfigurationPayload {
   pricingTiers: PricingTier[];
@@ -158,7 +158,7 @@ const validateConfiguration = (value: unknown): ConfigurationPayload => {
     if (!Array.isArray(value.tables) || value.tables.length > MAX_TABLE_COUNT) {
       throw new ConfigurationError(
         "INVALID_CONFIGURATION",
-        `A branch can have at most ${MAX_TABLE_COUNT} tables.`,
+        `The installation can have at most ${MAX_TABLE_COUNT} tables.`,
         400
       );
     }
@@ -322,8 +322,7 @@ const parseStoredConfiguration = (
 
 const signedRelease = (
   releaseId: string,
-  organizationId: string,
-  branchId: string,
+  installationId: string,
   version: number,
   publishedAt: string,
   payloadSha256: string,
@@ -331,8 +330,7 @@ const signedRelease = (
 ): Buffer => {
   const signedMetadata = canonicalJson({
     releaseId,
-    organizationId,
-    branchId,
+    installationId,
     version,
     schemaVersion,
     publishedAt,
@@ -345,45 +343,33 @@ const signedRelease = (
   );
 };
 
-const requireOrganization = (principal: CloudPrincipal): string => {
-  if (!principal.organizationId) {
-    throw new AuthError(
-      "ORGANIZATION_NOT_MAPPED",
-      "This administrator has not been assigned to an organization.",
-      403
-    );
-  }
-  return principal.organizationId;
-};
-
 export const publishConfigurationRelease = async (
   principal: CloudPrincipal,
-  branchId: string,
   input: unknown
 ) => {
-  const organizationId = requireOrganization(principal);
   const submittedConfiguration = validateConfiguration(input);
   const releaseId = randomUUID();
   const publishedAt = new Date();
   return prisma.$transaction(async (client) => {
-    // Branch-level locking serializes version allocation for a branch.
-    const branch = await client.$queryRaw<Array<{ id: string }>>`
-      SELECT id FROM branches
-      WHERE id = ${branchId}::uuid
-        AND organization_id = ${organizationId}::uuid
-      FOR UPDATE
+    await client.cloudInstallation.upsert({
+      where: { id: 1 },
+      create: {},
+      update: {},
+    });
+    const [installation] = await client.$queryRaw<Array<{ installation_id: string }>>`
+      SELECT installation_id FROM cloud_installation WHERE id = 1 FOR UPDATE
     `;
-    if (!branch.length) {
+    if (!installation) {
       throw new ConfigurationError(
-        "BRANCH_NOT_FOUND",
-        "The requested branch is not in this organization.",
-        404
+        "INSTALLATION_UNAVAILABLE",
+        "The Local installation record is unavailable.",
+        503
       );
     }
     let configuration = submittedConfiguration;
     if (configuration.tables === undefined) {
-      const current = await client.branchConfigurationState.findUnique({
-        where: { branchId },
+      const current = await client.configurationState.findUnique({
+        where: { id: 1 },
         include: { release: true },
       });
       if (current?.release) {
@@ -404,34 +390,36 @@ export const publishConfigurationRelease = async (
     )
       ? CURRENT_CONFIGURATION_SCHEMA_VERSION
       : 1;
-    await client.branchConfigurationState.upsert({
-      where: { branchId },
-      create: { branchId, latestVersion: 0n },
+    await client.configurationState.upsert({
+      where: { id: 1 },
+      create: {
+        id: 1,
+        installationId: installation.installation_id,
+        latestVersion: 0n,
+      },
       update: {},
     });
-    // Lock the version row while reading and updating its current release.
-    await client.$queryRaw<Array<{ branchId: string }>>`
-      SELECT branch_id AS "branchId"
-      FROM branch_configuration_state
-      WHERE branch_id = ${branchId}::uuid
+    await client.$queryRaw<Array<{ id: number }>>`
+      SELECT id
+      FROM configuration_state
+      WHERE id = 1
       FOR UPDATE
     `;
-    const state = await client.branchConfigurationState.findUniqueOrThrow({
-      where: { branchId },
+    const state = await client.configurationState.findUniqueOrThrow({
+      where: { id: 1 },
       select: { latestVersion: true },
     });
     const version = Number(state.latestVersion) + 1;
     if (!Number.isSafeInteger(version)) {
       throw new ConfigurationError(
         "CONFIGURATION_VERSION_EXHAUSTED",
-        "The branch configuration version is outside the supported range.",
+        "The installation configuration version is outside the supported range.",
         409
       );
     }
     const signature = signedRelease(
       releaseId,
-      organizationId,
-      branchId,
+      installation.installation_id,
       version,
       publishedAt.toISOString(),
       payloadHashHex,
@@ -440,8 +428,7 @@ export const publishConfigurationRelease = async (
     await client.configurationRelease.create({
       data: {
         releaseId,
-        organizationId,
-        branchId,
+        installationId: installation.installation_id,
         version: BigInt(version),
         schemaVersion,
         payload: configurationJson(configuration),
@@ -451,8 +438,8 @@ export const publishConfigurationRelease = async (
         publishedAt,
       },
     });
-    await client.branchConfigurationState.update({
-      where: { branchId },
+    await client.configurationState.update({
+      where: { id: 1 },
       data: {
         latestReleaseId: releaseId,
         latestVersion: BigInt(version),
@@ -461,8 +448,7 @@ export const publishConfigurationRelease = async (
     });
     return {
       releaseId,
-      organizationId,
-      branchId,
+      installationId: installation.installation_id,
       version,
       schemaVersion,
       payloadSha256: payloadHashHex,
@@ -474,23 +460,10 @@ export const publishConfigurationRelease = async (
 };
 
 export const getLatestConfigurationRelease = async (
-  principal: CloudPrincipal,
-  branchId: string
+  _principal?: CloudPrincipal
 ) => {
-  const organizationId = requireOrganization(principal);
-  const branch = await prisma.branch.findFirst({
-    where: { id: branchId, organizationId },
-    select: { id: true },
-  });
-  if (!branch) {
-    throw new ConfigurationError(
-      "BRANCH_NOT_FOUND",
-      "The requested branch is not in this organization.",
-      404
-    );
-  }
-  const state = await prisma.branchConfigurationState.findUnique({
-    where: { branchId },
+  const state = await prisma.configurationState.findUnique({
+    where: { id: 1 },
     include: { release: true },
   });
   const row = state?.release;
@@ -499,8 +472,7 @@ export const getLatestConfigurationRelease = async (
   }
   return {
     releaseId: row.releaseId,
-    organizationId,
-    branchId: row.branchId,
+    installationId: row.installationId,
     version: Number(row.version),
     schemaVersion: row.schemaVersion,
     payloadSha256: Buffer.from(row.payloadSha256).toString("hex"),
@@ -512,10 +484,10 @@ export const getLatestConfigurationRelease = async (
 
 const tableIdNamespace = Buffer.from("6ba7b8119dad11d180b400c04fd430c8", "hex");
 
-const createSeededTableId = (branchId: string, tableNumber: number): string => {
+const createSeededTableId = (installationId: string, tableNumber: number): string => {
   const hash = createHash("sha1")
     .update(tableIdNamespace)
-    .update(`${branchId}:${tableNumber}`)
+    .update(`${installationId}:${tableNumber}`)
     .digest();
   hash[6] = (hash[6] & 0x0f) | 0x50;
   hash[8] = (hash[8] & 0x3f) | 0x80;
@@ -523,22 +495,27 @@ const createSeededTableId = (branchId: string, tableNumber: number): string => {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 };
 
-export const createSeededTables = (branchId: string) =>
+export const createSeededTables = (installationId: string) =>
   Array.from({ length: MAX_TABLE_COUNT }, (_, index) => {
     const tableNumber = index + 1;
     return {
-      id: createSeededTableId(branchId, tableNumber),
+      id: createSeededTableId(installationId, tableNumber),
       name: `Meja ${tableNumber}`,
       switch: tableNumber,
     };
   });
 
-export const seedBranchTables = async (
-  principal: CloudPrincipal,
-  branchId: string
+export const seedInstallationTables = async (
+  principal: CloudPrincipal
 ) => {
-  const current = await getLatestConfigurationRelease(principal, branchId);
-  const tables = createSeededTables(branchId);
+  const installation = await prisma.cloudInstallation.upsert({
+    where: { id: 1 },
+    create: {},
+    update: {},
+    select: { installationId: true },
+  });
+  const current = await getLatestConfigurationRelease();
+  const tables = createSeededTables(installation.installationId);
   const alreadySeeded =
     current?.configuration.tables?.length === tables.length &&
     current.configuration.tables.every(
@@ -550,7 +527,7 @@ export const seedBranchTables = async (
   if (alreadySeeded && current) {
     return { release: current, changed: false };
   }
-  const release = await publishConfigurationRelease(principal, branchId, {
+  const release = await publishConfigurationRelease(principal, {
     pricingTiers: current?.configuration.pricingTiers ?? [],
     promos: current?.configuration.promos ?? [],
     tables,
@@ -558,27 +535,24 @@ export const seedBranchTables = async (
   return { release, changed: true };
 };
 
-export const getConfigurationForSyncNode = async (syncNodeId: string) => {
-  const node = await prisma.syncNode.findUnique({
-    where: { id: syncNodeId },
-    include: { branch: true, cashierDevice: true },
+export const getConfigurationForLocalInstallation = async () => {
+  const installation = await prisma.cloudInstallation.findUnique({
+    where: { id: 1 },
+    select: { installationId: true },
   });
-  if (!node || !node.cashierDevice) {
+  if (!installation) {
     throw new ConfigurationError(
-      "SYNC_NODE_UNAUTHORIZED",
-      "The Local device is not registered.",
-      401
+      "INSTALLATION_UNAVAILABLE",
+      "The Local installation is unavailable.",
+      503
     );
   }
-  if (node.status !== "active" || node.cashierDevice.status !== "active") {
-    throw new ConfigurationError(
-      "SYNC_NODE_REVOKED",
-      "The Local device is not authorized to synchronize configuration.",
-      403
-    );
-  }
-  const state = await prisma.branchConfigurationState.findUnique({
-    where: { branchId: node.branchId },
+  await prisma.cloudInstallation.update({
+    where: { id: 1 },
+    data: { status: "active", lastSeenAt: new Date() },
+  });
+  const state = await prisma.configurationState.findUnique({
+    where: { id: 1 },
     include: { release: true },
   });
   const release = state?.release;
@@ -586,8 +560,7 @@ export const getConfigurationForSyncNode = async (syncNodeId: string) => {
     release: release
       ? {
           releaseId: release.releaseId,
-          organizationId: node.branch.organizationId,
-          branchId: node.branchId,
+          installationId: installation.installationId,
           version: Number(release.version),
           schemaVersion: release.schemaVersion,
           payloadSha256: Buffer.from(release.payloadSha256).toString("hex"),
@@ -600,58 +573,45 @@ export const getConfigurationForSyncNode = async (syncNodeId: string) => {
 };
 
 export const acknowledgeConfigurationRelease = async (
-  syncNodeId: string,
   releaseId: string,
   payloadSha256: string
 ): Promise<void> => {
   await prisma.$transaction(async (client) => {
-    const [release, node] = await Promise.all([
+    const [release, installation] = await Promise.all([
       client.configurationRelease.findUnique({
         where: { releaseId },
-        select: { branchId: true, payloadSha256: true },
+        select: { installationId: true, payloadSha256: true },
       }),
-      client.syncNode.findUnique({
-        where: { id: syncNodeId },
-        include: { cashierDevice: true },
+      client.cloudInstallation.findUnique({
+        where: { id: 1 },
+        select: { installationId: true },
       }),
     ]);
     if (
       !release ||
-      !node?.cashierDevice ||
-      release.branchId !== node.branchId ||
+      !installation ||
+      installation.installationId !== release.installationId ||
       Buffer.from(release.payloadSha256).toString("hex") !== payloadSha256
     ) {
       throw new ConfigurationError(
         "CONFIGURATION_RELEASE_MISMATCH",
-        "The configuration release does not belong to this device.",
+        "The configuration release does not belong to this installation.",
         409
       );
     }
-    if (node.status !== "active" || node.cashierDevice.status !== "active") {
-      throw new ConfigurationError(
-        "SYNC_NODE_REVOKED",
-        "The Local device is not authorized to acknowledge configuration.",
-        403
-      );
-    }
-    await client.branchConfigurationAck.upsert({
-      where: { syncNodeId_releaseId: { syncNodeId, releaseId } },
-      create: {
-        branchId: release.branchId,
-        syncNodeId,
+    const where = {
+      installationId_releaseId: {
+        installationId: installation.installationId,
         releaseId,
-        appliedAt: new Date(),
-        payloadSha256: release.payloadSha256,
       },
-      update: { appliedAt: new Date() },
-    });
-    const acknowledgment = await client.branchConfigurationAck.findUnique({
-      where: { syncNodeId_releaseId: { syncNodeId, releaseId } },
+    };
+    const current = await client.configurationAck.findUnique({
+      where,
       select: { payloadSha256: true },
     });
     if (
-      !acknowledgment ||
-      !Buffer.from(acknowledgment.payloadSha256).equals(
+      current &&
+      !Buffer.from(current.payloadSha256).equals(
         Buffer.from(release.payloadSha256)
       )
     ) {
@@ -661,5 +621,19 @@ export const acknowledgeConfigurationRelease = async (
         409
       );
     }
+    await client.configurationAck.upsert({
+      where,
+      create: {
+        installationId: installation.installationId,
+        releaseId,
+        deviceId: installation.installationId,
+        appliedAt: new Date(),
+        payloadSha256: release.payloadSha256,
+      },
+      update: {
+        appliedAt: new Date(),
+        deviceId: installation.installationId,
+      },
+    });
   });
 };

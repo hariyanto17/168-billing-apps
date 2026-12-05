@@ -90,7 +90,7 @@ export default function DatePicker({
         <button
           type="button"
           onClick={onCancel}
-          className="rounded-lg px-3 py-2 text-sm font-medium text-gray-300 transition hover:bg-cyan-950/50 hover:text-cyan-200 focus-visible:outline-2 focus-visible:outline-cyan-400"
+          className="w-20 rounded-lg px-3 py-2 text-sm font-medium text-gray-300 transition hover:bg-cyan-950/50 hover:text-cyan-200 focus-visible:outline-2 focus-visible:outline-cyan-400"
         >
           Batal
         </button>
@@ -100,7 +100,7 @@ export default function DatePicker({
         <button
           type="button"
           onClick={handleConfirm}
-          className="rounded-lg bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400 focus-visible:outline-2 focus-visible:outline-cyan-200"
+          className="w-20 rounded-lg bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400 focus-visible:outline-2 focus-visible:outline-cyan-200"
         >
           Pilih
         </button>

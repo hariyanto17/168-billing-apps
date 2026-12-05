@@ -1,93 +1,181 @@
 'use client'
 
 import Button from '@/components/button'
+import Input from '@/components/input'
+import { useAppDispatch } from '@/hooks/useAppDispatch'
+import {
+  useChangePasswordMutation,
+  useLogoutMutation,
+  useMeQuery,
+} from '@/lib/redux/api/auth'
+import { useRouter } from 'next/navigation'
+import { FormEvent, useState } from 'react'
 
 const ProfileComponents = () => {
-  const currentUser = {
-    id: 'user-1',
-    name: 'Admin Utama',
-    email: 'admin@example.com',
-    role: 'admin',
-    isActive: true,
-    createdAt: Date.now() - 86400000 * 30,
+  const router = useRouter()
+  const { data, isLoading } = useMeQuery()
+  const [changePassword, { isLoading: isChanging }] =
+    useChangePasswordMutation()
+  const [logout] = useLogoutMutation()
+  const { showErrorAlert, showSuccessAlert, clearcurrentUserData } =
+    useAppDispatch()
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmationPassword, setConfirmationPassword] = useState('')
+
+  const submitPasswordChange = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (currentPassword.length === 0) {
+      showErrorAlert('Password lama wajib diisi.')
+      return
+    }
+    if (newPassword.length < 12 || newPassword.length > 128) {
+      showErrorAlert('Password baru harus terdiri dari 12 sampai 128 karakter.')
+      return
+    }
+    if (newPassword !== confirmationPassword) {
+      showErrorAlert('Konfirmasi password baru tidak sama.')
+      return
+    }
+    if (newPassword === currentPassword) {
+      showErrorAlert('Password baru harus berbeda dari password lama.')
+      return
+    }
+    try {
+      await changePassword({
+        currentPassword,
+        newPassword,
+        confirmationPassword,
+      }).unwrap()
+      setCurrentPassword('')
+      setNewPassword('')
+      setConfirmationPassword('')
+      clearcurrentUserData()
+      showSuccessAlert(
+        'Password berhasil diubah',
+        'Silakan login kembali dengan password baru.'
+      )
+      await logout().unwrap()
+      router.replace('/auth/signin')
+    } catch {
+      showErrorAlert(
+        'Password tidak dapat diubah',
+        'Periksa password lama dan coba kembali.'
+      )
+    }
   }
 
+  if (isLoading) {
+    return <p className="p-8 text-center text-gray-300">Memuat profil...</p>
+  }
+
+  const currentUser = data?.user
   if (!currentUser) {
     return (
-      <div className="rounded-lg bg-gray-800 p-6 text-center text-gray-300 shadow-lg">
+      <div className="mx-auto max-w-2xl rounded-lg bg-gray-800 p-8 text-center text-gray-300 shadow-xl">
         <h1 className="text-gradient mb-4 text-4xl font-bold">
           Profil Pengguna
         </h1>
-        <p>Data profil tidak tersedia. Silakan login atau pilih pengguna.</p>
+        <p>Data profil tidak tersedia. Silakan login kembali.</p>
       </div>
     )
   }
 
-  const formatTimestamp = (timestamp: number) => {
-    return new Date(timestamp).toLocaleDateString('id-ID', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    })
-  }
-
   return (
-    <div className="container mx-auto py-8">
-      <h1 className="text-gradient mb-8 text-center text-4xl font-bold">
+    <main className="container mx-auto max-w-5xl space-y-6 px-4 py-8">
+      <h1 className="text-gradient text-center text-4xl font-bold">
         Profil Pengguna
       </h1>
 
-      <div className="card mx-auto flex max-w-2xl flex-col items-center gap-6 p-8 md:flex-row">
-        <div className="shrink-0">
-          {/* Dummy Profile Picture */}
-          {/* <img
-            src={`https://placehold.co/120x120/8e2de2/ffffff?text=${currentUser.name.split(' ')[0][0]}${currentUser.name.split(' ').length > 1 ? currentUser.name.split(' ')[1][0] : ''}`}
-            alt="Profil Pengguna"
-            className="h-32 w-32 rounded-full border-4 border-purple-500 object-cover"
-          /> */}
-        </div>
-        <div className="grow text-center md:text-left">
-          <h2 className="mb-2 text-3xl font-bold text-white">
-            {currentUser.name}
-          </h2>
-          <p className="mb-4 text-lg text-gray-300">{currentUser.email}</p>
-
-          <div className="grid grid-cols-1 gap-x-8 gap-y-3 text-gray-300 sm:grid-cols-2">
-            <div>
-              <p className="text-sm text-gray-400">Role:</p>
-              <p className="font-semibold capitalize">{currentUser.role}</p>
+      <section className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
+        <div className="rounded-2xl border border-gray-700/60 bg-gray-800/95 p-6 shadow-2xl">
+          <div className="mb-6 flex items-center gap-4">
+            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-cyan-500 to-blue-700 text-2xl font-bold text-white shadow-lg">
+              {currentUser.name.trim().charAt(0).toUpperCase()}
             </div>
             <div>
-              <p className="text-sm text-gray-400">Status:</p>
-              <p
-                className={`font-semibold capitalize ${currentUser.isActive ? 'text-green-400' : 'text-red-400'}`}
+              <h2 className="text-2xl font-bold text-white">
+                {currentUser.name}
+              </h2>
+              <p className="text-gray-300">{currentUser.email}</p>
+            </div>
+          </div>
+
+          <dl className="grid grid-cols-1 gap-4 text-gray-300 sm:grid-cols-2">
+            <div className="rounded-xl border border-gray-700 bg-gray-900/40 p-4">
+              <dt className="text-sm text-gray-400">Role</dt>
+              <dd className="mt-1 font-semibold capitalize">
+                {currentUser.role}
+              </dd>
+            </div>
+            <div className="rounded-xl border border-gray-700 bg-gray-900/40 p-4">
+              <dt className="text-sm text-gray-400">Status</dt>
+              <dd
+                className={`mt-1 font-semibold ${
+                  currentUser.isActive ? 'text-green-400' : 'text-red-400'
+                }`}
               >
-                {currentUser.isActive ? 'Aktif' : 'Non-aktif'}
-              </p>
+                {currentUser.isActive ? 'Aktif' : 'Nonaktif'}
+              </dd>
             </div>
-            <div className="sm:col-span-2">
-              <p className="text-sm text-gray-400">Bergabung Sejak:</p>
-              <p className="font-semibold">
-                {formatTimestamp(currentUser.createdAt)}
-              </p>
-            </div>
+          </dl>
+        </div>
+
+        <form
+          onSubmit={submitPasswordChange}
+          className="rounded-2xl border border-gray-700/60 bg-gray-800/95 p-6 shadow-2xl"
+        >
+          <div className="mb-6">
+            <h2 className="text-xl font-bold text-white">Ubah Password</h2>
+            <p className="mt-1 text-sm text-gray-400">
+              Password lama dan password baru diperlukan untuk memperbarui akun.
+            </p>
           </div>
 
-          <div className="mt-8">
-            <Button
-              onClick={() =>
-                console.log('Edit Profile clicked for:', currentUser.id)
-              }
-              className="px-6 py-3"
-            >
-              Edit Profil
-            </Button>
-          </div>
-        </div>
-      </div>
-    </div>
+          <Input
+            id="cloud-current-password"
+            label="Password lama"
+            type="password"
+            required
+            autoComplete="current-password"
+            value={currentPassword}
+            onChange={(event) => setCurrentPassword(event.target.value)}
+            extraContainerClasses="mb-5"
+          />
+          <Input
+            id="cloud-new-password"
+            label="Password baru"
+            type="password"
+            required
+            minLength={12}
+            maxLength={128}
+            autoComplete="new-password"
+            value={newPassword}
+            onChange={(event) => setNewPassword(event.target.value)}
+            description="Minimal 12 karakter dan maksimal 128 karakter."
+            extraContainerClasses="mb-5"
+          />
+          <Input
+            id="cloud-confirm-password"
+            label="Konfirmasi password baru"
+            type="password"
+            required
+            minLength={12}
+            maxLength={128}
+            autoComplete="new-password"
+            value={confirmationPassword}
+            onChange={(event) =>
+              setConfirmationPassword(event.target.value)
+            }
+            extraContainerClasses="mb-5"
+          />
+          <Button type="submit" disabled={isChanging}>
+            {isChanging ? 'Menyimpan...' : 'Ubah Password'}
+          </Button>
+        </form>
+      </section>
+    </main>
   )
 }
+
 export default ProfileComponents

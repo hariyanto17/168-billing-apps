@@ -1,76 +1,78 @@
 import "dotenv/config";
-import { spawnSync } from "node:child_process";
-import { resolve } from "node:path";
-import dotenv from "dotenv";
-import { isStagingBootstrapConfirmed } from "./bootstrapTarget";
+import argon2 from "argon2";
+import { randomUUID } from "crypto";
+import { prisma } from "../db/prisma";
+import { seedInstallationTables } from "../services/configurationService";
+import type { CloudPrincipal } from "../services/authService";
 
-const cloudBeDirectory = resolve(__dirname, "../../../../");
-dotenv.config({ path: resolve(cloudBeDirectory, ".env"), quiet: true });
-const uuidPattern =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const required = (name: string): string => {
-  const value = process.env[name]?.trim();
-  if (!value) throw new Error(`${name} must be explicitly provided.`);
-  return value;
-};
-
-const bootstrapStaging = (): void => {
-  if (!isStagingBootstrapConfirmed()) {
+const guardStaging = (): void => {
+  if (
+    process.env.NODE_ENV !== "production" ||
+    process.env.CLOUD_ENVIRONMENT !== "staging" ||
+    process.env.PGHOST !== "127.0.0.1" ||
+    process.env.PGPORT !== "5432" ||
+    process.env.PGDATABASE !== "api_relay_cloud"
+  ) {
     throw new Error(
-      "Staging bootstrap requires NODE_ENV=production, CLOUD_ENVIRONMENT=staging, the approved staging database/host/user, matching confirmations, and no PGSCHEMA."
+      "Staging bootstrap requires database api_relay_cloud on 127.0.0.1:5432."
     );
   }
+};
 
-  const ids = [
-    required("CLOUD_BOOTSTRAP_ORGANIZATION_ID"),
-    required("CLOUD_BOOTSTRAP_BRANCH_ID"),
-    required("CLOUD_BOOTSTRAP_ADMIN_GLOBAL_USER_ID"),
-  ];
-  if (!ids.every((id) => uuidPattern.test(id))) {
-    throw new Error("Staging organization, branch, and administrator IDs must be UUIDs.");
-  }
-  const email = required("CLOUD_BOOTSTRAP_ADMIN_EMAIL");
+const run = async (): Promise<void> => {
+  guardStaging();
+  const email = (
+    process.env.CLOUD_BOOTSTRAP_ADMIN_EMAIL || "admin@local.test"
+  ).trim().toLowerCase();
+  const password = process.env.CLOUD_BOOTSTRAP_ADMIN_PASSWORD;
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw new Error("CLOUD_BOOTSTRAP_ADMIN_EMAIL is invalid.");
   }
-  required("CLOUD_BOOTSTRAP_ORGANIZATION_NAME");
-  required("CLOUD_BOOTSTRAP_BRANCH_CODE");
-  required("CLOUD_BOOTSTRAP_BRANCH_NAME");
-  const timezone = required("BUSINESS_TIMEZONE");
-  try {
-    new Intl.DateTimeFormat(undefined, { timeZone: timezone });
-  } catch {
-    throw new Error("BUSINESS_TIMEZONE is invalid.");
+  if (!password || password.length < 12 || password.length > 128) {
+    throw new Error(
+      "Set CLOUD_BOOTSTRAP_ADMIN_PASSWORD to a 12-128 character password."
+    );
   }
-
-  const env = {
-    ...process.env,
-    CLOUD_STAGING_BOOTSTRAP_FLOW: "1",
+  const existing = await prisma.appUser.findUnique({ where: { email } });
+  const admin =
+    existing ??
+    (await prisma.appUser.create({
+      data: {
+        name: "Cloud Administrator",
+        email,
+        passwordHash: await argon2.hash(password, {
+          type: argon2.argon2id,
+        }),
+        role: "admin",
+        isActive: true,
+        globalUserId: randomUUID(),
+      },
+    }));
+  if (admin.role !== "admin" || !admin.isActive) {
+    throw new Error("The staging administrator must be active.");
+  }
+  await prisma.cloudInstallation.upsert({
+    where: { id: 1 },
+    create: {},
+    update: {},
+  });
+  const principal: CloudPrincipal = {
+    id: admin.id.toString(),
+    globalUserId: admin.globalUserId,
+    name: admin.name,
+    email: admin.email,
+    role: "admin",
+    authEpoch: Number(admin.authEpoch),
+    isActive: admin.isActive,
   };
-  for (const script of [
-    "createInitialAccounts.js",
-    "bootstrapOrganization.js",
-  ]) {
-    const result = spawnSync(process.execPath, [resolve(__dirname, script)], {
-      cwd: cloudBeDirectory,
-      env,
-      stdio: "inherit",
-    });
-    if (result.error) throw result.error;
-    if (result.status !== 0) {
-      throw new Error(
-        `Staging bootstrap step ${script} failed${result.signal ? ` (${result.signal})` : ""}.`
-      );
-    }
-  }
+  await seedInstallationTables(principal);
 };
 
-try {
-  bootstrapStaging();
-  console.info("Staging administrator provisioning completed.");
-} catch (error: unknown) {
-  console.error(
-    `[Staging bootstrap] Failed (${error instanceof Error ? error.message : "unknown error"}).`
-  );
-  process.exitCode = 1;
-}
+run()
+  .catch((error: unknown) => {
+    console.error(
+      `[Staging bootstrap] Failed (${error instanceof Error ? error.message : "unknown"}).`
+    );
+    process.exitCode = 1;
+  })
+  .finally(async () => prisma.$disconnect());

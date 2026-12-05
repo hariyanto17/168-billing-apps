@@ -96,7 +96,7 @@ npx prisma migrate status
 - Admin sign-in: `https://alvaro.planetsinemaid.com/auth/signin`.
 - User management UI: `https://alvaro.planetsinemaid.com/admin/users`.
 - Sales reports use the Cloud admin dashboard and
-  `GET /api/reports/sales?from=<ISO>&to=<ISO>[&branchId=<uuid>]`.
+  `GET /api/reports/sales?from=<ISO>&to=<ISO>`.
 - Local synchronization sends authorized events to the Cloud API; Cloud has no
   dedicated public sync-status/health endpoint. Review Cloud BE logs and
   authorized report results, and inspect Local's own sync/outbox status on the

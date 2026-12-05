@@ -1,7 +1,7 @@
 # Cloud Database and Prisma
 
 Version: 1.0
-Last updated: 2026-12-04
+Last updated: 2026-12-05
 
 ## Source of truth
 
@@ -102,6 +102,30 @@ pending migration list, or environment is unexpected, stop.
 `npm run migrate:dev` is for Development only. Never run
 `prisma migrate reset` or `prisma db push` against a deployed database.
 
+## Staging database reset
+
+The public server database `api_relay_cloud` is staging test data. It can be
+rebuilt only through the Cloud guard script:
+
+```bash
+cd cloud-be
+NODE_ENV=production CLOUD_ENVIRONMENT=staging \
+PGHOST=127.0.0.1 PGPORT=5432 PGDATABASE=api_relay_cloud \
+npm run db:reset:staging
+```
+
+After reset, seed a staging administrator and singleton installation with:
+
+```bash
+NODE_ENV=production CLOUD_ENVIRONMENT=staging \
+PGHOST=127.0.0.1 PGPORT=5432 PGDATABASE=api_relay_cloud \
+npm run bootstrap:staging
+```
+
+Both commands reject other database targets. The reset replaces all staging
+rows and migration state with the current Prisma schema. It does not operate on
+the Local database or production databases.
+
 ## Backups and restore
 
 Take and verify an encrypted, access-controlled backup before every migration.
@@ -137,12 +161,16 @@ raw SQL remains in narrowly scoped transactional operations:
 - `FOR UPDATE` row locks in
   [`authService.ts`](../../cloud-be/src/services/authService.ts) and
   [`configurationService.ts`](../../cloud-be/src/services/configurationService.ts)
-  protect concurrent authorization, enrollment, and configuration changes.
+  protect concurrent authorization and configuration changes.
 - `pg_advisory_xact_lock` in
   [`syncService.ts`](../../cloud-be/src/services/syncService.ts) serializes
   idempotent event/transaction ingestion.
 - `bootstrapOrganization.ts` uses a row lock to prevent concurrent bootstrap
   remapping.
+
+Device enrollment tables and Local private-key columns are retained for
+compatibility with existing development data, but Local-to-Cloud sync no longer
+uses them. No destructive schema migration is included in this change.
 
 These operations are parameterized and part of application transaction
 semantics. Do not remove or replace them as a deployment task. See the source

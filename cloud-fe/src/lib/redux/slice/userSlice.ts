@@ -5,7 +5,6 @@ import { authApi } from '../api/auth'
 interface UserState {
   currentUser: User & {
     globalUserId?: string | null
-    organizationId?: string | null
   } | null
 }
 

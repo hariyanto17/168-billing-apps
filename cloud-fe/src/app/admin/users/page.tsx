@@ -1,18 +1,17 @@
 'use client'
 
 import Button from '@/components/button'
+import Input from '@/components/input'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
 import {
   Branch,
+  CreateUserRequest,
   User,
   UserMutationRequest,
-  useCreateDeviceEnrollmentMutation,
   useCreateUserMutation,
-  useGetDevicesQuery,
   useGetAllUsersQuery,
   useGetBranchesQuery,
   useResetUserPasswordMutation,
-  useRevokeDeviceMutation,
   useUpdateUserMutation,
 } from '@/lib/redux/api/usersApi'
 import { useEffect, useState } from 'react'
@@ -26,98 +25,52 @@ type CredentialNotice = {
 const Users = () => {
   const [editingUser, setEditingUser] = useState<User | null | undefined>()
   const [notice, setNotice] = useState<CredentialNotice>(null)
-  const [deviceBranchId, setDeviceBranchId] = useState('')
   const { data: users = [], isLoading, error: usersError } = useGetAllUsersQuery()
   const { data: branches = [], isLoading: branchesLoading } = useGetBranchesQuery()
-  const { data: devices = [], error: devicesError } = useGetDevicesQuery()
   const [createUser, { isLoading: isCreating }] = useCreateUserMutation()
-  const [updateUser] = useUpdateUserMutation()
+  const [updateUser, { isLoading: isUpdating }] = useUpdateUserMutation()
   const [resetPassword] = useResetUserPasswordMutation()
-  const [createEnrollment, { isLoading: isEnrolling }] =
-    useCreateDeviceEnrollmentMutation()
-  const [revokeDevice] = useRevokeDeviceMutation()
   const { showErrorAlert, showSuccessAlert } = useAppDispatch()
 
-  useEffect(() => {
-    if (!deviceBranchId && branches.length) {
-      setDeviceBranchId(branches[0].id)
-    }
-  }, [deviceBranchId, branches])
-
-  const handleSave = async (value: UserMutationRequest) => {
+  const handleSave = async (
+    value: UserMutationRequest & { password?: string }
+  ) => {
     try {
       if (editingUser) {
         await updateUser({ globalUserId: editingUser.id, user: value }).unwrap()
         showSuccessAlert('Perubahan pengguna disimpan.')
       } else {
-        const result = await createUser({
+        if (!value.password) {
+          showErrorAlert('Password awal wajib diisi.')
+          return
+        }
+        const request: CreateUserRequest = {
           ...value,
-          activationBranchId: value.branchIds[0],
-        }).unwrap()
-        setNotice({
-          label: 'Kode aktivasi pengguna (hanya ditampilkan sekali)',
-          value: result.activationToken,
-          expiresInMinutes: result.activationExpiresInMinutes,
-        })
-        showSuccessAlert('Pengguna dibuat. Simpan kode aktivasi dengan aman.')
+          password: value.password,
+        }
+        await createUser(request).unwrap()
+        showSuccessAlert('Pengguna dibuat dan langsung aktif.')
       }
       setEditingUser(undefined)
     } catch (error) {
-      showErrorAlert('Pengguna tidak dapat disimpan. Periksa akses organisasi dan cabang.')
+      showErrorAlert('Pengguna tidak dapat disimpan. Periksa data dan coba lagi.')
       console.error('[Users] Save failed:', error)
     }
   }
 
   const handlePasswordReset = async (user: User) => {
-    const branchId = user.grants.find((grant) => grant.active)?.branchId
-    if (!branchId) {
-      showErrorAlert('Pengguna tidak memiliki akses cabang aktif.')
-      return
-    }
     try {
       const result = await resetPassword({
         globalUserId: user.id,
-        branchId,
       }).unwrap()
       setNotice({
-        label: `Kode reset aktivasi untuk ${user.email}`,
+        label: `Kode reset password untuk ${user.email}`,
         value: result.activationToken,
         expiresInMinutes: result.activationExpiresInMinutes,
       })
     } catch (error) {
       showErrorAlert('Kode reset tidak dapat diterbitkan.')
       console.error('[Users] Password reset failed:', error)
-    }
-  }
-
-  const handleDeviceEnrollment = async () => {
-    if (!deviceBranchId) {
-      showErrorAlert('Belum ada cabang untuk perangkat.')
-      return
-    }
-    try {
-      const result = await createEnrollment({ branchId: deviceBranchId }).unwrap()
-      setNotice({
-        label: 'Kode enrollment perangkat (hanya ditampilkan sekali)',
-        value: result.enrollmentCode,
-        expiresInMinutes: result.expiresInMinutes,
-      })
-    } catch (error) {
-      showErrorAlert('Kode enrollment perangkat tidak dapat diterbitkan.')
-      console.error('[Users] Device enrollment issuance failed:', error)
-    }
-  }
-
-  const handleDeviceRevocation = async (deviceId: string) => {
-    if (!window.confirm('Cabut akses perangkat ini? Perubahan diterapkan saat Local tersambung kembali.')) {
-      return
-    }
-    try {
-      await revokeDevice({ deviceId }).unwrap()
-      showSuccessAlert('Akses perangkat dicabut.')
-    } catch (error) {
-      showErrorAlert('Akses perangkat tidak dapat dicabut.')
-      console.error('[Users] Device revocation failed:', error)
     }
   }
 
@@ -159,73 +112,6 @@ const Users = () => {
         </section>
       )}
 
-      <section className="rounded-lg bg-gray-800 p-5">
-        <h2 className="mb-3 text-xl font-semibold text-white">Enrollment perangkat Local</h2>
-        <div className="flex flex-wrap gap-3">
-          <Button
-            type="button"
-            disabled={isEnrolling || !deviceBranchId}
-            onClick={handleDeviceEnrollment}
-          >
-            {isEnrolling ? 'Menerbitkan...' : 'Terbitkan kode perangkat'}
-          </Button>
-        </div>
-      </section>
-
-      <section className="space-y-3 rounded-lg bg-gray-800 p-5">
-        <h2 className="text-xl font-semibold text-white">Perangkat terdaftar</h2>
-        {devicesError && (
-          <p role="alert" className="text-red-200">
-            Daftar perangkat tidak dapat dimuat.
-          </p>
-        )}
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-gray-100">
-            <thead className="bg-gray-700 text-gray-300">
-              <tr>
-                <th className="p-3">Perangkat</th>
-                <th className="p-3">Cabang</th>
-                <th className="p-3">Status</th>
-                <th className="p-3">Terakhir tersambung</th>
-                <th className="p-3">Aksi</th>
-              </tr>
-            </thead>
-            <tbody>
-              {devices.map((device) => (
-                <tr key={device.id} className="border-b border-gray-700">
-                  <td className="p-3">{device.label}</td>
-                  <td className="p-3">{device.branchCode} — {device.branchName}</td>
-                  <td className="p-3 capitalize">{device.status}</td>
-                  <td className="p-3">
-                    {device.lastSeenAt
-                      ? new Date(device.lastSeenAt).toLocaleString()
-                      : 'Belum pernah tersambung'}
-                  </td>
-                  <td className="p-3">
-                    {device.status !== 'revoked' && (
-                      <button
-                        type="button"
-                        className="text-red-300"
-                        onClick={() => void handleDeviceRevocation(device.id)}
-                      >
-                        Cabut akses
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-              {!devices.length && !devicesError && (
-                <tr>
-                  <td colSpan={5} className="p-3 text-center text-gray-400">
-                    Belum ada perangkat terdaftar.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
       <div className="overflow-x-auto rounded-lg bg-gray-800 shadow-lg">
         <table className="w-full text-left">
           <thead className="bg-gray-700 text-gray-300">
@@ -243,17 +129,10 @@ const Users = () => {
               <tr key={user.id} className="border-b border-gray-700 text-gray-100">
                 <td className="p-4">{user.name}</td>
                 <td className="p-4">{user.email}</td>
-                <td className="p-4 capitalize">{user.role}</td>
                 <td className="p-4">
-                  {user.grants
-                    .filter((grant) => grant.active)
-                    .map(
-                      (grant) =>
-                        branches.find((branch) => branch.id === grant.branchId)?.code ??
-                        grant.branchId
-                    )
-                    .join(', ') || '—'}
+                  {user.role === 'admin' ? 'Admin' : 'Karyawan'}
                 </td>
+                <td className="p-4">{branches[0]?.code ?? 'LOCAL'}</td>
                 <td className="p-4">
                   {user.isActive
                     ? user.activationStatus === 'pending'
@@ -269,13 +148,15 @@ const Users = () => {
                   >
                     Edit
                   </button>
-                  <button
-                    type="button"
-                    className="text-amber-300"
-                    onClick={() => void handlePasswordReset(user)}
-                  >
-                    Reset / kode aktivasi
-                  </button>
+                  {user.role === 'employee' && (
+                    <button
+                      type="button"
+                      className="text-amber-300"
+                      onClick={() => void handlePasswordReset(user)}
+                    >
+                      Reset password
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}
@@ -294,7 +175,7 @@ const Users = () => {
         <UserForm
           user={editingUser}
           branches={branches}
-          isSaving={isCreating}
+          isSaving={isCreating || isUpdating}
           onCancel={() => setEditingUser(undefined)}
           onSubmit={(value) => void handleSave(value)}
         />
@@ -307,10 +188,6 @@ const permissionOptions = [
   ['relay:control', 'Kontrol relay'],
   ['table:transfer', 'Transfer meja'],
   ['transaction:resolve', 'Selesaikan pembayaran'],
-  ['users:manage', 'Kelola pengguna'],
-  ['devices:manage', 'Kelola perangkat'],
-  ['pricing:manage', 'Kelola harga'],
-  ['reports:read', 'Lihat laporan'],
 ] as const
 
 function UserForm({
@@ -324,18 +201,24 @@ function UserForm({
   branches: Branch[]
   isSaving: boolean
   onCancel: () => void
-  onSubmit: (value: UserMutationRequest) => void
+  onSubmit: (value: UserMutationRequest & { password?: string }) => void
 }) {
   const [name, setName] = useState(user?.name ?? '')
   const [email, setEmail] = useState(user?.email ?? '')
-  const [role, setRole] = useState<'admin' | 'employee'>(user?.role ?? 'employee')
+  const [password, setPassword] = useState('')
+  const [confirmationPassword, setConfirmationPassword] = useState('')
+  const [formError, setFormError] = useState('')
+  const [role, setRole] = useState<User['role']>(user?.role ?? 'employee')
   const [isActive, setIsActive] = useState(user?.isActive ?? true)
   const [branchIds, setBranchIds] = useState(
-    user?.grants.filter((grant) => grant.active).map((grant) => grant.branchId) ?? []
+    user ? branches.map((branch) => branch.id) : []
   )
-  const initialPermissions = user?.grants
-    .filter((grant) => grant.active)
-    .flatMap((grant) => grant.permissions) ?? ['relay:control', 'table:transfer', 'transaction:resolve']
+  const initialPermissions =
+    user?.role === 'admin'
+      ? []
+      : user?.permissions.length
+        ? user.permissions
+        : ['relay:control', 'table:transfer', 'transaction:resolve']
   const [permissions, setPermissions] = useState(Array.from(new Set(initialPermissions)))
 
   useEffect(() => {
@@ -357,80 +240,187 @@ function UserForm({
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!branchIds.length) return
-    onSubmit({ name, email, role, isActive, branchIds, permissions })
+    if (!user && password !== confirmationPassword) {
+      setFormError('Konfirmasi password tidak sama.')
+      return
+    }
+    setFormError('')
+    onSubmit({
+      name,
+      email,
+      role,
+      isActive,
+      branchIds,
+      permissions,
+      ...(!user ? { password } : {}),
+    })
   }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
       <form
         onSubmit={handleSubmit}
-        className="max-h-[90vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-lg bg-gray-900 p-6 text-gray-100"
+        className="max-h-[90vh] w-full max-w-2xl space-y-5 overflow-y-auto rounded-2xl border border-cyan-800/40 bg-secondary-dark/95 p-6 text-gray-100 shadow-2xl shadow-cyan-950/30 sm:p-8"
       >
-        <h2 className="text-2xl font-bold">{user ? 'Edit pengguna' : 'Tambah pengguna'}</h2>
-        <label className="block">
-          Nama
-          <input
+        <header className="text-center">
+          <h2 className="text-accent-silver text-2xl font-bold">
+            {user ? 'Edit pengguna' : 'Tambah pengguna'}
+          </h2>
+          <p className="mt-1 text-sm text-gray-400">
+            Kelola informasi akun dan akses pengguna.
+          </p>
+        </header>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <Input
+            label="Nama"
             required
             minLength={2}
             maxLength={120}
             value={name}
             onChange={(event) => setName(event.target.value)}
-            className="mt-1 w-full rounded bg-gray-700 p-2"
+            id="user-name"
+            autoComplete="name"
+            extraContainerClasses="!mb-0"
           />
-        </label>
-        <label className="block">
-          Email
-          <input
+          <Input
+            label="Email"
             required
             type="email"
             maxLength={254}
             value={email}
             onChange={(event) => setEmail(event.target.value)}
-            className="mt-1 w-full rounded bg-gray-700 p-2"
+            id="user-email"
+            autoComplete="email"
+            extraContainerClasses="!mb-0"
           />
-        </label>
-        <label className="block">
-          Role
-          <select
-            value={role}
-            onChange={(event) => setRole(event.target.value as 'admin' | 'employee')}
-            className="mt-1 w-full rounded bg-gray-700 p-2"
-          >
-            <option value="employee">Karyawan</option>
-            <option value="admin">Admin</option>
-          </select>
-        </label>
-        <fieldset className="grid gap-2 sm:grid-cols-2">
-          <legend className="font-semibold">Permissions</legend>
-          {permissionOptions.map(([permission, label]) => (
-            <label key={permission} className="inline-flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={permissions.includes(permission)}
-                onChange={() => toggleValue(permission, permissions, setPermissions)}
-              />
-              {label}
-            </label>
-          ))}
-        </fieldset>
+        </div>
+        {!user && (
+          <div className="grid gap-5 sm:grid-cols-2">
+            <Input
+              label="Password awal"
+              required
+              type="password"
+              minLength={12}
+              maxLength={128}
+              autoComplete="new-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              id="user-password"
+              extraContainerClasses="!mb-0"
+            />
+            <Input
+              label="Konfirmasi password"
+              required
+              type="password"
+              minLength={12}
+              maxLength={128}
+              autoComplete="new-password"
+              value={confirmationPassword}
+              onChange={(event) =>
+                setConfirmationPassword(event.target.value)
+              }
+              id="user-password-confirmation"
+              extraContainerClasses="!mb-0"
+            />
+          </div>
+        )}
+        {!user ? (
+          <label className="relative flex flex-col gap-1">
+            <span className="bg-secondary-dark absolute -top-2 left-3 z-10 rounded-md px-1 text-xs text-gray-300">
+              Role akun
+            </span>
+            <select
+              value={role}
+              onChange={(event) => {
+                const nextRole = event.target.value
+                if (nextRole !== 'admin' && nextRole !== 'employee') return
+                setRole(nextRole)
+                setPermissions(
+                  nextRole === 'employee'
+                    ? ['relay:control', 'table:transfer', 'transaction:resolve']
+                    : []
+                )
+              }}
+              className="w-full rounded-lg border border-gray-700 bg-[#2d3748] p-3 text-gray-200 transition-colors focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/20"
+            >
+              <option value="employee">Karyawan</option>
+              <option value="admin">Admin</option>
+            </select>
+          </label>
+        ) : (
+          <p className="rounded-lg border border-gray-700/80 bg-gray-900/40 px-4 py-3 text-sm text-gray-300">
+            Role akun:{' '}
+            <span className="font-semibold text-white">
+              {role === 'admin' ? 'Admin' : 'Karyawan'}
+            </span>
+          </p>
+        )}
         {user && (
-          <label className="inline-flex items-center gap-2">
+          <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-gray-700/80 bg-gray-900/40 px-4 py-3 text-sm text-gray-200 transition-colors hover:border-cyan-700/80">
             <input
               type="checkbox"
               checked={isActive}
               onChange={(event) => setIsActive(event.target.checked)}
+              className="h-5 w-5 shrink-0 cursor-pointer rounded accent-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
             />
-            Akun aktif
+            <span>
+              <span className="block font-medium text-white">Akun aktif</span>
+              <span className="mt-0.5 block text-xs text-gray-400">
+                Pengguna dapat masuk ke aplikasi Local.
+              </span>
+            </span>
           </label>
         )}
-        {role === 'admin' && !permissions.includes('users:manage') && (
-          <p className="text-amber-300">Role admin memerlukan permission Kelola pengguna.</p>
+        {role === 'employee' ? (
+          <fieldset className="rounded-xl border border-gray-700/80 bg-gray-900/40 p-4">
+            <legend className="px-2 font-semibold text-gray-100">
+              Izin akses Karyawan
+            </legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {permissionOptions.map(([permission, label]) => (
+                <label
+                  key={permission}
+                  className="flex cursor-pointer items-center gap-3 rounded-lg border border-gray-700/80 bg-gray-800/50 px-3 py-2.5 text-sm text-gray-200 transition-colors hover:border-cyan-700/80 hover:bg-gray-800"
+                >
+                  <input
+                    type="checkbox"
+                    checked={permissions.includes(permission)}
+                    onChange={() =>
+                      toggleValue(permission, permissions, setPermissions)
+                    }
+                    className="h-5 w-5 shrink-0 cursor-pointer rounded accent-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        ) : (
+          <p className="rounded-lg border border-cyan-800/40 bg-cyan-950/30 px-4 py-3 text-sm text-cyan-100">
+            Akun admin memiliki akses penuh ke Cloud.
+          </p>
         )}
-        <div className="flex justify-end gap-3">
-          <button type="button" onClick={onCancel} className="rounded border px-4 py-2">
+        {formError && (
+          <p
+            role="alert"
+            className="rounded-lg border border-red-500/30 bg-red-950/40 px-4 py-3 text-sm text-red-300"
+          >
+            {formError}
+          </p>
+        )}
+        <div className="flex flex-col-reverse gap-3 sm:ml-auto sm:w-64 sm:flex-row">
+          <Button
+            type="button"
+            onClick={onCancel}
+            extraClasses="flex-1 bg-gray-600 !w-full sm:!w-auto"
+          >
             Batal
-          </button>
-          <Button type="submit" disabled={isSaving || !branchIds.length}>
+          </Button>
+          <Button
+            type="submit"
+            disabled={isSaving || !branchIds.length}
+            extraClasses="flex-1 !w-full sm:!w-auto"
+          >
             {isSaving ? 'Menyimpan...' : 'Simpan'}
           </Button>
         </div>

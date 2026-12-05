@@ -1,10 +1,11 @@
 import { NextFunction, Request, Response } from "express";
+import { timingSafeEqual } from "crypto";
 import jwt from "jsonwebtoken";
 import { prisma } from "../db/prisma";
 import {
   AuthError,
-  authenticateSyncNode,
   CloudPrincipal,
+  getLocalCloudSharedSecret,
   revokeCloudSession as revokeSessionToken,
 } from "../services/authService";
 
@@ -17,8 +18,6 @@ declare global {
   namespace Express {
     interface Request {
       cloudPrincipal?: CloudPrincipal;
-      syncNodeId?: string;
-      syncNodeActive?: boolean;
     }
   }
 }
@@ -98,7 +97,6 @@ export const requireCloudAuth = async (
       select: {
         id: true,
         globalUserId: true,
-        organizationId: true,
         name: true,
         email: true,
         role: true,
@@ -119,7 +117,6 @@ export const requireCloudAuth = async (
     request.cloudPrincipal = {
       id: String(user.id),
       globalUserId: user.globalUserId,
-      organizationId: user.organizationId,
       name: user.name,
       email: user.email,
       role: user.role,
@@ -141,7 +138,6 @@ export const requireCloudAuth = async (
     });
   }
 };
-
 export const requireCloudPermission = (permission: string) => (
   request: Request,
   response: Response,
@@ -150,16 +146,12 @@ export const requireCloudPermission = (permission: string) => (
   const principal = request.cloudPrincipal;
   if (
     !principal ||
-    principal.role !== "admin" ||
-    !principal.organizationId ||
-    (permission === "users:manage" && !principal.globalUserId)
+    principal.role !== "admin"
   ) {
     response.status(403).json({
       status: "error",
-      code: principal?.organizationId ? "FORBIDDEN" : "ORGANIZATION_NOT_MAPPED",
-      message: principal?.organizationId
-        ? "This operation is not allowed."
-        : "This administrator has not been explicitly assigned to an organization.",
+      code: "FORBIDDEN",
+      message: "This operation is not allowed.",
       data: null,
       meta: {},
     });
@@ -168,24 +160,41 @@ export const requireCloudPermission = (permission: string) => (
   next();
 };
 
-export const requireSyncNode = async (
+const validateLocalCloudSharedSecret = (request: Request): void => {
+  const received = Buffer.from(
+    request.header("x-local-cloud-secret") || "",
+    "utf8"
+  );
+  const expected = Buffer.from(getLocalCloudSharedSecret(), "utf8");
+  if (
+    received.length !== expected.length ||
+    !timingSafeEqual(received, expected)
+  ) {
+    throw new AuthError(
+      "LOCAL_CLOUD_SECRET_INVALID",
+      "Local-to-Cloud shared secret is invalid.",
+      401
+    );
+  }
+};
+
+export const requireLocalCloudSharedSecret = (
   request: Request,
   response: Response,
   next: NextFunction
-): Promise<void> => {
+): void => {
   try {
-    const authorization = request.header("authorization") || "";
-    const match = /^Bearer ([^\s]+)$/.exec(authorization);
-    if (!match) throw new AuthError("SYNC_NODE_UNAUTHORIZED", "Device credentials are required.", 401);
-    const result = await authenticateSyncNode(match[1]);
-    request.syncNodeId = result.syncNodeId;
-    request.syncNodeActive = result.deviceActive;
+    validateLocalCloudSharedSecret(request);
     next();
   } catch (error) {
     const authError =
       error instanceof AuthError
         ? error
-        : new AuthError("SYNC_NODE_UNAUTHORIZED", "Device credentials are required.", 401);
+        : new AuthError(
+            "LOCAL_CLOUD_SECRET_INVALID",
+            "Local-to-Cloud shared secret is invalid.",
+            401
+          );
     response.status(authError.httpStatus).json({
       status: "error",
       code: authError.code,
@@ -194,22 +203,4 @@ export const requireSyncNode = async (
       meta: {},
     });
   }
-};
-
-export const requireActiveSyncNode = (
-  request: Request,
-  response: Response,
-  next: NextFunction
-): void => {
-  if (!request.syncNodeId || request.syncNodeActive !== true) {
-    response.status(403).json({
-      status: "error",
-      code: "SYNC_NODE_REVOKED",
-      message: "This Local device is not authorized to synchronize data.",
-      data: null,
-      meta: {},
-    });
-    return;
-  }
-  next();
 };

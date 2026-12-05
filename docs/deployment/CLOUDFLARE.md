@@ -102,8 +102,8 @@ application ports to the Internet.
   routes are reachable unless an additional Access policy or application auth
   protects them.
 - If using Cloudflare Access on the API hostname, ensure Local device
-  synchronization can still authenticate. The current Local code uses
-  application Bearer/device credentials; no Cloudflare Access service-token
+  synchronization can still reach the API. Local sync uses the
+  `X-Local-Cloud-Secret` application header; no Cloudflare Access service-token
   configuration is present.
 - No Cloud Socket.IO server is configured; do not add WebSocket routing unless
   a separately verified Cloud feature requires it.

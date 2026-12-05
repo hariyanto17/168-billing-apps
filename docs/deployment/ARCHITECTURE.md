@@ -1,7 +1,7 @@
 # Cloud Architecture
 
-Version: 1.0
-Last updated: 2026-12-04
+Version: 2.0
+Last updated: 2026-12-05
 
 ## Components and trust boundaries
 
@@ -26,7 +26,7 @@ Next.js                    Express /api
 Cashier computer (independent)
   Local FE :3000 <-> Local BE :4000 <-> Local PostgreSQL
                              |
-                             | outbound HTTPS, device-authenticated
+                             | outbound HTTPS, shared-secret authenticated
                              v
                       Cloud BE public API
 ```
@@ -38,9 +38,10 @@ publishing routes. Staging hostnames are
 
 ## Responsibilities
 
-Cloud is the central authority for administrator authentication, organization
-and branch-scoped users and grants, device enrollment, configuration releases,
-transaction ingestion, and sales reports.
+Cloud is the central authority for administrator authentication, employee
+authorization snapshots, the single Local installation, configuration
+releases, transaction ingestion, and sales reports. It does not manage
+organizations or branches.
 
 Local remains an independent cashier application and the source of truth for
 local transactions and offline operation. Local performs printer, serial,
@@ -60,9 +61,8 @@ database or Local signing secret.
 3. Cloud BE issues the `cloud_session` cookie after successful admin login.
    The cookie is host-only, HttpOnly, SameSite=Strict, valid for 12 hours, and
    marked Secure when `NODE_ENV=production`.
-4. Protected user, device, pricing/configuration, and report routes validate
-   the cookie, active administrator, session epoch, organization mapping, and
-   required permission.
+4. Protected user, pricing/configuration, and report routes validate
+   the cookie, active administrator, session epoch, and required permission.
 
 For staging, the sibling HTTPS hosts are `alvaro.planetsinemaid.com` and
 `alvaro-api.planetsinemaid.com`; they are same-site under
@@ -74,7 +74,7 @@ with no explicit `Domain` attribute.
 ### Cloud-to-Local
 
 Local requests authorization snapshots and signed configuration from Cloud
-using an enrolled device/sync-node credential. Relevant routes include:
+using `LOCAL_CLOUD_SHARED_SECRET`. Relevant routes include:
 
 - `POST /api/auth/authorization-sync`
 - `GET /api/sync/configuration`
@@ -82,17 +82,23 @@ using an enrolled device/sync-node credential. Relevant routes include:
 
 Cloud signs authorization/configuration payloads with the RSA private key
 configured by `CLOUD_AUTH_SIGNING_PRIVATE_KEY_BASE64`. The corresponding
-public key must be securely configured on each Local deployment. User and
-grant changes are versioned and applied by Local synchronization; offline
-authorization leases are enforced on Local.
+public key must be securely configured on Local. User and grant changes are
+versioned and applied by Local synchronization; offline authorization leases
+are enforced on Local. New employee accounts are active immediately; Cloud
+hashes the administrator-provided initial password and includes its verifier
+only in the signed authorization snapshot for the Local installation. Local
+installs that verifier only when no local credential exists, so an employee's
+later password change on Local is retained.
 
 ### Local-to-Cloud
 
-Local sends transaction events to `POST /api/sync/events`. Cloud authenticates
-the sync node, checks that the device is active, and processes events
-idempotently. Local communicates with the Cloud API over HTTPS outside local
-development; configure Local's `CLOUD_API_URL` to the public API origin without
-the `/api` suffix. The Local service appends the Cloud route paths.
+Local sends transaction events to `POST /api/sync/events`. Cloud checks the
+shared secret and processes events idempotently within the single installation.
+Device IDs retained on existing event records are metadata only; they are not
+credentials and are not checked against an enrollment registry. Local
+communicates with the Cloud API over HTTPS outside local development; configure
+Local's `CLOUD_API_URL` to the public API origin without the `/api` suffix. The
+Local service appends the Cloud route paths.
 
 Cloud does not need an inbound connection to a cashier computer.
 
@@ -106,12 +112,11 @@ All routes below are mounted below `/api`:
 | `POST /auth/logout` | Revoke administrator session | Cookie if present |
 | `GET /auth/me` | Current administrator | Cloud session cookie |
 | `GET /auth/users`, `POST /auth/users`, `PATCH /auth/users/:globalUserId` | User management | Admin session + `users:manage` |
-| `POST /auth/users/:globalUserId/activation` | Issue activation credential | Admin session + `users:manage` |
+| `POST /auth/users/:globalUserId/activation` | Issue password reset credential | Admin session + `users:manage` |
 | `POST /auth/users/:globalUserId/password-reset` | Issue password reset credential | Admin session + `users:manage` |
-| `/auth/devices/...` | Enroll, list, and revoke devices | Admin session + `devices:manage`, except claim |
-| `POST /auth/authorization-sync` | Signed authorization snapshot | Enrolled sync-node Bearer credential |
-| `POST /sync/events` | Receive transaction events | Active sync-node Bearer credential |
-| `/sync/configuration` and `/sync/configuration/ack` | Download/ack releases | Active sync-node Bearer credential |
+| `POST /auth/authorization-sync` | Signed authorization snapshot | `LOCAL_CLOUD_SHARED_SECRET` |
+| `POST /sync/events` | Receive transaction events | `LOCAL_CLOUD_SHARED_SECRET` |
+| `/sync/configuration` and `/sync/configuration/ack` | Download/ack releases | `LOCAL_CLOUD_SHARED_SECRET` |
 | `/configuration/releases...` | Publish/read releases | Admin session + `pricing:manage` |
 | `GET /reports/sales` | Organization-scoped sales report | Admin session + `reports:read` |
 | `POST /auth/register` | Public registration | Disabled; returns HTTP 410 |

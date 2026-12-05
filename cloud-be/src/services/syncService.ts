@@ -31,8 +31,7 @@ interface TransactionPayload extends JsonRecord {
 
 interface IncomingSyncEvent {
   eventId: string;
-  organizationId: string;
-  branchId: string;
+  installationId: string;
   deviceId: string;
   sequence: number;
   eventType: "transaction.completed";
@@ -43,12 +42,8 @@ interface IncomingSyncEvent {
   payload: { transaction: TransactionPayload };
 }
 
-interface SyncNodeIdentity {
-  organization_id: string;
-  branch_id: string;
-  device_id: string;
-  node_status: string;
-  device_status: string;
+interface InstallationIdentity {
+  installation_id: string;
 }
 
 export class SyncError extends Error {
@@ -182,10 +177,8 @@ const validateEvent = (value: unknown): IncomingSyncEvent => {
   if (
     typeof value.eventId !== "string" ||
     !uuidPattern.test(value.eventId) ||
-    typeof value.organizationId !== "string" ||
-    !uuidPattern.test(value.organizationId) ||
-    typeof value.branchId !== "string" ||
-    !uuidPattern.test(value.branchId) ||
+    typeof value.installationId !== "string" ||
+    !uuidPattern.test(value.installationId) ||
     typeof value.deviceId !== "string" ||
     !uuidPattern.test(value.deviceId) ||
     !Number.isSafeInteger(value.sequence) ||
@@ -202,8 +195,7 @@ const validateEvent = (value: unknown): IncomingSyncEvent => {
   }
   return {
     eventId: value.eventId,
-    organizationId: value.organizationId,
-    branchId: value.branchId,
+    installationId: value.installationId,
     deviceId: value.deviceId,
     sequence: Number(value.sequence),
     eventType: "transaction.completed",
@@ -215,42 +207,35 @@ const validateEvent = (value: unknown): IncomingSyncEvent => {
   };
 };
 
-const assertSyncNode = async (
+const assertInstallation = async (
   client: Prisma.TransactionClient,
-  syncNodeId: string
-): Promise<SyncNodeIdentity> => {
-  // Keep the node and device rows stable while this batch is authorized and written.
-  const [identity] = await client.$queryRaw<SyncNodeIdentity[]>`
-    SELECT b.organization_id, n.branch_id, d.id AS device_id,
-           n.status AS node_status, d.status AS device_status
-    FROM sync_nodes n
-    JOIN branches b ON b.id = n.branch_id
-    JOIN cashier_devices d
-      ON d.branch_id = n.branch_id AND d.id = n.cashier_device_id
-    WHERE n.id = ${syncNodeId}::uuid
-    FOR SHARE OF n, d
-  `;
-  if (!identity) {
-    throw new SyncError("SYNC_NODE_UNAUTHORIZED", "The Local device is not registered.", 401);
+  installationId: string
+): Promise<InstallationIdentity> => {
+  const installation = await client.cloudInstallation.findUnique({
+    where: { id: 1 },
+    select: { installationId: true },
+  });
+  if (!installation || installation.installationId !== installationId) {
+    throw new SyncError(
+      "SYNC_SCOPE_MISMATCH",
+      "The event does not belong to this Local installation.",
+      403
+    );
   }
-  if (identity.node_status !== "active" || identity.device_status !== "active") {
-    throw new SyncError("SYNC_NODE_REVOKED", "The Local device is not authorized to sync.", 403);
-  }
-  return identity;
+  await client.cloudInstallation.update({
+    where: { id: 1 },
+    data: { status: "active", lastSeenAt: new Date() },
+  });
+  return { installation_id: installation.installationId };
 };
 
 const persistTransaction = async (
   client: Prisma.TransactionClient,
-  syncNodeId: string,
-  identity: SyncNodeIdentity,
+  identity: InstallationIdentity,
   event: IncomingSyncEvent
 ): Promise<void> => {
-  if (
-    event.organizationId !== identity.organization_id ||
-    event.branchId !== identity.branch_id ||
-    event.deviceId !== identity.device_id
-  ) {
-    throw new SyncError("SYNC_SCOPE_MISMATCH", "The event does not belong to this device branch.", 403);
+  if (event.installationId !== identity.installation_id) {
+    throw new SyncError("SYNC_SCOPE_MISMATCH", "The event does not belong to this Local installation.", 403);
   }
 
   const transaction = event.payload.transaction;
@@ -266,7 +251,8 @@ const persistTransaction = async (
   });
   if (prior) {
     if (
-      prior.syncNodeId === syncNodeId &&
+      prior.installationId === identity.installation_id &&
+      prior.deviceId === event.deviceId &&
       prior.sequence === BigInt(event.sequence) &&
       Buffer.from(prior.payloadSha256).equals(eventHash)
     ) {
@@ -282,10 +268,8 @@ const persistTransaction = async (
   await client.cloudSyncEvent.create({
     data: {
       eventId: event.eventId,
-      organizationId: identity.organization_id,
-      branchId: identity.branch_id,
-      deviceId: identity.device_id,
-      syncNodeId,
+      installationId: identity.installation_id,
+      deviceId: event.deviceId,
       sequence: BigInt(event.sequence),
       eventType: event.eventType,
       schemaVersion: event.schemaVersion,
@@ -305,13 +289,9 @@ const persistTransaction = async (
     where: { transactionId: transaction.id },
   });
   if (
-    current &&
-    (current.organizationId !== identity.organization_id ||
-      current.branchId !== identity.branch_id ||
-      current.deviceId !== identity.device_id ||
-      current.syncNodeId !== syncNodeId)
+    current && current.installationId !== identity.installation_id
   ) {
-    throw new SyncError("TRANSACTION_SCOPE_CONFLICT", "The transaction is already assigned to another device.", 409);
+    throw new SyncError("TRANSACTION_SCOPE_CONFLICT", "The transaction is already assigned to another Local installation.", 409);
   }
   if (
     current &&
@@ -322,10 +302,8 @@ const persistTransaction = async (
 
   const createData = {
     transactionId: transaction.id,
-    organizationId: identity.organization_id,
-    branchId: identity.branch_id,
-    deviceId: identity.device_id,
-    syncNodeId,
+    installationId: identity.installation_id,
+    deviceId: event.deviceId,
     eventId: event.eventId,
     aggregateVersion: BigInt(event.aggregateVersion),
     tableId: transaction.tableId,
@@ -353,6 +331,7 @@ const persistTransaction = async (
     await client.cloudTransaction.update({
       where: { transactionId: transaction.id },
       data: {
+        deviceId: createData.deviceId,
         eventId: createData.eventId,
         aggregateVersion: createData.aggregateVersion,
         tableId: createData.tableId,
@@ -383,7 +362,6 @@ const persistTransaction = async (
 };
 
 export const ingestTransactionEvents = async (
-  syncNodeId: string,
   input: unknown
 ): Promise<{ acknowledged: string[]; acknowledgedAt: string }> => {
   if (!Array.isArray(input) || input.length === 0 || input.length > 50) {
@@ -402,9 +380,12 @@ export const ingestTransactionEvents = async (
   try {
     await prisma.$transaction(
       async (client) => {
-        const identity = await assertSyncNode(client, syncNodeId);
+        const identity = await assertInstallation(
+          client,
+          events[0].installationId
+        );
         for (const event of events) {
-          await persistTransaction(client, syncNodeId, identity, event);
+          await persistTransaction(client, identity, event);
         }
       },
       { maxWait: 10_000, timeout: 30_000 }
@@ -426,30 +407,28 @@ export const ingestTransactionEvents = async (
 };
 
 export const getCloudSalesReport = async (
-  organizationId: string,
-  branchId: string | null,
   from: Date,
   to: Date
 ) => {
-  if (branchId) {
-    const branch = await prisma.branch.findFirst({
-      where: { id: branchId, organizationId },
-      select: { id: true },
-    });
-    if (!branch) {
-      throw new SyncError("BRANCH_NOT_FOUND", "The requested branch is not in this organization.", 404);
-    }
+  const installation = await prisma.cloudInstallation.findUnique({
+    where: { id: 1 },
+    select: { installationId: true },
+  });
+  if (!installation) {
+    throw new SyncError(
+      "INSTALLATION_UNAVAILABLE",
+      "The Local installation record is unavailable.",
+      503
+    );
   }
   const rows = await prisma.cloudTransaction.findMany({
     where: {
-      organizationId,
-      ...(branchId ? { branchId } : {}),
+      installationId: installation.installationId,
       endTime: { gte: from, lt: to },
     },
     orderBy: { endTime: "desc" },
     select: {
       transactionId: true,
-      branchId: true,
       tableId: true,
       relayNumber: true,
       location: true,
@@ -496,7 +475,6 @@ export const getCloudSalesReport = async (
     }
     return {
       id: row.transactionId,
-      branchId: row.branchId,
       tableId: row.tableId,
       relayNumber: row.relayNumber,
       cashierName: row.cashierName,
@@ -516,6 +494,7 @@ export const getCloudSalesReport = async (
     };
   });
   return {
+    installationId: installation.installationId,
     transactions,
     summary: {
       transactionCount: rows.length,

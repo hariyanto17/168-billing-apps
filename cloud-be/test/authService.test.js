@@ -2,7 +2,44 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const jwt = require("jsonwebtoken");
 
-const { issueCloudSession } = require("../dist/cloud-be/src/services/authService");
+const {
+  createUser,
+  issueCloudSession,
+} = require("../dist/cloud-be/src/services/authService");
+
+test("Cloud account creation accepts employee and admin roles but requires a valid initial password", async () => {
+  const principal = {
+    id: "1",
+    globalUserId: "2a5a58e0-7a41-4b6f-9fbe-06b625830b0e",
+    name: "Test Administrator",
+    email: "admin@example.invalid",
+    role: "admin",
+    authEpoch: 0,
+    isActive: true,
+  };
+  const baseInput = {
+    name: "Test Employee",
+    email: "employee@example.invalid",
+    role: "employee",
+    permissions: ["relay:control"],
+  };
+
+  for (const password of ["too-short", "x".repeat(129)]) {
+    await assert.rejects(
+      createUser(principal, { ...baseInput, password }),
+      (error) => error?.code === "INVALID_PASSWORD"
+    );
+  }
+
+  await assert.rejects(
+    createUser(principal, {
+      ...baseInput,
+      role: "admin",
+      password: "too-short",
+    }),
+    (error) => error?.code === "INVALID_PASSWORD"
+  );
+});
 
 test("Cloud sessions are signed for the Cloud frontend with a bounded lifetime", () => {
   const previousSecret = process.env.JWT_SECRET;

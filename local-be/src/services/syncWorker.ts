@@ -1,6 +1,6 @@
 import type { Prisma } from "../generated/prisma/client";
 import { prisma } from "../db/prisma";
-import { createSyncNodeAssertion } from "./authService";
+import { getCloudSharedSecret } from "./authService";
 import { synchronizeConfiguration } from "./configurationSync";
 
 interface OutboxRow {
@@ -41,14 +41,13 @@ const getCloudApiBase = (): string => {
   return `${url.origin}${url.pathname.replace(/\/$/, "")}`;
 };
 
-const hasBranchIdentity = (row: OutboxRow): boolean => {
+const hasInstallationIdentity = (row: OutboxRow): boolean => {
   const event = row.payload;
   return (
     event !== null &&
     typeof event === "object" &&
     !Array.isArray(event) &&
-    typeof event.organizationId === "string" &&
-    typeof event.branchId === "string" &&
+    typeof event.installationId === "string" &&
     typeof event.deviceId === "string"
   );
 };
@@ -80,8 +79,8 @@ const deferRows = async (
 };
 
 const sendPendingEvents = async (rows: OutboxRow[]): Promise<void> => {
-  const identified = rows.filter(hasBranchIdentity);
-  const missingIdentity = rows.filter((row) => !hasBranchIdentity(row));
+  const identified = rows.filter(hasInstallationIdentity);
+  const missingIdentity = rows.filter((row) => !hasInstallationIdentity(row));
   if (missingIdentity.length) {
     for (const row of missingIdentity) {
       await prisma.transactionOutbox.updateMany({
@@ -95,12 +94,11 @@ const sendPendingEvents = async (rows: OutboxRow[]): Promise<void> => {
   let response: Response;
   let body: SyncResponse;
   try {
-    const { token } = await createSyncNodeAssertion();
     response = await fetch(`${getCloudApiBase()}/api/sync/events`, {
       method: "POST",
       headers: {
-        authorization: `Bearer ${token}`,
         "content-type": "application/json",
+        "x-local-cloud-secret": getCloudSharedSecret(),
       },
       body: JSON.stringify({
         events: identified.map((row) => row.payload),
@@ -154,7 +152,7 @@ export const runSyncWorkerOnce = async (): Promise<void> => {
   if (synchronizationRunning) return;
   synchronizationRunning = true;
   try {
-    if (Date.now() - lastConfigurationSyncAt >= 60_000) {
+    if (Date.now() - lastConfigurationSyncAt >= SYNC_INTERVAL_MS) {
       lastConfigurationSyncAt = Date.now();
       try {
         await synchronizeConfiguration();

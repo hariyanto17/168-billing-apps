@@ -1,21 +1,21 @@
 'use client'
 
-import Button from '@/components/button'
 import Modal from '@/components/modal'
 import CurrencyInput from '@/components/ui/CurrencyInput'
 import DateTimePicker from '@/components/ui/DateTimePicker'
 import {
   useGetLatestConfigurationQuery,
+  useLazyGetLatestConfigurationQuery,
   usePublishConfigurationMutation,
 } from '@/lib/redux/api/configurationApi'
-import { useGetBranchesQuery } from '@/lib/redux/api/usersApi'
 import { PricingTier } from '@shared-types/pricingTier'
 import { BillingTable } from '@shared-types/sync'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 interface PricingTierEditorProps {
   title: string
   pricingTiers: PricingTier[]
+  disabled: boolean
   onAdd: () => void
   onUpdate: (index: number, field: keyof PricingTier, value: string) => void
   onRemove: (index: number) => void
@@ -27,6 +27,7 @@ const formatHourlyPrice = (price: number) =>
 const PricingTierEditor = ({
   title,
   pricingTiers,
+  disabled,
   onAdd,
   onUpdate,
   onRemove,
@@ -70,6 +71,7 @@ const PricingTierEditor = ({
       </div>
       <button
         type="button"
+        disabled={disabled}
         onClick={onAdd}
         className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-cyan-300/20 bg-cyan-300/10 px-3 py-2 text-sm font-semibold text-cyan-100 transition hover:border-cyan-200/50 hover:bg-cyan-300/20"
       >
@@ -89,6 +91,7 @@ const PricingTierEditor = ({
           mode="time"
           label="Mulai"
           required
+          disabled={disabled}
           value={tier.from}
           onChange={(value) => {
             if (value) onUpdate(index, 'from', value)
@@ -98,6 +101,7 @@ const PricingTierEditor = ({
           mode="time"
           label="Selesai"
           required
+          disabled={disabled}
           value={tier.to}
           onChange={(value) => {
             if (value) onUpdate(index, 'to', value)
@@ -105,12 +109,14 @@ const PricingTierEditor = ({
         />
         <CurrencyInput
           label="Harga per jam"
+          disabled={disabled}
           value={tier.price}
           min={0}
           onChange={(value) => onUpdate(index, 'price', String(value))}
         />
         <button
           type="button"
+          disabled={disabled}
           className="self-end rounded-lg border border-red-400/20 bg-red-400/10 px-3 py-2 text-sm font-semibold text-red-200 transition hover:bg-red-400/20"
           onClick={() => onRemove(index)}
         >
@@ -120,7 +126,7 @@ const PricingTierEditor = ({
     ))}
     {!pricingTiers.length && (
       <p className="text-sm text-gray-400">
-        Belum ada tarif. Tambahkan tarif sebelum menerbitkan.
+        Belum ada tarif. Tambahkan tarif agar Local dapat menggunakannya.
       </p>
     )}
   </section>
@@ -128,33 +134,36 @@ const PricingTierEditor = ({
 
 const PricingTierAdminPage = () => {
   const {
-    data: branches = [],
-    isLoading: loadingBranches,
-    isError: branchesError,
-  } = useGetBranchesQuery()
-  const [branchId, setBranchId] = useState('')
-  const {
     currentData: release,
     isFetching: loadingRelease,
     isError: releaseError,
-  } = useGetLatestConfigurationQuery(branchId, { skip: !branchId })
-  const [publishConfiguration, { isLoading: isPublishing }] =
-    usePublishConfigurationMutation()
+  } = useGetLatestConfigurationQuery(undefined)
+  const [fetchLatestConfiguration] = useLazyGetLatestConfigurationQuery()
+  const [publishConfiguration] = usePublishConfigurationMutation()
   const [pricingTiers, setPricingTiers] = useState<PricingTier[]>([])
   const [tables, setTables] = useState<BillingTable[] | undefined>()
   const [editingTableId, setEditingTableId] = useState<string | null>(null)
   const [draftPricingTiers, setDraftPricingTiers] = useState<PricingTier[]>([])
   const [useCustomPricing, setUseCustomPricing] = useState(false)
   const [notice, setNotice] = useState('')
+  const [configurationDirty, setConfigurationDirty] = useState(false)
+  const [isAutoPublishing, setIsAutoPublishing] = useState(false)
+  const [retryAttempt, setRetryAttempt] = useState(0)
+  const publishInProgress = useRef(false)
+  const configurationDirtyRef = useRef(false)
 
   useEffect(() => {
-    if (!branchId && branches.length) setBranchId(branches[0].id)
-  }, [branchId, branches])
-
-  useEffect(() => {
+    if (configurationDirtyRef.current) return
     setPricingTiers(release?.configuration.pricingTiers ?? [])
     setTables(release?.configuration.tables)
-  }, [branchId, release])
+  }, [release])
+
+  const markConfigurationDirty = () => {
+    configurationDirtyRef.current = true
+    setConfigurationDirty(true)
+    setRetryAttempt(0)
+    setNotice('')
+  }
 
   const updateTier = (
     tiers: PricingTier[],
@@ -172,35 +181,13 @@ const PricingTierAdminPage = () => {
     )
   }
 
-  const updateBranchTier = (
+  const updateDefaultTier = (
     index: number,
     field: keyof PricingTier,
     value: string
   ) => {
     setPricingTiers((current) => updateTier(current, index, field, value))
-  }
-
-  const updateTableTier = (
-    tableId: string,
-    index: number,
-    field: keyof PricingTier,
-    value: string
-  ) => {
-    setTables((current) =>
-      current?.map((table) =>
-        table.id === tableId
-          ? {
-              ...table,
-              pricingTiers: updateTier(
-                table.pricingTiers ?? [],
-                index,
-                field,
-                value
-              ),
-            }
-          : table
-      )
-    )
+    markConfigurationDirty()
   }
 
   const openTablePricing = (table: BillingTable) => {
@@ -212,7 +199,11 @@ const PricingTierAdminPage = () => {
   }
 
   const saveTablePricing = () => {
-    if (!editingTableId || (useCustomPricing && !draftPricingTiers.length)) {
+    if (!editingTableId) {
+      return
+    }
+    if (useCustomPricing && !draftPricingTiers.length) {
+      setNotice('Tarif khusus harus memiliki sedikitnya satu rentang waktu.')
       return
     }
 
@@ -229,35 +220,10 @@ const PricingTierAdminPage = () => {
         return tableWithoutOverride
       })
     )
+    markConfigurationDirty()
     setEditingTableId(null)
   }
 
-  const handlePublish = async () => {
-    if (!branchId || pricingTiers.length === 0) return
-    if (tables?.some((table) => table.pricingTiers?.length === 0)) {
-      setNotice(
-        'Setiap tarif khusus harus memiliki sedikitnya satu rentang waktu.'
-      )
-      return
-    }
-    try {
-      const release = await publishConfiguration({
-        branchId,
-        configuration: {
-          pricingTiers,
-          promos: releaseForBranch?.configuration.promos ?? [],
-          ...(tables === undefined ? {} : { tables }),
-        },
-      }).unwrap()
-      setNotice(
-        `Rilis konfigurasi #${release.version} berhasil dipublikasikan.`
-      )
-    } catch {
-      setNotice('Gagal mempublikasikan konfigurasi harga.')
-    }
-  }
-
-  const releaseForBranch = release
   const editingTable = tables?.find((table) => table.id === editingTableId)
   const hasCustomTablePricing = tables?.some(
     (table) => table.pricingTiers !== undefined
@@ -266,56 +232,133 @@ const PricingTierAdminPage = () => {
     (table) => table.pricingTiers?.length === 0
   )
 
-  if (loadingBranches) return <p>Memuat cabang...</p>
-  if (branchesError) {
-    return <p className="text-red-300">Gagal memuat daftar cabang.</p>
-  }
-  if (!branches.length) {
-    return <p className="text-amber-300">Admin ini belum memiliki cabang.</p>
-  }
+  const publishCurrentConfiguration = useCallback(
+    async (attempt: number) => {
+      if (publishInProgress.current) return
+      publishInProgress.current = true
+      setIsAutoPublishing(true)
+      try {
+        const latestRelease = await fetchLatestConfiguration(
+          undefined,
+          false
+        ).unwrap()
+        const currentTables = tables ?? latestRelease?.configuration.tables
+        const published = await publishConfiguration({
+          configuration: {
+            pricingTiers,
+            promos: latestRelease?.configuration.promos ?? [],
+            ...(currentTables === undefined ? {} : { tables: currentTables }),
+          },
+        }).unwrap()
+        setPricingTiers(published.configuration.pricingTiers)
+        setTables(published.configuration.tables)
+        configurationDirtyRef.current = false
+        setConfigurationDirty(false)
+        setRetryAttempt(0)
+        setNotice(
+          `Harga diterbitkan otomatis sebagai rilis #${published.version}; Local menyinkronkannya saat tersambung.`
+        )
+      } catch (error) {
+        console.error('[Pricing] Failed to publish configuration:', error)
+        if (attempt < 2) {
+          setRetryAttempt(attempt + 1)
+          setNotice(
+            `Gagal menerbitkan harga. Mencoba ulang otomatis (${attempt + 1}/3).`
+          )
+        } else {
+          setRetryAttempt(3)
+          setNotice(
+            'Rilis harga gagal dikonfirmasi setelah 3 percobaan. Periksa rilis aktif dan koneksi.'
+          )
+        }
+      } finally {
+        publishInProgress.current = false
+        setIsAutoPublishing(false)
+      }
+    },
+    [fetchLatestConfiguration, pricingTiers, publishConfiguration, tables]
+  )
+
+  useEffect(() => {
+    if (
+      !configurationDirty ||
+      loadingRelease ||
+      releaseError ||
+      isAutoPublishing ||
+      retryAttempt >= 3 ||
+      !pricingTiers.length ||
+      hasEmptyTableOverride
+    ) {
+      return
+    }
+    const delay = retryAttempt === 0 ? 900 : retryAttempt === 1 ? 3000 : 6000
+    const timer = setTimeout(
+      () => void publishCurrentConfiguration(retryAttempt),
+      delay
+    )
+    return () => clearTimeout(timer)
+  }, [
+    configurationDirty,
+    hasEmptyTableOverride,
+    isAutoPublishing,
+    loadingRelease,
+    pricingTiers,
+    publishCurrentConfiguration,
+    releaseError,
+    retryAttempt,
+    tables,
+  ])
 
   return (
     <div className="container mx-auto space-y-6 p-4">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-accent-silver text-2xl font-bold">
-            Rilis Harga Cabang
+            Pengaturan Harga
           </h1>
           <p className="mt-1 text-sm text-gray-400">
-            Perubahan diterbitkan sebagai konfigurasi baru dan tidak mengubah
-            snapshot sesi aktif.
+            Perubahan harga diterbitkan otomatis setelah pengeditan berhenti.
+            Sesi aktif tetap menggunakan snapshot tarif saat dimulai.
           </p>
         </div>
       </div>
 
       {releaseError && (
-        <p className="text-red-300">Gagal memuat rilis konfigurasi cabang.</p>
-      )}
-      {releaseForBranch && (
-        <p className="text-sm text-gray-400">
-          Rilis aktif: #{releaseForBranch.version} —{' '}
-          {new Date(releaseForBranch.publishedAt).toLocaleString('id-ID')}
+        <p role="alert" className="text-red-300">
+          Gagal memuat konfigurasi Local. Harga tidak dapat disimpan.
         </p>
       )}
-      {!loadingRelease && !releaseForBranch && (
-        <p className="text-amber-300">Cabang ini belum memiliki rilis harga.</p>
+      {release && (
+        <p className="text-sm text-gray-400">
+          Rilis aktif: #{release.version} —{' '}
+          {new Date(release.publishedAt).toLocaleString('id-ID')}
+        </p>
+      )}
+      {!loadingRelease && !release && !releaseError && (
+        <p className="text-amber-300">
+          Belum ada rilis konfigurasi. Tarif akan diterbitkan otomatis setelah
+          ditambahkan.
+        </p>
       )}
 
       <PricingTierEditor
-        title="Tarif Default Cabang per Jam"
+        title="Tarif Default per Jam"
         pricingTiers={pricingTiers}
-        onAdd={() =>
+        disabled={loadingRelease || releaseError || isAutoPublishing}
+        onAdd={() => {
           setPricingTiers((current) => [
             ...current,
             { from: '10:00', to: '22:00', price: 0 },
           ])
-        }
-        onUpdate={updateBranchTier}
-        onRemove={(index) =>
+          markConfigurationDirty()
+        }}
+        onUpdate={updateDefaultTier}
+        onRemove={(index) => {
           setPricingTiers((current) =>
             current.filter((_tier, tierIndex) => tierIndex !== index)
           )
-        }
+          markConfigurationDirty()
+        }}
       />
 
       <section className="space-y-5 rounded-2xl border border-white/10 bg-slate-950/45 p-5 shadow-xl shadow-black/20">
@@ -328,7 +371,7 @@ const PricingTierAdminPage = () => {
               Tarif Khusus Meja
             </h2>
             <p className="mt-1 text-sm text-gray-400">
-              Meja tanpa tarif khusus mengikuti tarif default cabang.
+              Meja tanpa tarif khusus mengikuti tarif default.
             </p>
           </div>
           {tables?.length ? (
@@ -344,8 +387,7 @@ const PricingTierAdminPage = () => {
         </div>
         {hasCustomTablePricing && (
           <p className="rounded border border-amber-700 bg-amber-950/40 p-3 text-sm text-amber-200">
-            Pastikan Local BE sudah diperbarui sebelum menerbitkan tarif khusus
-            agar konfigurasi dapat disinkronkan dan digunakan.
+            Tarif khusus memerlukan Local BE versi terbaru agar dapat digunakan.
           </p>
         )}
         {!tables?.length && (
@@ -439,7 +481,7 @@ const PricingTierAdminPage = () => {
                           {activeTiers.length > 1
                             ? ` · +${activeTiers.length - 1} rentang waktu`
                             : ''}
-                          {!hasOverride ? ' · tarif cabang' : ''}
+                          {!hasOverride ? ' · tarif default' : ''}
                         </p>
                       </>
                     ) : (
@@ -451,6 +493,9 @@ const PricingTierAdminPage = () => {
 
                   <button
                     type="button"
+                    disabled={
+                      loadingRelease || releaseError || isAutoPublishing
+                    }
                     onClick={() => openTablePricing(table)}
                     className="relative mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-cyan-200/15 bg-cyan-300/10 px-3 py-2.5 text-sm font-semibold text-cyan-100 transition hover:border-cyan-200/35 hover:bg-cyan-300/15 focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:outline-none"
                   >
@@ -482,27 +527,24 @@ const PricingTierAdminPage = () => {
         )}
       </section>
 
-      <div className="flex flex-wrap items-center gap-4">
-        <Button
-          type="button"
-          extraClasses="!w-auto !text-sm"
-          disabled={
-            isPublishing ||
-            loadingRelease ||
-            !branchId ||
-            pricingTiers.length === 0 ||
-            hasEmptyTableOverride
-          }
-          onClick={handlePublish}
-        >
-          {isPublishing ? 'Menerbitkan...' : 'Terbitkan Rilis Harga'}
-        </Button>
-        {notice && (
-          <p role="status" className="text-sm text-gray-300">
-            {notice}
-          </p>
-        )}
-      </div>
+      {configurationDirty && (
+        <p role="status" className="text-sm text-gray-300">
+          {isAutoPublishing
+            ? 'Menerbitkan perubahan harga...'
+            : !pricingTiers.length
+              ? 'Tambahkan setidaknya satu tarif default untuk menerbitkan perubahan.'
+              : hasEmptyTableOverride
+                ? 'Lengkapi rentang tarif khusus sebelum perubahan diterbitkan.'
+                : retryAttempt >= 3
+                  ? notice
+                  : 'Perubahan harga akan diterbitkan otomatis.'}
+        </p>
+      )}
+      {!configurationDirty && notice && (
+        <p role="status" className="text-sm text-gray-300">
+          {notice}
+        </p>
+      )}
 
       <Modal
         show={editingTableId !== null}
@@ -554,6 +596,7 @@ const PricingTierAdminPage = () => {
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
+                disabled={loadingRelease || releaseError || isAutoPublishing}
                 aria-pressed={!useCustomPricing}
                 onClick={() => setUseCustomPricing(false)}
                 className={`rounded-xl border p-3 text-left transition ${
@@ -566,11 +609,14 @@ const PricingTierAdminPage = () => {
                   Tarif default
                 </span>
                 <span className="mt-1 block text-xs text-gray-400">
-                  Ikuti tarif cabang
+                  Ikuti tarif default
                 </span>
               </button>
               <button
                 type="button"
+                disabled={
+                  loadingRelease || releaseError || isAutoPublishing
+                }
                 aria-pressed={useCustomPricing}
                 onClick={() => {
                   setUseCustomPricing(true)
@@ -599,6 +645,7 @@ const PricingTierAdminPage = () => {
               <PricingTierEditor
                 title="Rentang waktu"
                 pricingTiers={draftPricingTiers}
+                disabled={loadingRelease || releaseError || isAutoPublishing}
                 onAdd={() =>
                   setDraftPricingTiers((current) => [
                     ...current,
@@ -619,7 +666,7 @@ const PricingTierAdminPage = () => {
             ) : (
               <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.03] p-4">
                 <h3 className="text-sm font-semibold text-gray-200">
-                  Tarif default cabang
+                  Tarif default
                 </h3>
                 {pricingTiers.length ? (
                   pricingTiers.map((tier, index) => (
@@ -637,7 +684,7 @@ const PricingTierAdminPage = () => {
                   ))
                 ) : (
                   <p className="text-sm text-amber-200">
-                    Tarif default cabang belum diatur.
+                    Tarif default belum diatur.
                   </p>
                 )}
               </div>
@@ -652,16 +699,22 @@ const PricingTierAdminPage = () => {
             <div className="flex justify-end gap-3 border-t border-white/10 pt-4">
               <button
                 type="button"
+                disabled={loadingRelease || releaseError || isAutoPublishing}
                 onClick={() => setEditingTableId(null)}
-                className="rounded-xl border border-white/10 px-4 py-2.5 text-sm font-semibold text-gray-300 transition hover:bg-white/5"
+                className="w-36 rounded-xl border border-white/10 px-4 py-2.5 text-sm font-semibold text-gray-300 transition hover:bg-white/5"
               >
                 Batal
               </button>
               <button
                 type="button"
                 onClick={saveTablePricing}
-                disabled={useCustomPricing && !draftPricingTiers.length}
-                className="rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500 px-4 py-2.5 text-sm font-bold text-slate-950 shadow-lg shadow-cyan-950/30 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={
+                  loadingRelease ||
+                  releaseError ||
+                  isAutoPublishing ||
+                  (useCustomPricing && !draftPricingTiers.length)
+                }
+                className="w-36 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500 px-4 py-2.5 text-sm font-bold text-slate-950 shadow-lg shadow-cyan-950/30 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Simpan tarif
               </button>

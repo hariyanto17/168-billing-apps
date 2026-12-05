@@ -54,6 +54,8 @@ test(
   "Local activation, password, offline lease, device revocation, and Socket.IO authorization",
   integrationOptions,
   async (t) => {
+    const sharedSecret = "test-only-sync-secret-with-at-least-32-bytes";
+    process.env.LOCAL_CLOUD_SHARED_SECRET = sharedSecret;
     t.mock.timers.enable({
       apis: ["Date"],
       now: new Date(),
@@ -173,6 +175,7 @@ test(
     global.fetch = async (input, init = {}) => {
       const url = String(input);
       if (!url.includes("/api/auth/")) return originalFetch(input, init);
+      assert.equal(init.headers?.["x-local-cloud-secret"], sharedSecret);
       if (!cloudOnline && url.endsWith("/auth/authorization-sync")) {
         throw new Error("Simulated Cloud outage.");
       }

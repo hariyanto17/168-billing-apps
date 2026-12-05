@@ -25,33 +25,35 @@ const api = createApi({
     }),
     getLatestConfiguration: builder.query<
       ConfigurationRelease<BillingConfiguration> | null,
-      string
+      string | void
     >({
-      query: (branchId) =>
-        `/configuration/releases/latest?branchId=${encodeURIComponent(branchId)}`,
+      query: () => '/configuration/releases/latest',
       transformResponse: (
         response: SuccessEnvelope<{
           release: ConfigurationRelease<BillingConfiguration> | null
         }>
       ) => response.data.release,
-      providesTags: (_result, _error, branchId) => [
-        { type: 'ConfigurationRelease', id: branchId },
+      providesTags: () => [
+        { type: 'ConfigurationRelease', id: 'installation' },
       ],
     }),
     publishConfiguration: builder.mutation<
       ConfigurationRelease<BillingConfiguration>,
-      { branchId: string; configuration: BillingConfiguration }
+      { branchId?: string; configuration: BillingConfiguration } | BillingConfiguration
     >({
-      query: ({ branchId, configuration }) => ({
+      query: (input) => ({
         url: '/configuration/releases',
         method: 'POST',
-        body: { branchId, configuration },
+        body: {
+          configuration:
+            'configuration' in input ? input.configuration : input,
+        },
       }),
       transformResponse: (
         response: SuccessEnvelope<ConfigurationRelease<BillingConfiguration>>
       ) => response.data,
-      invalidatesTags: (_result, _error, { branchId }) => [
-        { type: 'ConfigurationRelease', id: branchId },
+      invalidatesTags: () => [
+        { type: 'ConfigurationRelease', id: 'installation' },
       ],
     }),
   }),
@@ -61,5 +63,6 @@ export const configurationApi = api
 export const {
   useGetMaxTableCountQuery,
   useGetLatestConfigurationQuery,
+  useLazyGetLatestConfigurationQuery,
   usePublishConfigurationMutation,
 } = api

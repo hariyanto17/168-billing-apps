@@ -1,9 +1,8 @@
 import { Request, Response, Router } from "express";
 import {
-  requireActiveSyncNode,
   requireCloudAuth,
   requireCloudPermission,
-  requireSyncNode,
+  requireLocalCloudSharedSecret,
 } from "../middleware/auth";
 import {
   getCloudSalesReport,
@@ -13,7 +12,7 @@ import {
 import {
   acknowledgeConfigurationRelease,
   ConfigurationError,
-  getConfigurationForSyncNode,
+  getConfigurationForLocalInstallation,
   getLatestConfigurationRelease,
   publishConfigurationRelease,
 } from "../services/configurationService";
@@ -63,15 +62,10 @@ const sendSyncError = (
 
 router.post(
   "/sync/events",
-  requireSyncNode,
-  requireActiveSyncNode,
+  requireLocalCloudSharedSecret,
   async (request: Request, response: Response) => {
     try {
-      if (!request.syncNodeId) {
-        throw new SyncError("SYNC_NODE_UNAUTHORIZED", "Device credentials are required.", 401);
-      }
       const result = await ingestTransactionEvents(
-        request.syncNodeId,
         request.body?.events
       );
       response.json({
@@ -91,17 +85,6 @@ router.post(
   requireCloudAuth,
   requireCloudPermission("pricing:manage"),
   async (request: Request, response: Response) => {
-    const { branchId, configuration } = request.body ?? {};
-    if (typeof branchId !== "string" || !uuidPattern.test(branchId)) {
-      response.status(400).json({
-        status: "error",
-        code: "INVALID_BRANCH_ID",
-        message: "A valid branch ID is required.",
-        data: null,
-        meta: {},
-      });
-      return;
-    }
     try {
       const principal = request.cloudPrincipal;
       if (!principal) {
@@ -113,8 +96,7 @@ router.post(
       }
       const release = await publishConfigurationRelease(
         principal,
-        branchId,
-        configuration
+        request.body?.configuration
       );
       response.status(201).json({
         status: "success",
@@ -132,33 +114,12 @@ router.get(
   "/configuration/releases/latest",
   requireCloudAuth,
   requireCloudPermission("pricing:manage"),
-  async (request: Request, response: Response) => {
-    const branchId = request.query.branchId;
-    if (typeof branchId !== "string" || !uuidPattern.test(branchId)) {
-      response.status(400).json({
-        status: "error",
-        code: "INVALID_BRANCH_ID",
-        message: "A valid branch ID is required.",
-        data: null,
-        meta: {},
-      });
-      return;
-    }
+  async (_request: Request, response: Response) => {
     try {
-      const principal = request.cloudPrincipal;
-      if (!principal) {
-        throw new ConfigurationError(
-          "UNAUTHORIZED",
-          "A Cloud administrator session is required.",
-          401
-        );
-      }
       response.json({
         status: "success",
         message: "Latest configuration release loaded.",
-        data: {
-          release: await getLatestConfigurationRelease(principal, branchId),
-        },
+        data: { release: await getLatestConfigurationRelease() },
         meta: {},
       });
     } catch (error) {
@@ -169,21 +130,13 @@ router.get(
 
 router.get(
   "/sync/configuration",
-  requireSyncNode,
-  requireActiveSyncNode,
-  async (request: Request, response: Response) => {
+  requireLocalCloudSharedSecret,
+  async (_request: Request, response: Response) => {
     try {
-      if (!request.syncNodeId) {
-        throw new ConfigurationError(
-          "SYNC_NODE_UNAUTHORIZED",
-          "Device credentials are required.",
-          401
-        );
-      }
       response.json({
         status: "success",
         message: "Configuration release loaded.",
-        data: await getConfigurationForSyncNode(request.syncNodeId),
+        data: await getConfigurationForLocalInstallation(),
         meta: {},
       });
     } catch (error) {
@@ -194,8 +147,7 @@ router.get(
 
 router.post(
   "/sync/configuration/ack",
-  requireSyncNode,
-  requireActiveSyncNode,
+  requireLocalCloudSharedSecret,
   async (request: Request, response: Response) => {
     const { releaseId, payloadSha256 } = request.body ?? {};
     if (
@@ -214,15 +166,7 @@ router.post(
       return;
     }
     try {
-      if (!request.syncNodeId) {
-        throw new ConfigurationError(
-          "SYNC_NODE_UNAUTHORIZED",
-          "Device credentials are required.",
-          401
-        );
-      }
       await acknowledgeConfigurationRelease(
-        request.syncNodeId,
         releaseId,
         payloadSha256.toLowerCase()
       );
@@ -244,12 +188,9 @@ router.get(
   requireCloudPermission("reports:read"),
   async (request: Request, response: Response) => {
     const principal = request.cloudPrincipal as CloudPrincipal;
-    const branchId = request.query.branchId;
     const fromValue = request.query.from;
     const toValue = request.query.to;
     if (
-      (branchId !== undefined &&
-        (typeof branchId !== "string" || !uuidPattern.test(branchId))) ||
       typeof fromValue !== "string" ||
       typeof toValue !== "string" ||
       fromValue.length > 64 ||
@@ -258,7 +199,7 @@ router.get(
       response.status(400).json({
         status: "error",
         code: "INVALID_REPORT_RANGE",
-        message: "A valid date range and optional branch ID are required.",
+        message: "A valid date range is required.",
         data: null,
         meta: {},
       });
@@ -283,19 +224,14 @@ router.get(
       return;
     }
     try {
-      if (!principal.organizationId) {
+      if (!principal.isActive || principal.role !== "admin") {
         throw new SyncError(
-          "ORGANIZATION_NOT_MAPPED",
-          "This administrator has not been assigned to an organization.",
+          "FORBIDDEN",
+          "This operation is not allowed.",
           403
         );
       }
-      const data = await getCloudSalesReport(
-        principal.organizationId,
-        typeof branchId === "string" ? branchId : null,
-        from,
-        to
-      );
+      const data = await getCloudSalesReport(from, to);
       response.json({
         status: "success",
         message: "Sales report loaded.",

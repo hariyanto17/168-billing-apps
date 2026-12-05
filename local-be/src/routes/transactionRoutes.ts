@@ -73,11 +73,6 @@ const getTransactions = async (
   }
 ) => {
   const where: Prisma.TransactionWhereInput = {};
-  if (principal.branchId) {
-    where.OR = [{ branchId: null }, { branchId: principal.branchId }];
-  } else {
-    where.branchId = null;
-  }
   if (options.startDate || options.endDate) {
     where.endTime = {
       ...(options.startDate ? { gte: options.startDate } : {}),
@@ -304,16 +299,12 @@ const runPaymentMutation = async (
       await client.$queryRaw<Array<{ id: string }>>`
         SELECT id FROM transactions
         WHERE id = ${transactionId}::uuid
-          AND (branch_id IS NULL OR branch_id = ${principal.branchId}::uuid)
           AND (${cashierName}::text IS NULL OR cashier_name = ${cashierName}::text)
         FOR UPDATE
       `;
       const transaction = await client.transaction.findFirst({
         where: {
           id: transactionId,
-          ...(principal.branchId
-            ? { OR: [{ branchId: null }, { branchId: principal.branchId }] }
-            : { branchId: null }),
           ...(cashierName === null ? {} : { cashierName }),
         },
         select: {

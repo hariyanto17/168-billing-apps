@@ -13,6 +13,19 @@ Cloud admin FE    :3030 ── Cloud BE :4040 ── Cloud PostgreSQL
 
 Local PostgreSQL is the cashier transaction source of truth and supports offline operation. Cloud PostgreSQL stores central administration, synchronized transactions, and reporting data. Cloud does not control Local hardware.
 
+## Single-installation architecture
+
+- One Cloud installation manages one Local cashier installation.
+- Cloud is restricted to administrators.
+- Local employees authenticate on the Local installation and remain usable
+  with a 24-hour authorization lease while the network is unavailable.
+- Branches, organizations, branch selectors, and sync-node branches are not
+  application concepts.
+- Local-to-Cloud requests use only the shared `LOCAL_CLOUD_SHARED_SECRET`.
+  Cloud-signed configuration/authorization, transaction outbox idempotency, and
+  offline authorization protections remain required; device IDs are metadata
+  only and are not used to authenticate requests.
+
 ## 🚀 Quick Start
 
 ### 1. Install Dependencies (First Time)
@@ -25,7 +38,7 @@ npm run install:all
 
 Copy each tracked `.env.example` to its ignored `.env`, then configure:
 
- - `local-be/.env`: development Local database, Local signing secret, Cloud API URL, matching Cloud public key, and Local device-encryption key.
+ - `local-be/.env`: development Local database, Local session secret, Cloud API URL, matching Cloud public key, and the same `LOCAL_CLOUD_SHARED_SECRET` as Cloud.
  - `cloud-be/.env`: separate development Cloud database, Cloud signing secret/key, and bootstrap settings if required.
  - Frontend `.env.local` files: Local FE targets port 4000; Cloud FE targets port 4040.
 

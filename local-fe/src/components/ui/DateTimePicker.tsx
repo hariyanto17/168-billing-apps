@@ -509,14 +509,14 @@ const DateTimePicker = ({
                 setIsOpen(false)
                 triggerRef.current?.focus()
               }}
-              className="rounded-lg border border-cyan-900/70 px-3 py-1.5 text-xs font-semibold text-gray-300 transition hover:bg-cyan-950/50"
+              className="w-16 rounded-lg border border-cyan-900/70 px-3 py-1.5 text-xs font-semibold text-gray-300 transition hover:bg-cyan-950/50"
             >
               Batal
             </button>
             <button
               type="button"
               onClick={handleConfirm}
-              className="rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-cyan-400 focus-visible:outline-2 focus-visible:outline-cyan-200"
+              className="w-16 rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-cyan-400 focus-visible:outline-2 focus-visible:outline-cyan-200"
             >
               Pilih
             </button>

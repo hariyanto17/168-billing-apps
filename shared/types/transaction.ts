@@ -13,7 +13,6 @@ export interface Payment {
 
 export interface Transaction {
     id: string;
-    branchId?: string;
     cashierName: string;
     customerName: string;
     switch: number;

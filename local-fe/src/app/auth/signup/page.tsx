@@ -3,26 +3,20 @@
 import Button from '@/components/button'
 import Input from '@/components/input'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
-import {
-  useActivateMutation,
-  useEnrollDeviceMutation,
-} from '@/lib/redux/api/auth'
+import { useActivateMutation } from '@/lib/redux/api/auth'
 import { useRouter } from 'next/navigation'
 import { FormEvent, useState } from 'react'
 
 const Signup = () => {
   const router = useRouter()
   const { showErrorAlert, showSuccessAlert } = useAppDispatch()
-  const [enrollDevice, { isLoading: isEnrolling }] = useEnrollDeviceMutation()
   const [activate, { isLoading: isActivating }] = useActivateMutation()
-  const [deviceEnrollmentCode, setDeviceEnrollmentCode] = useState('')
   const [activationToken, setActivationToken] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
-  const isSubmitting = isEnrolling || isActivating
 
-  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const onResetPassword = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setErrorMessage('')
     if (password.length < 12 || password.length > 128) {
@@ -35,71 +29,52 @@ const Signup = () => {
     }
 
     try {
-      const deviceRequestId =
-        sessionStorage.getItem('local-device-enrollment-request-id') ||
-        crypto.randomUUID()
-      sessionStorage.setItem(
-        'local-device-enrollment-request-id',
-        deviceRequestId
-      )
-      await enrollDevice({
-        enrollmentCode: deviceEnrollmentCode.trim(),
-        label: 'Local cashier backend',
-        requestId: deviceRequestId,
-      }).unwrap()
-
-      const activationRequestId =
+      const requestId =
         sessionStorage.getItem('local-user-activation-request-id') ||
         crypto.randomUUID()
-      sessionStorage.setItem(
-        'local-user-activation-request-id',
-        activationRequestId
-      )
+      sessionStorage.setItem('local-user-activation-request-id', requestId)
       await activate({
         activationToken: activationToken.trim(),
         password,
-        requestId: activationRequestId,
+        requestId,
       }).unwrap()
-
       sessionStorage.removeItem('local-user-activation-request-id')
       setPassword('')
       setConfirmPassword('')
-      showSuccessAlert(
-        'Akun berhasil diaktifkan. Silakan masuk dengan password baru.'
-      )
+      showSuccessAlert('Password berhasil diatur. Silakan masuk.')
       router.push('/auth/signin')
     } catch {
       const message =
-        'Aktivasi gagal. Periksa kode, koneksi Cloud, dan pastikan kode belum kedaluwarsa atau digunakan.'
+        'Reset password gagal. Periksa kode reset dan pastikan kode belum kedaluwarsa atau digunakan.'
       setErrorMessage(message)
       showErrorAlert(message)
     }
   }
 
   return (
-    <div className="bg-secondary-dark/90 w-full max-w-md rounded-2xl border border-cyan-800/40 p-6 shadow-2xl shadow-cyan-950/30 sm:p-8">
-      <div className="pb-6 text-center">
+    <div className="bg-secondary-dark/90 w-full max-w-md space-y-8 rounded-2xl border border-cyan-800/40 p-6 shadow-2xl shadow-cyan-950/30 sm:p-8">
+      <header className="text-center">
         <h1 className="text-accent-silver mb-2 text-3xl font-bold">
-          Aktivasi Kasir
+          Atur Password Local
         </h1>
         <p className="text-sm text-gray-400">
-          Perangkat dan akun harus didaftarkan administrator Cloud.
+          Akun pegawai dibuat dan diaktifkan oleh administrator Cloud.
         </p>
-      </div>
-      <form className="flex flex-col gap-5" onSubmit={onSubmit}>
+      </header>
+
+      <form className="flex flex-col gap-5" onSubmit={onResetPassword}>
+        <h2 className="text-xl font-semibold text-white">Reset password</h2>
+        <p className="text-sm text-gray-400">
+          Gunakan kode reset yang diterbitkan administrator Cloud. Pegawai baru
+          tidak perlu aktivasi akun.
+        </p>
         <Input
-          label="Kode enrollment perangkat"
-          value={deviceEnrollmentCode}
-          name="deviceEnrollmentCode"
-          onChange={(event) => setDeviceEnrollmentCode(event.target.value)}
-          id="device-enrollment-code"
-        />
-        <Input
-          label="Kode aktivasi akun"
+          label="Kode reset password"
           value={activationToken}
           name="activationToken"
           onChange={(event) => setActivationToken(event.target.value)}
           id="activation-token"
+          required
         />
         <Input
           label="Password baru"
@@ -108,27 +83,36 @@ const Signup = () => {
           name="password"
           onChange={(event) => setPassword(event.target.value)}
           id="activation-password"
+          minLength={12}
+          maxLength={128}
+          autoComplete="new-password"
+          required
         />
         <Input
-          label="Konfirmasi password"
+          label="Konfirmasi password baru"
           type="password"
           value={confirmPassword}
           name="confirmPassword"
           onChange={(event) => setConfirmPassword(event.target.value)}
           id="activation-password-confirm"
+          minLength={12}
+          maxLength={128}
+          autoComplete="new-password"
+          required
         />
-        {errorMessage && (
-          <p role="alert" className="text-sm text-red-400">
-            {errorMessage}
-          </p>
-        )}
-        <Button type="submit" disabled={isSubmitting}>
-          {isSubmitting ? 'Memproses...' : 'Aktifkan akun'}
+        <Button type="submit" disabled={isActivating}>
+          {isActivating ? 'Menyimpan...' : 'Atur password baru'}
         </Button>
       </form>
+
+      {errorMessage && (
+        <p role="alert" className="text-sm text-red-400">
+          {errorMessage}
+        </p>
+      )}
       <button
         type="button"
-        className="mt-5 w-full text-sm text-gray-300 underline"
+        className="w-full text-sm text-gray-300 underline"
         onClick={() => router.push('/auth/signin')}
       >
         Kembali ke login

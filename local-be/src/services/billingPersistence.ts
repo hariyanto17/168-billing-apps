@@ -33,8 +33,6 @@ interface BillingSessionForFinalization {
   pricing_snapshot: PaymentSnapshot;
   billing_rule_snapshot: Prisma.InputJsonObject;
   started_at: Date;
-  organization_id: string | null;
-  branch_id: string | null;
   device_id: string | null;
   global_user_id: string | null;
   configuration_release_id: string | null;
@@ -230,8 +228,6 @@ export const prepareBillingSession = async (
 
   await withTransaction(async (client) => {
     let identity: {
-      organizationId: string;
-      branchId: string;
       deviceId: string;
       globalUserId: string;
     } | null = null;
@@ -242,24 +238,17 @@ export const prepareBillingSession = async (
       const row = await client.localInstallation.findUnique({
         where: { id: 1 },
         select: {
-          organizationId: true,
-          branchId: true,
+          installationId: true,
           deviceId: true,
-          enrollmentStatus: true,
         },
       });
-      if (
-        row?.enrollmentStatus !== "active" ||
-        !row.organizationId ||
-        !row.branchId ||
-        !row.deviceId
-      ) {
-        throw new Error("Cannot persist a billing session without an enrolled device.");
+      if (!row?.installationId) {
+        throw new Error(
+          "Cannot persist a billing session before Cloud authorization sync."
+        );
       }
       identity = {
-        organizationId: row.organizationId,
-        branchId: row.branchId,
-        deviceId: row.deviceId,
+        deviceId: row.deviceId ?? row.installationId,
         globalUserId,
       };
     }
@@ -280,8 +269,6 @@ export const prepareBillingSession = async (
         billingRuleSnapshot: BILLING_RULE_SNAPSHOT,
         startedAt: startTime,
         scheduledEndAt: relay.endTime,
-        organizationId: identity?.organizationId ?? null,
-        branchId: identity?.branchId ?? null,
         deviceId: identity?.deviceId ?? null,
         globalUserId: identity?.globalUserId ?? null,
       },
@@ -479,8 +466,6 @@ export const completeBillingSession = async (
         "billing rule snapshot"
       ),
       started_at: storedSession.startedAt,
-      organization_id: storedSession.organizationId,
-      branch_id: storedSession.branchId,
       device_id: storedSession.deviceId,
       global_user_id: storedSession.globalUserId,
       configuration_release_id: storedSession.configurationReleaseId,
@@ -557,8 +542,6 @@ export const completeBillingSession = async (
           totalAmount: payment.amount,
           pricingSnapshot: toPaymentSnapshotJson(snapshot),
           billingRuleSnapshot: session.billing_rule_snapshot,
-          organizationId: session.organization_id,
-          branchId: session.branch_id,
           deviceId: session.device_id,
           globalUserId: session.global_user_id,
           configurationReleaseId: session.configuration_release_id,

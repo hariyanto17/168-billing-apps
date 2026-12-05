@@ -5,18 +5,11 @@ export interface LocalAuthUser {
   globalUserId: string
   name: string
   email: string
-  role: 'admin' | 'employee'
+  role: 'employee'
   isActive: boolean
-  organizationId: string
-  branchId: string
+  installationId: string
   deviceId: string
   permissions: string[]
-  branch: {
-    id: string
-    code: string
-    name: string
-    businessTimezone: string
-  }
 }
 
 export interface AuthorizationStatus {
@@ -45,12 +38,6 @@ const api = createApi({
   endpoints: (builder) => ({
     login: builder.mutation<LocalAuthResponse, { email: string; password: string }>({
       query: (body) => ({ url: '/auth/login', method: 'POST', body }),
-    }),
-    enrollDevice: builder.mutation<
-      { status: string; data: { branchId: string; deviceId: string } },
-      { enrollmentCode: string; label: string; requestId: string }
-    >({
-      query: (body) => ({ url: '/auth/device-enroll', method: 'POST', body }),
     }),
     activate: builder.mutation<
       { status: string; data: { activated: boolean; globalUserId: string } },
@@ -82,7 +69,6 @@ const api = createApi({
 export const authApi = api
 export const {
   useLoginMutation,
-  useEnrollDeviceMutation,
   useActivateMutation,
   useMeQuery,
   useChangePasswordMutation,

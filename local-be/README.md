@@ -25,15 +25,16 @@ Existing transactions are left unchanged.
 ## Development authentication
 
 Local development settings and secrets belong in the ignored `local-be/.env`
-file. The backend requires a Local session secret, the Cloud RSA public key, a
-32-byte device-encryption key, and `CLOUD_API_URL`; it refuses to start when
-these settings are missing or invalid. Keep Local and Cloud signing secrets
-different. Never copy generated values into `.env.example`.
+file. The backend requires a Local session secret, the Cloud RSA public key,
+`LOCAL_CLOUD_SHARED_SECRET`, and `CLOUD_API_URL`; it refuses to start when
+these settings are missing or invalid. Local-to-Cloud requests use only the
+shared secret; Cloud-signed authorization/configuration artifacts are still
+verified locally. Never copy generated values into `.env.example`.
 
 The development frontends use `http://localhost:3000` and
 `http://localhost:3030`; Local and Cloud APIs use ports 4000 and 4040. Local
-HTTP development still uses HttpOnly, SameSite cookies and signed authorization
-assertions. Production deployment will require HTTPS and secure cookies.
+HTTP development still uses HttpOnly and SameSite cookies. Production
+deployment will require HTTPS and secure cookies.
 Socket.IO accepts only the exact configured `LOCAL_FE_ORIGIN`; missing or
 different Origin headers are rejected. Logging out increments the account's
 Local session epoch, invalidating all its active Local sessions while preserving

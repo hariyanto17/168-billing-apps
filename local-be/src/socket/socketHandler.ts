@@ -659,7 +659,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       if (
         key &&
         current &&
-        (current.cashierName === principal.name || principal.role === "admin") &&
+        current.cashierName === principal.name &&
         (await authorizeLocalAction(
           principal,
           "transaction:resolve",

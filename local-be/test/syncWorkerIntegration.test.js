@@ -33,6 +33,8 @@ const json = (response, status, value) => {
 };
 
 test("Local sync worker retries a Cloud outage and retains acknowledged events", async () => {
+  const sharedSecret = "test-only-sync-secret-with-at-least-32-bytes";
+  process.env.LOCAL_CLOUD_SHARED_SECRET = sharedSecret;
   const adminPool = makePool();
   const schema = `worker_${randomUUID().replace(/-/g, "")}`;
   let migrationPool;
@@ -158,6 +160,10 @@ test("Local sync worker retries a Cloud outage and retains acknowledged events",
         return;
       }
       if (request.method === "POST" && request.url === "/api/sync/events") {
+        assert.equal(
+          request.headers["x-local-cloud-secret"],
+          sharedSecret
+        );
         let body = "";
         for await (const chunk of request) body += chunk;
         const parsed = JSON.parse(body);

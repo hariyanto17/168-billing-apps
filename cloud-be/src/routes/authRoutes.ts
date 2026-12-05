@@ -3,25 +3,22 @@ import {
   AuthError,
   authenticateUser,
   claimActivation,
-  claimDeviceEnrollment,
+  changeCloudPassword,
   CloudPrincipal,
   createAuthorizationSnapshot,
   createUser,
-  issueDeviceEnrollment,
-  listBranches,
-  listDevices,
+  getInstallationStatus,
   listUsers,
   resetUserPassword,
-  revokeDevice,
   updateUser,
 } from "../services/authService";
 import {
   clearCloudSessionCookie,
   cloudSessionCookie,
   revokeCloudSession,
+  requireLocalCloudSharedSecret,
   requireCloudAuth,
   requireCloudPermission,
-  requireSyncNode,
 } from "../middleware/auth";
 
 const router = Router();
@@ -40,7 +37,9 @@ const sendError = (response: Response, error: unknown, fallback: string): void =
       ? error
       : new AuthError("AUTH_UNAVAILABLE", fallback, 503);
   if (!(error instanceof AuthError)) {
-    console.error(`[Auth] Request failed (${error instanceof Error ? error.name : "unknown"}).`);
+    console.error(
+      `[Auth] Request failed (${error instanceof Error ? error.name : "unknown"}).`
+    );
   }
   response.status(authError.httpStatus).json({
     status: "error",
@@ -53,7 +52,11 @@ const sendError = (response: Response, error: unknown, fallback: string): void =
 
 const getPrincipal = (request: Request): CloudPrincipal => {
   if (!request.cloudPrincipal) {
-    throw new AuthError("UNAUTHORIZED", "A Cloud administrator session is required.", 401);
+    throw new AuthError(
+      "UNAUTHORIZED",
+      "A Cloud administrator session is required.",
+      401
+    );
   }
   return request.cloudPrincipal;
 };
@@ -115,29 +118,64 @@ router.post("/auth/logout", async (request: Request, response: Response) => {
   }
 });
 
-router.get("/auth/me", requireCloudAuth, (request: Request, response: Response) => {
-  response.json({
-    status: "success",
-    message: "Current administrator loaded.",
-    data: { user: request.cloudPrincipal },
-    meta: {},
-  });
-});
-
 router.get(
-  "/auth/branches",
+  "/auth/me",
   requireCloudAuth,
-  requireCloudPermission("users:manage"),
+  (request: Request, response: Response) => {
+    response.json({
+      status: "success",
+      message: "Current administrator loaded.",
+      data: { user: request.cloudPrincipal },
+      meta: {},
+    });
+  }
+);
+
+router.post(
+  "/auth/password",
+  requireCloudAuth,
   async (request: Request, response: Response) => {
+    const { currentPassword, newPassword, confirmationPassword } =
+      request.body ?? {};
+    if (
+      typeof currentPassword !== "string" ||
+      typeof newPassword !== "string" ||
+      typeof confirmationPassword !== "string"
+    ) {
+      response.status(400).json({
+        status: "error",
+        code: "INVALID_PASSWORD_REQUEST",
+        message: "Password lama, password baru, dan konfirmasi wajib diisi.",
+        data: null,
+        meta: {},
+      });
+      return;
+    }
+    if (newPassword !== confirmationPassword) {
+      response.status(400).json({
+        status: "error",
+        code: "PASSWORD_CONFIRMATION_MISMATCH",
+        message: "Konfirmasi password baru tidak sama.",
+        data: null,
+        meta: {},
+      });
+      return;
+    }
     try {
+      const result = await changeCloudPassword(
+        getPrincipal(request),
+        currentPassword,
+        newPassword
+      );
+      clearCloudSessionCookie(response);
       response.json({
         status: "success",
-        message: "Branches loaded.",
-        data: await listBranches(getPrincipal(request)),
+        message: "Password berhasil diubah. Silakan login kembali.",
+        data: result,
         meta: {},
       });
     } catch (error) {
-      sendError(response, error, "Branch list is unavailable.");
+      sendError(response, error, "Password Cloud tidak dapat diubah.");
     }
   }
 );
@@ -146,12 +184,12 @@ router.get(
   "/auth/users",
   requireCloudAuth,
   requireCloudPermission("users:manage"),
-  async (request: Request, response: Response) => {
+  async (_request: Request, response: Response) => {
     try {
       response.json({
         status: "success",
         message: "Users loaded.",
-        data: await listUsers(getPrincipal(request)),
+        data: await listUsers(),
         meta: {},
       });
     } catch (error) {
@@ -166,19 +204,18 @@ router.post(
   requireCloudPermission("users:manage"),
   async (request: Request, response: Response) => {
     try {
-      const { name, email, role, permissions, branchIds, activationBranchId } =
-        request.body ?? {};
+      const { name, email, role, permissions, password } = request.body ?? {};
+      const user = await createUser(getPrincipal(request), {
+        name,
+        email,
+        role,
+        permissions,
+        password,
+      });
       response.status(201).json({
         status: "success",
-        message: "User created. Share the one-time activation credential securely.",
-        data: await createUser(getPrincipal(request), {
-          name,
-          email,
-          role,
-          permissions,
-          branchIds,
-          activationBranchId,
-        }),
+        message: "User created and activated.",
+        data: user,
         meta: {},
       });
     } catch (error) {
@@ -204,8 +241,7 @@ router.patch(
       return;
     }
     try {
-      const { name, email, role, permissions, branchIds, isActive } =
-        request.body ?? {};
+      const { name, email, role, permissions, isActive } = request.body ?? {};
       response.json({
         status: "success",
         message: "User updated.",
@@ -214,7 +250,6 @@ router.patch(
           email,
           role,
           permissions,
-          branchIds,
           isActive,
         }),
         meta: {},
@@ -231,12 +266,11 @@ router.post(
   requireCloudPermission("users:manage"),
   async (request: Request, response: Response) => {
     const globalUserId = getRouteParam(request, "globalUserId");
-    const { branchId } = request.body ?? {};
-    if (!uuidPattern.test(globalUserId) || typeof branchId !== "string" || !uuidPattern.test(branchId)) {
+    if (!uuidPattern.test(globalUserId)) {
       response.status(400).json({
         status: "error",
-        code: "INVALID_ACTIVATION_REQUEST",
-        message: "User and branch IDs must be UUIDs.",
+        code: "INVALID_USER_ID",
+        message: "User ID must be a UUID.",
         data: null,
         meta: {},
       });
@@ -245,8 +279,8 @@ router.post(
     try {
       response.status(201).json({
         status: "success",
-        message: "One-time activation credential issued.",
-        data: await resetUserPassword(getPrincipal(request), globalUserId, branchId),
+        message: "One-time employee activation credential issued.",
+        data: await resetUserPassword(getPrincipal(request), globalUserId),
         meta: {},
       });
     } catch (error) {
@@ -261,12 +295,11 @@ router.post(
   requireCloudPermission("users:manage"),
   async (request: Request, response: Response) => {
     const globalUserId = getRouteParam(request, "globalUserId");
-    const { branchId } = request.body ?? {};
-    if (!uuidPattern.test(globalUserId) || typeof branchId !== "string" || !uuidPattern.test(branchId)) {
+    if (!uuidPattern.test(globalUserId)) {
       response.status(400).json({
         status: "error",
-        code: "INVALID_RESET_REQUEST",
-        message: "User and branch IDs must be UUIDs.",
+        code: "INVALID_USER_ID",
+        message: "User ID must be a UUID.",
         data: null,
         meta: {},
       });
@@ -276,7 +309,7 @@ router.post(
       response.status(201).json({
         status: "success",
         message: "Password reset activation credential issued.",
-        data: await resetUserPassword(getPrincipal(request), globalUserId, branchId),
+        data: await resetUserPassword(getPrincipal(request), globalUserId),
         meta: {},
       });
     } catch (error) {
@@ -285,84 +318,27 @@ router.post(
   }
 );
 
-router.post(
-  "/auth/devices/enrollment",
-  requireCloudAuth,
-  requireCloudPermission("devices:manage"),
-  async (request: Request, response: Response) => {
-    const { branchId } = request.body ?? {};
-    if (typeof branchId !== "string" || !uuidPattern.test(branchId)) {
-      response.status(400).json({
-        status: "error",
-        code: "INVALID_BRANCH_ID",
-        message: "Branch ID must be a UUID.",
-        data: null,
-        meta: {},
-      });
-      return;
-    }
-    try {
-      response.status(201).json({
-        status: "success",
-        message: "One-time device enrollment code issued.",
-        data: await issueDeviceEnrollment(getPrincipal(request), branchId),
-        meta: {},
-      });
-    } catch (error) {
-      sendError(response, error, "Device enrollment code could not be issued.");
-    }
-  }
-);
-
 router.get(
-  "/auth/devices",
+  "/auth/installation",
   requireCloudAuth,
-  requireCloudPermission("devices:manage"),
-  async (request: Request, response: Response) => {
+  requireCloudPermission("users:manage"),
+  async (_request: Request, response: Response) => {
     try {
       response.json({
         status: "success",
-        message: "Devices loaded.",
-        data: await listDevices(getPrincipal(request)),
+        message: "Local installation status loaded.",
+        data: await getInstallationStatus(),
         meta: {},
       });
     } catch (error) {
-      sendError(response, error, "Device list is unavailable.");
-    }
-  }
-);
-
-router.post(
-  "/auth/devices/:deviceId/revoke",
-  requireCloudAuth,
-  requireCloudPermission("devices:manage"),
-  async (request: Request, response: Response) => {
-    const deviceId = getRouteParam(request, "deviceId");
-    if (!uuidPattern.test(deviceId)) {
-      response.status(400).json({
-        status: "error",
-        code: "INVALID_DEVICE_ID",
-        message: "Device ID must be a UUID.",
-        data: null,
-        meta: {},
-      });
-      return;
-    }
-    try {
-      response.json({
-        status: "success",
-        message: "Device revoked. The Local backend will apply revocation on its next authorization sync.",
-        data: await revokeDevice(getPrincipal(request), deviceId),
-        meta: {},
-      });
-    } catch (error) {
-      sendError(response, error, "Device revocation failed.");
+      sendError(response, error, "Local installation status is unavailable.");
     }
   }
 );
 
 router.post(
   "/auth/activations/claim",
+  requireLocalCloudSharedSecret,
   async (request: Request, response: Response) => {
     const { activationToken, requestId } = request.body ?? {};
     if (
@@ -395,49 +371,14 @@ router.post(
 );
 
 router.post(
-  "/auth/devices/claim",
-  async (request: Request, response: Response) => {
-    const { enrollmentCode, label, requestId, publicKey } = request.body ?? {};
-    if (
-      typeof enrollmentCode !== "string" ||
-      enrollmentCode.length < 40 ||
-      enrollmentCode.length > 128 ||
-      typeof label !== "string" ||
-      typeof requestId !== "string" ||
-      !uuidPattern.test(requestId) ||
-      typeof publicKey !== "string"
-    ) {
-      response.status(400).json({
-        status: "error",
-        code: "INVALID_DEVICE_ENROLLMENT",
-        message: "Enrollment code, device label, request ID, and public key are required.",
-        data: null,
-        meta: {},
-      });
-      return;
-    }
-    try {
-      response.json({
-        status: "success",
-        message: "Device enrollment validated.",
-        data: await claimDeviceEnrollment(enrollmentCode, label, requestId, publicKey),
-        meta: {},
-      });
-    } catch (error) {
-      sendError(response, error, "Device enrollment is invalid.");
-    }
-  }
-);
-
-router.post(
   "/auth/authorization-sync",
-  requireSyncNode,
-  async (request: Request, response: Response) => {
+  requireLocalCloudSharedSecret,
+  async (_request: Request, response: Response) => {
     try {
       response.json({
         status: "success",
         message: "Authorization snapshot issued.",
-        data: await createAuthorizationSnapshot(request.syncNodeId!),
+        data: await createAuthorizationSnapshot(),
         meta: {},
       });
     } catch (error) {

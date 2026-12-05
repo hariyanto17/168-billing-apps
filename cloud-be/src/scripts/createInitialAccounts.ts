@@ -2,22 +2,20 @@ import "dotenv/config";
 import argon2 from "argon2";
 import { Prisma } from "../generated/prisma/client";
 import { prisma } from "../db/prisma";
-import { isStagingBootstrapTarget } from "./bootstrapTarget";
 
 const createInitialAdmin = async (): Promise<void> => {
   const isDevelopmentTarget =
     process.env.NODE_ENV === "development" &&
     process.env.PGHOST === "127.0.0.1" &&
     process.env.PGDATABASE === "api_relay_cloud_test";
-  if (!isDevelopmentTarget && !isStagingBootstrapTarget()) {
+  if (!isDevelopmentTarget) {
     throw new Error(
       "Cloud administrator bootstrap is restricted to the configured Development database or the explicitly confirmed staging workflow."
     );
   }
 
-  const isStaging = isStagingBootstrapTarget();
   const configuredEmail = process.env.CLOUD_BOOTSTRAP_ADMIN_EMAIL;
-  const email = (configuredEmail || (isStaging ? "" : "admin@local.test"))
+  const email = (configuredEmail || "admin@local.test")
     .trim()
     .toLowerCase();
   if (

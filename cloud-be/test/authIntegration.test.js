@@ -52,6 +52,8 @@ const errorCode = async (promise, code) =>
   assert.rejects(promise, (error) => error?.code === code);
 
 test("Cloud authentication, activation, reset, and device lifecycle", integrationOptions, async () => {
+  process.env.LOCAL_CLOUD_SHARED_SECRET =
+    "test-only-sync-secret-with-at-least-32-bytes";
   await initializeDatabase();
 
   const organizationId = randomUUID();
@@ -237,6 +239,7 @@ test("Cloud authentication, activation, reset, and device lifecycle", integratio
         permissions,
         branchIds: [branchId],
         activationBranchId: branchId,
+        password: "test-cashier-initial-password",
       });
       return created;
     };
@@ -257,23 +260,28 @@ test("Cloud authentication, activation, reset, and device lifecycle", integratio
        FROM app_users WHERE global_user_id = $1`,
       [cashier.id]
     );
-    assert.equal(cloudCredential.rows[0].password_hash, null);
-    assert.equal(cloudCredential.rows[0].activation_status, "pending");
+    assert.match(cloudCredential.rows[0].password_hash, /^\$argon2id\$/);
+    assert.equal(cloudCredential.rows[0].activation_status, "active");
     await errorCode(
       claimActivation("invalid-activation-token".padEnd(40, "x"), randomUUID()),
       "ACTIVATION_INVALID"
     );
 
+    const cashierReset = await resetUserPassword(
+      principal,
+      cashier.id,
+      branchId
+    );
     const activationRequestId = randomUUID();
     const [activationOne, activationRetry] = await Promise.all([
-      claimActivation(cashier.activationToken, activationRequestId),
-      claimActivation(cashier.activationToken, activationRequestId),
+      claimActivation(cashierReset.activationToken, activationRequestId),
+      claimActivation(cashierReset.activationToken, activationRequestId),
     ]);
     assert.ok(activationOne.grantToken);
     assert.ok(activationRetry.grantToken);
     assert.equal(activationOne.activationToken, undefined);
     await errorCode(
-      claimActivation(cashier.activationToken, randomUUID()),
+      claimActivation(cashierReset.activationToken, randomUUID()),
       "ACTIVATION_ALREADY_USED"
     );
 
@@ -291,10 +299,15 @@ test("Cloud authentication, activation, reset, and device lifecycle", integratio
     assert.equal(claims.globalUserId, cashier.id);
     assert.equal(claims.branchId, branchId);
     assert.equal(claims.active, true);
-    assert.equal(claims.authEpoch, 1);
-    assert.equal(claims.revision, 2);
+    assert.equal(claims.authEpoch, 2);
+    assert.equal(claims.revision, 3);
 
     const expiredUser = await createCashier("expired");
+    const expiredActivation = await resetUserPassword(
+      principal,
+      expiredUser.id,
+      branchId
+    );
     const expiredTokenUpdate = await prisma.userActivationToken.updateMany({
       where: { globalUserId: expiredUser.id, consumedAt: null },
       data: { expiresAt: new Date(Date.now() - 1_000) },
@@ -307,7 +320,7 @@ test("Cloud authentication, activation, reset, and device lifecycle", integratio
     assert.ok(expiredToken.expiresAt.getTime() < Date.now());
     assert.equal(expiredToken.consumedAt, null);
     await errorCode(
-      claimActivation(expiredUser.activationToken, randomUUID()),
+      claimActivation(expiredActivation.activationToken, randomUUID()),
       "ACTIVATION_EXPIRED"
     );
 
@@ -320,13 +333,17 @@ test("Cloud authentication, activation, reset, and device lifecycle", integratio
       branchIds: [branchId],
       isActive: false,
     });
+    const deactivatedActivation = await resetUserPassword(
+      principal,
+      deactivatedUser.id,
+      branchId
+    );
     await errorCode(
-      claimActivation(deactivatedUser.activationToken, randomUUID()),
+      claimActivation(deactivatedActivation.activationToken, randomUUID()),
       "USER_REVOKED"
     );
 
     const resetUser = await createCashier("reset");
-    await claimActivation(resetUser.activationToken, randomUUID());
     await errorCode(
       resetUserPassword(principal, resetUser.id, otherBranchId),
       "INVALID_BRANCHES"
@@ -356,7 +373,7 @@ test("Cloud authentication, activation, reset, and device lifecycle", integratio
       "SELECT password_hash FROM app_users WHERE global_user_id = $1",
       [resetUser.id]
     );
-    assert.equal(resetCloudVerifier.rows[0].password_hash, null);
+    assert.match(resetCloudVerifier.rows[0].password_hash, /^\$argon2id\$/);
 
     const invalidDeviceCode = await issueDeviceEnrollment(principal, branchId);
     const deviceKeys = generateKeyPairSync("rsa", {
@@ -475,6 +492,7 @@ test("Cloud authentication, activation, reset, and device lifecycle", integratio
         permissions,
         branchIds: [otherBranchId],
         activationBranchId: otherBranchId,
+        password: "test-synced-cashier-password",
       }),
     });
     assert.equal(syncedUserResponse.status, 201);
@@ -489,7 +507,6 @@ test("Cloud authentication, activation, reset, and device lifecycle", integratio
     assert.equal("passwordHash" in listedSyncedUser, false);
     assert.equal("passwordVerifier" in listedSyncedUser, false);
 
-    await claimActivation(syncedUser.activationToken, randomUUID());
     const publicKey = createPublicKey(signingPrivateKey)
       .export({ type: "spki", format: "pem" });
     const decodeSnapshot = async () => {
@@ -506,8 +523,7 @@ test("Cloud authentication, activation, reset, and device lifecycle", integratio
     );
     assert.equal(syncedGrant.activated, true);
     assert.deepEqual(syncedGrant.permissions, permissions);
-    assert.equal("passwordHash" in syncedGrant, false);
-    assert.equal("passwordVerifier" in syncedGrant, false);
+    assert.match(syncedGrant.initialPasswordVerifier, /^\$argon2id\$/);
 
     const permissionUpdate = await fetch(
       `${baseUrl}/auth/users/${syncedUser.id}`,
@@ -643,12 +659,14 @@ test("Cloud authentication, activation, reset, and device lifecycle", integratio
         activateUser: activateLocalUser,
         authenticateUser: authenticateLocalUser,
         authorizeLocalAction,
+        changePassword: changeLocalPassword,
         enrollDevice: enrollLocalDevice,
         synchronizeAuthorization,
         verifyLocalSession,
       } = require("../../local-be/dist/local-be/src/services/authService");
       await initializeLocalDatabase();
 
+      const initialPassword = "test-cross-backend-password";
       const endToEndUserResponse = await fetch(`${baseUrl}/auth/users`, {
         method: "POST",
         headers: { cookie, "content-type": "application/json" },
@@ -659,6 +677,7 @@ test("Cloud authentication, activation, reset, and device lifecycle", integratio
           permissions,
           branchIds: [otherBranchId],
           activationBranchId: otherBranchId,
+          password: initialPassword,
         }),
       });
       assert.equal(endToEndUserResponse.status, 201);
@@ -681,12 +700,6 @@ test("Cloud authentication, activation, reset, and device lifecycle", integratio
         }
         return originalFetch(input, init);
       };
-      const initialPassword = "test-cross-backend-password";
-      await activateLocalUser(
-        endToEndUser.activationToken,
-        initialPassword,
-        randomUUID()
-      );
       await synchronizeAuthorization();
       await synchronizeAuthorization();
       const mirrorCount = await localPool.query(
@@ -703,15 +716,11 @@ test("Cloud authentication, activation, reset, and device lifecycle", integratio
       );
       assert.equal(localVerifier.rowCount, 1);
       assert.match(localVerifier.rows[0].password_verifier, /^\$argon2id\$/);
-      assert.equal(
-        (
-          await prisma.appUser.findUniqueOrThrow({
-            where: { globalUserId: endToEndUser.id },
-            select: { passwordHash: true },
-          })
-        ).passwordHash,
-        null
-      );
+      const cloudVerifier = await prisma.appUser.findUniqueOrThrow({
+        where: { globalUserId: endToEndUser.id },
+        select: { passwordHash: true },
+      });
+      assert.equal(cloudVerifier.passwordHash, localVerifier.rows[0].password_verifier);
       const initialLogin = await authenticateLocalUser(
         endToEndUser.email,
         initialPassword
@@ -721,6 +730,22 @@ test("Cloud authentication, activation, reset, and device lifecycle", integratio
       assert.equal(
         await authorizeLocalAction(localPrincipal, "transaction:resolve"),
         true
+      );
+      const selfChangedPassword = "test-cross-backend-profile-password";
+      await changeLocalPassword(
+        localPrincipal,
+        initialPassword,
+        selfChangedPassword
+      );
+      await synchronizeAuthorization();
+      await errorCode(
+        authenticateLocalUser(endToEndUser.email, initialPassword),
+        "INVALID_CREDENTIALS"
+      );
+      assert.equal(
+        (await authenticateLocalUser(endToEndUser.email, selfChangedPassword))
+          .user.email,
+        endToEndUser.email
       );
 
       await updateUser(principal, endToEndUser.id, {
@@ -734,7 +759,7 @@ test("Cloud authentication, activation, reset, and device lifecycle", integratio
       await synchronizeAuthorization();
       const changedLogin = await authenticateLocalUser(
         endToEndUser.email,
-        initialPassword
+        selfChangedPassword
       );
       localPrincipal = verifyLocalSession(changedLogin.token);
       assert.deepEqual(changedLogin.user.permissions, ["relay:control"]);
@@ -746,7 +771,7 @@ test("Cloud authentication, activation, reset, and device lifecycle", integratio
       process.env.CLOUD_API_URL = "http://127.0.0.1:1";
       await errorCode(synchronizeAuthorization(), "CLOUD_UNAVAILABLE");
       assert.equal(
-        (await authenticateLocalUser(endToEndUser.email, initialPassword)).user
+        (await authenticateLocalUser(endToEndUser.email, selfChangedPassword)).user
           .email,
         endToEndUser.email
       );
@@ -768,7 +793,7 @@ test("Cloud authentication, activation, reset, and device lifecycle", integratio
       );
       await synchronizeAuthorization();
       await errorCode(
-        authenticateLocalUser(endToEndUser.email, initialPassword),
+        authenticateLocalUser(endToEndUser.email, selfChangedPassword),
         "INVALID_CREDENTIALS"
       );
       const newPassword = "test-cross-backend-reset-password";
@@ -776,6 +801,10 @@ test("Cloud authentication, activation, reset, and device lifecycle", integratio
       await synchronizeAuthorization();
       await errorCode(
         authenticateLocalUser(endToEndUser.email, initialPassword),
+        "INVALID_CREDENTIALS"
+      );
+      await errorCode(
+        authenticateLocalUser(endToEndUser.email, selfChangedPassword),
         "INVALID_CREDENTIALS"
       );
       assert.equal(

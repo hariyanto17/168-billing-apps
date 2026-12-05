@@ -18,21 +18,38 @@ security certification or penetration test.
   exact FE origin.
 - Middleware checks the administrator account is active and validates the
   current auth/session epochs on protected API requests.
-- Admin routes additionally check organization mapping and permissions.
+- Admin routes additionally check the required administrator permission.
 - Public registration is disabled (`POST /api/auth/register` returns HTTP 410).
-- New user activation/password reset uses one-time credentials; the configured
-  activation lifetime defaults to 60 minutes and is restricted to 5–1440
-  minutes. Deliver these credentials only through a separately approved
-  secure channel. No email-delivery service is configured by this repository.
+- Employee accounts are created active with an administrator-provided initial
+  password. Cloud stores an Argon2id verifier and sends it only inside the
+  signed authorization snapshot to the Local installation.
+- An administrator-issued password-reset credential is one-time; its lifetime
+  defaults to 60 minutes and is restricted to 5–1440 minutes. Deliver it only
+  through a separately approved secure channel. No email-delivery service is
+  configured by this repository.
 
-## Signing keys and device authorization
+## Signing keys and Local-to-Cloud authentication
 
 `CLOUD_AUTH_SIGNING_PRIVATE_KEY_BASE64` is a private RSA key; source validation
 requires RSA-2048 or stronger. It signs Cloud authorization/configuration
-artifacts for enrolled Local sync nodes. Keep the private key only on Cloud.
-Configure the corresponding public key on Local through
+artifacts for Local. Keep the private key only on Cloud. Configure the
+corresponding public key on Local through
 `CLOUD_AUTH_SIGNING_PUBLIC_KEY_BASE64`; never put the private key in Cloud FE
 variables or distribute it to cashier computers.
+
+Set `LOCAL_CLOUD_SHARED_SECRET` to the same value in Cloud and Local
+environments. It must contain at least 32 bytes and is sent only in the
+`X-Local-Cloud-Secret` header for Local-to-Cloud activation and synchronization
+requests. It is the sole Local-to-Cloud request credential; enrollment and
+per-device request signing are not used. Anyone who obtains this value can
+make requests as the Local installation, so keep it out of the frontend and
+rotate it in both environments together. Cloud signatures still protect
+authorization and configuration data received by Local.
+
+Device enrollment tables and device-ID columns remain in the current Prisma
+schemas for compatibility with existing development data. They are not used
+to authenticate Local requests and should only be removed in a separately
+reviewed Prisma migration if data-retention requirements are confirmed.
 
 `JWT_SECRET`, the Cloud RSA key, Local signing secrets, database credentials,
 Cloudflare account certificates, and tunnel credential files must be unique,

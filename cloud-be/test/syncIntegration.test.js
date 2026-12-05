@@ -23,9 +23,11 @@ const { createDatabasePool } = require("./helpers/databasePool");
 const pool = createDatabasePool();
 const { initializeDatabase } = require("../dist/cloud-be/src/db/initializeDatabase");
 const syncRoutes = require("../dist/cloud-be/src/routes/syncRoutes").default;
+const sharedSecret = "test-only-sync-secret-with-at-least-32-bytes";
 
 test("Cloud transaction ingestion is idempotent and reports remain organization-scoped", integrationOptions, async () => {
   await initializeDatabase();
+  process.env.LOCAL_CLOUD_SHARED_SECRET = sharedSecret;
 
   const organizationId = randomUUID();
   const otherOrganizationId = randomUUID();
@@ -152,6 +154,7 @@ test("Cloud transaction ingestion is idempotent and reports remain organization-
         headers: {
           authorization: `Bearer ${token}`,
           "content-type": "application/json",
+          "x-local-cloud-secret": sharedSecret,
         },
         body: JSON.stringify({ events }),
       });

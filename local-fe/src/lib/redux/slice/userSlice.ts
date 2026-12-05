@@ -5,16 +5,9 @@ import { authApi } from '../api/auth'
 interface UserState {
   currentUser: User & {
     globalUserId?: string
-    organizationId?: string
-    branchId?: string
+    installationId?: string
     deviceId?: string
     permissions?: string[]
-    branch?: {
-      id: string
-      code: string
-      name: string
-      businessTimezone: string
-    }
   } | null
 }
 
