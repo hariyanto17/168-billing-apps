@@ -22,8 +22,8 @@ const ProfileComponents = () => {
 
   const submitPasswordChange = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (newPassword.length < 12 || newPassword.length > 128) {
-      showErrorAlert('Password baru harus terdiri dari 12 sampai 128 karakter.')
+    if (newPassword.length < 6 || newPassword.length > 128) {
+      showErrorAlert('Password baru harus terdiri dari 6 sampai 128 karakter.')
       return
     }
     if (newPassword !== confirmation) {
@@ -123,19 +123,19 @@ const ProfileComponents = () => {
           id="local-new-password"
           label="Password baru"
           required
-          minLength={12}
+          minLength={6}
           maxLength={128}
           type="password"
           autoComplete="new-password"
           value={newPassword}
           onChange={(event) => setNewPassword(event.target.value)}
-          description="Minimal 12 karakter dan maksimal 128 karakter."
+          description="Minimal 6 karakter dan maksimal 128 karakter."
         />
         <Input
           id="local-confirm-password"
           label="Konfirmasi password baru"
           required
-          minLength={12}
+          minLength={6}
           maxLength={128}
           type="password"
           autoComplete="new-password"

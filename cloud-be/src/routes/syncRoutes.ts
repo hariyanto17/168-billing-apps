@@ -17,7 +17,7 @@ import {
   publishConfigurationRelease,
 } from "../services/configurationService";
 import { CloudPrincipal } from "../services/authService";
-import { MAX_TABLE_COUNT } from "../config/constants";
+import { RELAY_COUNT } from "../config/constants";
 
 const router = Router();
 const uuidPattern =
@@ -31,7 +31,7 @@ router.get(
     response.json({
       status: "success",
       message: "Table limit loaded.",
-      data: { maxTableCount: MAX_TABLE_COUNT },
+      data: { maxTableCount: RELAY_COUNT },
       meta: {},
     });
   }

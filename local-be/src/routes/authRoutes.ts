@@ -75,7 +75,7 @@ router.post("/auth/activate", async (request: Request, response: Response) => {
     activationToken.length < 40 ||
     activationToken.length > 128 ||
     typeof password !== "string" ||
-    password.length < 12 ||
+    password.length < 6 ||
     password.length > 128 ||
     typeof requestId !== "string" ||
     !uuidPattern.test(requestId)
@@ -83,7 +83,7 @@ router.post("/auth/activate", async (request: Request, response: Response) => {
     response.status(400).json({
       status: "error",
       code: "INVALID_ACTIVATION_REQUEST",
-      message: "Activation credential, strong password, and request ID are required.",
+      message: "Activation credential, a 6-128 character password, and request ID are required.",
       data: null,
       meta: {},
     });
@@ -146,13 +146,13 @@ router.post(
     if (
       typeof currentPassword !== "string" ||
       typeof newPassword !== "string" ||
-      newPassword.length < 12 ||
+      newPassword.length < 6 ||
       newPassword.length > 128
     ) {
       response.status(400).json({
         status: "error",
         code: "INVALID_PASSWORD_CHANGE",
-        message: "Current password and a 12-128 character new password are required.",
+        message: "Current password and a 6-128 character new password are required.",
         data: null,
         meta: {},
       });

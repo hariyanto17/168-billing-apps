@@ -194,7 +194,7 @@ export const changeCloudPassword = async (
 ): Promise<{ changed: true }> => {
   if (
     currentPassword.length > 128 ||
-    newPassword.length < 12 ||
+    newPassword.length < 6 ||
     newPassword.length > 128
   ) {
     throw new AuthError(
@@ -465,12 +465,12 @@ export const createUser = async (
       : [];
   if (
     typeof input.password !== "string" ||
-    input.password.length < 12 ||
+    input.password.length < 6 ||
     input.password.length > 128
   ) {
     throw new AuthError(
       "INVALID_PASSWORD",
-      "Password must contain 12 to 128 characters.",
+      "Password must contain 6 to 128 characters.",
       400
     );
   }

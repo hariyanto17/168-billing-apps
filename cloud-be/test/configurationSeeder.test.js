@@ -3,16 +3,16 @@ const { test } = require("node:test");
 const {
   createSeededTables,
 } = require("../dist/cloud-be/src/services/configurationService");
-const { MAX_TABLE_COUNT } = require("../dist/cloud-be/src/config/constants");
+const { RELAY_COUNT } = require("../dist/cloud-be/src/config/constants");
 
 test("seeded table identities are stable, branch-scoped, and within the configured limit", () => {
   const branchId = "624179bd-f573-4f17-8b9b-3b678aedf2ca";
   const tables = createSeededTables(branchId);
 
-  assert.equal(tables.length, MAX_TABLE_COUNT);
+  assert.equal(tables.length, RELAY_COUNT);
   assert.deepEqual(
     tables.map((table) => table.switch),
-    Array.from({ length: MAX_TABLE_COUNT }, (_, index) => index + 1)
+    Array.from({ length: RELAY_COUNT }, (_, index) => index + 1)
   );
   assert.deepEqual(tables, createSeededTables(branchId));
   assert.notEqual(

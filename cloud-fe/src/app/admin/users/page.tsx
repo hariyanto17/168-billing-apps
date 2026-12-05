@@ -300,7 +300,7 @@ function UserForm({
               label="Password awal"
               required
               type="password"
-              minLength={12}
+              minLength={6}
               maxLength={128}
               autoComplete="new-password"
               value={password}
@@ -312,7 +312,7 @@ function UserForm({
               label="Konfirmasi password"
               required
               type="password"
-              minLength={12}
+              minLength={6}
               maxLength={128}
               autoComplete="new-password"
               value={confirmationPassword}

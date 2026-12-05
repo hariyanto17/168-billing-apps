@@ -9,7 +9,7 @@ import type { BillingTable } from "../../../shared/types/sync";
 import type { PricingTier } from "../../../shared/types/pricingTier";
 import type { Prisma } from "../generated/prisma/client";
 import { prisma } from "../db/prisma";
-import { MAX_TABLE_COUNT } from "../config/constants";
+import { RELAY_COUNT } from "../config/constants";
 import { CloudPrincipal } from "./authService";
 
 interface ConfigurationPayload {
@@ -155,10 +155,10 @@ const validateConfiguration = (value: unknown): ConfigurationPayload => {
   });
   let tables: ConfigurationPayload["tables"];
   if (value.tables !== undefined) {
-    if (!Array.isArray(value.tables) || value.tables.length > MAX_TABLE_COUNT) {
+    if (!Array.isArray(value.tables) || value.tables.length > RELAY_COUNT) {
       throw new ConfigurationError(
         "INVALID_CONFIGURATION",
-        `The installation can have at most ${MAX_TABLE_COUNT} tables.`,
+        `The installation can have at most ${RELAY_COUNT} tables.`,
         400
       );
     }
@@ -496,7 +496,7 @@ const createSeededTableId = (installationId: string, tableNumber: number): strin
 };
 
 export const createSeededTables = (installationId: string) =>
-  Array.from({ length: MAX_TABLE_COUNT }, (_, index) => {
+  Array.from({ length: RELAY_COUNT }, (_, index) => {
     const tableNumber = index + 1;
     return {
       id: createSeededTableId(installationId, tableNumber),

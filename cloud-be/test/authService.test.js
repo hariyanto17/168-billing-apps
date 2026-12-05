@@ -24,7 +24,7 @@ test("Cloud account creation accepts employee and admin roles but requires a val
     permissions: ["relay:control"],
   };
 
-  for (const password of ["too-short", "x".repeat(129)]) {
+  for (const password of ["12345", "x".repeat(129)]) {
     await assert.rejects(
       createUser(principal, { ...baseInput, password }),
       (error) => error?.code === "INVALID_PASSWORD"
@@ -35,7 +35,7 @@ test("Cloud account creation accepts employee and admin roles but requires a val
     createUser(principal, {
       ...baseInput,
       role: "admin",
-      password: "too-short",
+      password: "12345",
     }),
     (error) => error?.code === "INVALID_PASSWORD"
   );

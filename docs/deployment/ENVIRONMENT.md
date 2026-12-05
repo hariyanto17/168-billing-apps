@@ -20,6 +20,7 @@ production values or print secrets.
 | `PGDATABASE` | Required | Dedicated Cloud environment database. Staging and production must use separate databases; never use a Development database in either hosted environment. |
 | `PGUSER` | Required | Dedicated Cloud database role. Current source uses it for both runtime and migrations. |
 | `PGPASSWORD` | Conditional | Database password. Use a secret manager or protected env; source passes it to the PostgreSQL adapter when set. |
+| `RELAY_COUNT` | Optional | Number of relays and maximum configured tables. Defaults to 16 and must be a positive integer; use the same value in Cloud and Local. |
 | `PGOPTIONS` | Optional | Extra PostgreSQL connection options. Primarily used by isolated tests; leave unset in production unless explicitly reviewed. |
 | `PGSCHEMA` | Test-only | Prisma config permits this only with `NODE_ENV=test` and a validated isolated schema name. Do not set for production. |
 | `JWT_SECRET` | Required | HS256 administrator session signing secret. Must be at least 32 UTF-8 bytes. Generate independently from Local secrets. |
@@ -35,8 +36,8 @@ manual, guarded commands and are not application startup behavior.
 
 | Variable | Required? | Purpose |
 |---|---|---|
-| `CLOUD_BOOTSTRAP_ADMIN_EMAIL` | Required for staging bootstrap and organization mapping | Initial administrator email. The Development seed defaults to `admin@local.test`; staging requires an explicit valid address. |
-| `CLOUD_BOOTSTRAP_ADMIN_PASSWORD` | Required when creating a new admin | One-time bootstrap password, 12–128 characters; hashed with Argon2id. Supply via protected, untracked environment only; never put it in a command argument or source file. |
+| `CLOUD_BOOTSTRAP_ADMIN_EMAIL` | Optional | Initial administrator email for bootstrap. Defaults to `admin@local.test`; set the desired valid address for staging. |
+| `CLOUD_BOOTSTRAP_ADMIN_PASSWORD` | Required when creating a new admin | One-time bootstrap password, 6–128 characters; hashed with Argon2id. Supply via protected, untracked environment only; never put it in a command argument or source file. |
 
 ### Production-mode staging bootstrap
 

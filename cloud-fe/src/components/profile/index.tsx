@@ -29,8 +29,8 @@ const ProfileComponents = () => {
       showErrorAlert('Password lama wajib diisi.')
       return
     }
-    if (newPassword.length < 12 || newPassword.length > 128) {
-      showErrorAlert('Password baru harus terdiri dari 12 sampai 128 karakter.')
+    if (newPassword.length < 6 || newPassword.length > 128) {
+      showErrorAlert('Password baru harus terdiri dari 6 sampai 128 karakter.')
       return
     }
     if (newPassword !== confirmationPassword) {
@@ -147,7 +147,7 @@ const ProfileComponents = () => {
             label="Password baru"
             type="password"
             required
-            minLength={12}
+            minLength={6}
             maxLength={128}
             autoComplete="new-password"
             value={newPassword}
@@ -160,7 +160,7 @@ const ProfileComponents = () => {
             label="Konfirmasi password baru"
             type="password"
             required
-            minLength={12}
+            minLength={6}
             maxLength={128}
             autoComplete="new-password"
             value={confirmationPassword}

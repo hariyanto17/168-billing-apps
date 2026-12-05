@@ -8,14 +8,12 @@ konfigurasi meja, tema antarmuka, dan komponen pemilih tanggal.
 - Halaman `/admin/table` hanya menampilkan daftar meja dan tidak ditautkan
   dari sidebar. Pembuatan, perubahan, dan penghapusan meja tidak tersedia
   melalui UI.
-- Batas jumlah meja berasal dari `MAX_TABLE_COUNT` pada Cloud BE. Nilai
-  default adalah 16; nilai selain bilangan bulat positif membuat server gagal
-  memulai agar konfigurasi yang tidak valid tidak diterima.
+- Jumlah relay dan batas jumlah meja menggunakan satu konfigurasi
+  `RELAY_COUNT` pada Cloud dan Local. Nilai default saat ini 16; nilai selain
+  bilangan bulat positif membuat server gagal memulai.
 - Seeder membuat meja bernomor berurutan mulai dari 1 sebanyak nilai
-  `MAX_TABLE_COUNT`. Bootstrap organisasi menjalankan seeder otomatis; untuk
-  cabang yang sudah ada, jalankan `npm run seed:tables` dari `cloud-be/`
-  dengan target database staging yang dikonfirmasi dan ID organisasi, cabang,
-  serta admin bootstrap yang eksplisit.
+  `RELAY_COUNT`. Bootstrap instalasi menjalankan seeder otomatis; tidak
+  diperlukan perintah seed meja terpisah.
 - Seeder idempotent: ID dibuat deterministik per cabang dan nomor meja, jadi
   pengulangan tidak menerbitkan rilis baru jika daftar sudah cocok.
 - Data meja disimpan bersama konfigurasi rilis yang ditandatangani, di kolom
@@ -116,7 +114,8 @@ produk.
 
 ## Environment dan verifikasi
 
-- `cloud-be/.env.example` mendokumentasikan `MAX_TABLE_COUNT=16`.
+- `cloud-be/.env.example` dan `local-be/.env.example` menggunakan
+  `RELAY_COUNT=16`.
 - `cloud-fe/.env.example` saat ini memilih origin API staging
   `https://alvaro-api.planetsinemaid.com`. Untuk pengembangan lokal, gunakan
   origin Cloud BE lokal `http://localhost:4040`. Host staging bukan endpoint

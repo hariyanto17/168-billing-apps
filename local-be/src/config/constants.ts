@@ -1,10 +1,11 @@
 import { existsSync } from "fs";
 import path from "path";
 import env from "dotenv";
+import { resolveRelayCount } from "../../../shared/utils/relayCount";
 
 env.config();
 
-export const RELAY_COUNT = Number(process.env.RELAY_COUNT) || 8;
+export const RELAY_COUNT = resolveRelayCount(process.env.RELAY_COUNT);
 const stateFileCandidates = [
   path.resolve(process.cwd(), "data", "relay-state.json"),
   path.resolve(__dirname, "..", "..", "data", "relay-state.json"),

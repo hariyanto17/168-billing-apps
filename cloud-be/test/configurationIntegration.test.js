@@ -48,7 +48,7 @@ test("Cloud configuration releases are signed, branch-scoped, immutable, and ack
       publishConfigurationRelease,
       seedBranchTables,
     } = require("../dist/cloud-be/src/services/configurationService");
-    const { MAX_TABLE_COUNT } = require("../dist/cloud-be/src/config/constants");
+    const { RELAY_COUNT } = require("../dist/cloud-be/src/config/constants");
     migrationPool = pool;
     await initializeDatabase();
 
@@ -112,10 +112,10 @@ test("Cloud configuration releases are signed, branch-scoped, immutable, and ack
     const seeded = await seedBranchTables(principal, branchId);
     assert.equal(seeded.changed, true);
     assert.equal(seeded.release.version, 2);
-    assert.equal(seeded.release.configuration.tables.length, MAX_TABLE_COUNT);
+    assert.equal(seeded.release.configuration.tables.length, RELAY_COUNT);
     assert.deepEqual(
       seeded.release.configuration.tables.map((table) => table.switch),
-      Array.from({ length: MAX_TABLE_COUNT }, (_, index) => index + 1)
+      Array.from({ length: RELAY_COUNT }, (_, index) => index + 1)
     );
     assert.notEqual(seeded.release.configuration.tables[0].id, "legacy-table-id");
     assert.match(

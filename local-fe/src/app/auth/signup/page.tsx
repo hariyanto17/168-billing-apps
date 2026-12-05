@@ -19,8 +19,8 @@ const Signup = () => {
   const onResetPassword = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setErrorMessage('')
-    if (password.length < 12 || password.length > 128) {
-      setErrorMessage('Password harus terdiri dari 12 sampai 128 karakter.')
+    if (password.length < 6 || password.length > 128) {
+      setErrorMessage('Password harus terdiri dari 6 sampai 128 karakter.')
       return
     }
     if (password !== confirmPassword) {
@@ -83,7 +83,7 @@ const Signup = () => {
           name="password"
           onChange={(event) => setPassword(event.target.value)}
           id="activation-password"
-          minLength={12}
+          minLength={6}
           maxLength={128}
           autoComplete="new-password"
           required
@@ -95,7 +95,7 @@ const Signup = () => {
           name="confirmPassword"
           onChange={(event) => setConfirmPassword(event.target.value)}
           id="activation-password-confirm"
-          minLength={12}
+          minLength={6}
           maxLength={128}
           autoComplete="new-password"
           required

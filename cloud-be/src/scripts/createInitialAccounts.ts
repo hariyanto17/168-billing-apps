@@ -34,9 +34,9 @@ const createInitialAdmin = async (): Promise<void> => {
   }
 
   const password = process.env.CLOUD_BOOTSTRAP_ADMIN_PASSWORD;
-  if (!password || password.length < 12 || password.length > 128) {
+  if (!password || password.length < 6 || password.length > 128) {
     throw new Error(
-      "Set CLOUD_BOOTSTRAP_ADMIN_PASSWORD to a 12-128 character password in a protected environment before creating the Cloud administrator."
+      "Set CLOUD_BOOTSTRAP_ADMIN_PASSWORD to a 6-128 character password in a protected environment before creating the Cloud administrator."
     );
   }
 

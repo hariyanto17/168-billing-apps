@@ -11,8 +11,8 @@ export const validateSignup = (values: SignUpFormValues) => {
     errors.email = 'Format email tidak valid.'
   }
 
-  if (values.password.length < 12 || values.password.length > 128) {
-    errors.password = 'Password harus terdiri dari 12 sampai 128 karakter.'
+  if (values.password.length < 6 || values.password.length > 128) {
+    errors.password = 'Password harus terdiri dari 6 sampai 128 karakter.'
   }
 
   return errors

@@ -28,9 +28,9 @@ const run = async (): Promise<void> => {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw new Error("CLOUD_BOOTSTRAP_ADMIN_EMAIL is invalid.");
   }
-  if (!password || password.length < 12 || password.length > 128) {
+  if (!password || password.length < 6 || password.length > 128) {
     throw new Error(
-      "Set CLOUD_BOOTSTRAP_ADMIN_PASSWORD to a 12-128 character password."
+      "Set CLOUD_BOOTSTRAP_ADMIN_PASSWORD to a 6-128 character password."
     );
   }
   const existing = await prisma.appUser.findUnique({ where: { email } });

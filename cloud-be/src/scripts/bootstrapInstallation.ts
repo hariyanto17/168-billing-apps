@@ -25,8 +25,10 @@ const run = async (): Promise<void> => {
     where: { email },
   });
   if (!admin) {
-    if (!password || password.length < 12 || password.length > 128) {
-      throw new Error("Set a valid CLOUD_BOOTSTRAP_ADMIN_PASSWORD.");
+    if (!password || password.length < 6 || password.length > 128) {
+      throw new Error(
+        "Set CLOUD_BOOTSTRAP_ADMIN_PASSWORD to a 6-128 character password."
+      );
     }
     admin = await prisma.appUser.create({
       data: {
