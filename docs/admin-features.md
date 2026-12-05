@@ -48,6 +48,12 @@ konfigurasi meja, tema antarmuka, dan komponen pemilih tanggal.
 
 ## Laporan keuangan dan analisis
 
+- Menu **Open Bill** menggantikan istilah **Belum Bayar** pada Cloud dan Local.
+  Halamannya tersedia di `/admin/open-bills` dan `/employee/open-bills`.
+  Local BE menyediakan endpoint `/transactions/open-bills`; endpoint lama
+  `/transactions/unpaid` serta halaman `/admin/unpaid` dan
+  `/employee/unpaid` tetap menjadi alias kompatibilitas. Nilai status
+  pembayaran tersimpan (`unpaid`/`partial`/`paid`) tidak diubah.
 - Halaman pemasukan menyediakan pemilih bulan reusable. Bulan berjalan
   mencakup tanggal 1 sampai hari ini, sedangkan bulan yang telah berlalu
   mencakup satu bulan kalender penuh.

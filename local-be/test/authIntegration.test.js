@@ -895,6 +895,15 @@ test(
         }
       );
       assert.equal(forbiddenUnpaid.status, 403);
+      const forbiddenOpenBills = await originalFetch(
+        `${localAuthUrl}/transactions/open-bills`,
+        {
+          headers: {
+            cookie: `local_session=${encodeURIComponent(unauthorizedSession.token)}`,
+          },
+        }
+      );
+      assert.equal(forbiddenOpenBills.status, 403);
       const paymentResponse = await originalFetch(
         `${localAuthUrl}/transactions/${paymentTestTransactionId}/payment`,
         {

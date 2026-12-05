@@ -3,7 +3,10 @@
 import Button from '@/components/button'
 import Input from '@/components/input'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
-import { useActivateMutation, useEnrollDeviceMutation } from '@/lib/redux/api/auth'
+import {
+  useActivateMutation,
+  useEnrollDeviceMutation,
+} from '@/lib/redux/api/auth'
 import { useRouter } from 'next/navigation'
 import { FormEvent, useState } from 'react'
 
@@ -32,18 +35,26 @@ const Signup = () => {
     }
 
     try {
-      const deviceRequestId = sessionStorage.getItem('local-device-enrollment-request-id')
-        || crypto.randomUUID()
-      sessionStorage.setItem('local-device-enrollment-request-id', deviceRequestId)
+      const deviceRequestId =
+        sessionStorage.getItem('local-device-enrollment-request-id') ||
+        crypto.randomUUID()
+      sessionStorage.setItem(
+        'local-device-enrollment-request-id',
+        deviceRequestId
+      )
       await enrollDevice({
         enrollmentCode: deviceEnrollmentCode.trim(),
         label: 'Local cashier backend',
         requestId: deviceRequestId,
       }).unwrap()
 
-      const activationRequestId = sessionStorage.getItem('local-user-activation-request-id')
-        || crypto.randomUUID()
-      sessionStorage.setItem('local-user-activation-request-id', activationRequestId)
+      const activationRequestId =
+        sessionStorage.getItem('local-user-activation-request-id') ||
+        crypto.randomUUID()
+      sessionStorage.setItem(
+        'local-user-activation-request-id',
+        activationRequestId
+      )
       await activate({
         activationToken: activationToken.trim(),
         password,
@@ -53,7 +64,9 @@ const Signup = () => {
       sessionStorage.removeItem('local-user-activation-request-id')
       setPassword('')
       setConfirmPassword('')
-      showSuccessAlert('Akun berhasil diaktifkan. Silakan masuk dengan password baru.')
+      showSuccessAlert(
+        'Akun berhasil diaktifkan. Silakan masuk dengan password baru.'
+      )
       router.push('/auth/signin')
     } catch {
       const message =
@@ -64,7 +77,7 @@ const Signup = () => {
   }
 
   return (
-    <div className="bg-secondary-dark w-full max-w-md rounded-xl p-8 shadow-lg">
+    <div className="bg-secondary-dark/90 w-full max-w-md rounded-2xl border border-cyan-800/40 p-6 shadow-2xl shadow-cyan-950/30 sm:p-8">
       <div className="pb-6 text-center">
         <h1 className="text-accent-silver mb-2 text-3xl font-bold">
           Aktivasi Kasir

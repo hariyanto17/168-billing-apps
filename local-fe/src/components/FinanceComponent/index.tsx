@@ -4,162 +4,118 @@ import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { useGetTransactionsQuery } from '@/lib/redux/api/transactionApi'
 import { RootState } from '@/lib/redux/store'
 import { toYYYYMMDD } from '@/utils/toYYYYMMDD'
+import DateTimePicker from '@/components/ui/DateTimePicker'
 import { useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
+
+const getCurrentMonth = () => {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+}
 
 const FinanceComponent = () => {
   const { currentUser: user } = useSelector((state: RootState) => state.user)
   const router = useRouter()
+  const [selectedMonth, setSelectedMonth] = useState(getCurrentMonth)
+  const now = new Date()
+  const currentMonth = getCurrentMonth()
+  const [selectedYear, selectedMonthNumber] = selectedMonth
+    .split('-')
+    .map(Number)
+  const monthEndDay = new Date(selectedYear, selectedMonthNumber, 0).getDate()
+  const isCurrentMonth = selectedMonth === currentMonth
+  const lastReportDay = isCurrentMonth ? now.getDate() : monthEndDay
+  const queryStartDate = toYYYYMMDD(
+    new Date(selectedYear, selectedMonthNumber - 1, 0)
+  )
+  const reportEndDate = `${selectedMonth}-${String(lastReportDay).padStart(2, '0')}`
+  const monthLabel = new Date(
+    selectedYear,
+    selectedMonthNumber - 1,
+    1
+  ).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })
 
-  // Use RTK Query directly for transactions
-  const { data: paymentsResponse, isLoading, error } = useGetTransactionsQuery({
+  const {
+    currentData: paymentsResponse,
+    isLoading,
+    error,
+  } = useGetTransactionsQuery({
+    startDate: queryStartDate,
+    endDate: reportEndDate,
     userName: user?.role === 'employee' ? user.name : undefined,
   })
 
   useErrorHandler(isLoading, error)
 
-  // State for daily aggregated data
-  const [dailyData, setDailyData] = useState<{
-    [date: string]: {
-      vip1: { tunai: number; qris: number; bb: number }
-      vip2: { tunai: number; qris: number; bb: number }
-      ps: { tunai: number; qris: number; bb: number }
-      total: number
-    }
-  }>({})
-
-  // States for weekly totals
-  const [weeklyTotals, setWeeklyTotals] = useState({
-    vip1Tunai: 0,
-    vip1Qris: 0,
-    vip1Bb: 0,
-    vip2Tunai: 0,
-    vip2Qris: 0,
-    vip2Bb: 0,
-    productTunai: 0,
-    productQris: 0,
-    productBb: 0,
-    grandTotal: 0,
-  })
-
-  useEffect(() => {
-    // Adjust "today" to match the business day logic
-    const now = new Date()
-    if (now.getHours() < 2) {
-      // If it's between 00:00 and 02:00, the business day is still "yesterday"
-      now.setDate(now.getDate() - 1)
-    }
-    const today = now
-    today.setHours(0, 0, 0, 0)
-
-    const oneMonthAgo = new Date(today)
-    oneMonthAgo.setDate(today.getDate() - 29) // Data for today and last 29 days = 30 days
-
-    const aggregatedData: {
-      [date: string]: {
-        vip1: { tunai: number; qris: number; bb: number }
-        vip2: { tunai: number; qris: number; bb: number }
-        ps: { tunai: number; qris: number; bb: number }
+  const { dailyData, monthlyTotals } = useMemo(() => {
+    const aggregatedData: Record<
+      string,
+      {
+        meja: { tunai: number; qris: number }
+        produk: { tunai: number; qris: number }
         total: number
       }
-    } = {}
+    > = {}
 
-    // Initialize weekly totals
     const totals = {
-      vip1Tunai: 0,
-      vip1Qris: 0,
-      vip1Bb: 0,
-      vip2Tunai: 0,
-      vip2Qris: 0,
-      vip2Bb: 0,
-      productTunai: 0,
-      productQris: 0,
-      productBb: 0,
+      mejaTunai: 0,
+      mejaQris: 0,
+      produkTunai: 0,
+      produkQris: 0,
       grandTotal: 0,
     }
 
-    // Initialize data for the last 30 days (including today)
-    for (let i = 0; i < 30; i++) {
-      const date = new Date(oneMonthAgo)
-      date.setDate(oneMonthAgo.getDate() + i)
-      const dateString = toYYYYMMDD(date) // Use helper for consistency
+    for (let day = 1; day <= lastReportDay; day++) {
+      const dateString = toYYYYMMDD(
+        new Date(selectedYear, selectedMonthNumber - 1, day)
+      )
       aggregatedData[dateString] = {
-        vip1: { tunai: 0, qris: 0, bb: 0 },
-        vip2: { tunai: 0, qris: 0, bb: 0 },
-        ps: { tunai: 0, qris: 0, bb: 0 },
+        meja: { tunai: 0, qris: 0 },
+        produk: { tunai: 0, qris: 0 },
         total: 0,
       }
     }
 
-    // Map payments to expected shape and aggregate
-    if (paymentsResponse && paymentsResponse.status === 'success') {
-      const payments = paymentsResponse.data
-      payments.forEach((tx) => {
-        // Convert createdAt to JS Date - API returns ISO string
-        const transactionDate =
-          tx.createdAt instanceof Date
-            ? new Date(tx.createdAt)
-            : new Date(tx.createdAt)
+    if (paymentsResponse?.status === 'success') {
+      paymentsResponse.data.forEach((tx) => {
+        const transactionDate = new Date(tx.endTime)
 
-        // Business day adjustment (before 2 AM = previous day)
-        if (transactionDate.getHours() < 2) {
+        if (transactionDate.getHours() < 4) {
           transactionDate.setDate(transactionDate.getDate() - 1)
         }
         const dateString = toYYYYMMDD(transactionDate)
-        if (aggregatedData[dateString]) {
-          const daily = aggregatedData[dateString]
-          // Use 'location' field from API (vip1, vip2, ps)
-          const transactionLocation = tx.location?.toLowerCase() || 'vip2'
-          const recordedPayments = tx.payments ?? []
-          const paidAmount = recordedPayments.reduce(
-            (sum, payment) => sum + payment.amount,
-            0
-          )
-          const paymentEntries =
-            recordedPayments.length > 0
-              ? [
-                  ...recordedPayments,
-                  ...(tx.paymentStatus !== 'paid' && paidAmount < tx.totalAmount
-                    ? [
-                        {
-                          paymentType: 'bb' as const,
-                          amount: tx.totalAmount - paidAmount,
-                        },
-                      ]
-                    : []),
-                ]
-              : [{ paymentType: tx.paymentType, amount: tx.totalAmount }]
+        const daily = aggregatedData[dateString]
+        if (!daily) return
 
-          for (const payment of paymentEntries) {
-            const amount = payment.amount
-            const paymentType = payment.paymentType
-            if (transactionLocation === 'vip1') {
-              daily.vip1[paymentType] += amount
-              if (paymentType === 'tunai') totals.vip1Tunai += amount
-              else if (paymentType === 'qris') totals.vip1Qris += amount
-              else totals.vip1Bb += amount
-            } else if (transactionLocation === 'vip2') {
-              daily.vip2[paymentType] += amount
-              if (paymentType === 'tunai') totals.vip2Tunai += amount
-              else if (paymentType === 'qris') totals.vip2Qris += amount
-              else totals.vip2Bb += amount
-            } else if (transactionLocation === 'ps') {
-              daily.ps[paymentType] += amount
-              if (paymentType === 'tunai') totals.productTunai += amount
-              else if (paymentType === 'qris') totals.productQris += amount
-              else totals.productBb += amount
-            }
+        const transactionLocation = tx.location?.toLowerCase()
+        const recordedPayments = tx.payments ?? []
+        const paymentEntries =
+          recordedPayments.length > 0
+            ? recordedPayments
+            : [{ paymentType: tx.paymentType, amount: tx.totalAmount }]
+
+        for (const payment of paymentEntries) {
+          const paymentType = payment.paymentType
+          if (paymentType !== 'tunai' && paymentType !== 'qris') continue
+
+          if (transactionLocation === 'ps') {
+            daily.produk[paymentType] += payment.amount
+            if (paymentType === 'tunai') totals.produkTunai += payment.amount
+            else totals.produkQris += payment.amount
+          } else {
+            daily.meja[paymentType] += payment.amount
+            if (paymentType === 'tunai') totals.mejaTunai += payment.amount
+            else totals.mejaQris += payment.amount
           }
-          daily.total += tx.totalAmount
-          totals.grandTotal += tx.totalAmount
+          daily.total += payment.amount
+          totals.grandTotal += payment.amount
         }
       })
     }
 
-    setDailyData(aggregatedData)
-    setWeeklyTotals(totals)
-  }, [paymentsResponse])
+    return { dailyData: aggregatedData, monthlyTotals: totals }
+  }, [lastReportDay, paymentsResponse, selectedMonthNumber, selectedYear])
 
   const handleRowClick = (date: string) => {
     if (user?.role === 'employee') {
@@ -177,6 +133,44 @@ const FinanceComponent = () => {
     return `Rp ${amount.toLocaleString('id-ID')}`
   }
 
+  const incomeSummary = [
+    {
+      label: 'Meja · Tunai',
+      code: 'MT',
+      accent: 'border-cyan-300/15 bg-cyan-300/10 text-cyan-200',
+      value: monthlyTotals.mejaTunai,
+      isOverall: false,
+    },
+    {
+      label: 'Meja · QRIS',
+      code: 'MQ',
+      accent: 'border-blue-300/15 bg-blue-300/10 text-blue-200',
+      value: monthlyTotals.mejaQris,
+      isOverall: false,
+    },
+    {
+      label: 'Produk · Tunai',
+      code: 'PT',
+      accent: 'border-emerald-300/15 bg-emerald-300/10 text-emerald-200',
+      value: monthlyTotals.produkTunai,
+      isOverall: false,
+    },
+    {
+      label: 'Produk · QRIS',
+      code: 'PQ',
+      accent: 'border-sky-300/15 bg-sky-300/10 text-sky-200',
+      value: monthlyTotals.produkQris,
+      isOverall: false,
+    },
+    {
+      label: 'Total Keseluruhan',
+      code: 'Σ',
+      accent: 'border-cyan-200/20 bg-cyan-200/10 text-cyan-100',
+      value: monthlyTotals.grandTotal,
+      isOverall: true,
+    },
+  ]
+
   if (isLoading) {
     return (
       <div className="container mx-auto flex h-screen items-center justify-center py-8">
@@ -189,77 +183,66 @@ const FinanceComponent = () => {
 
   return (
     <div className="container mx-auto py-8">
-      <h1 className="text-accent-silver mb-8 text-center text-4xl font-bold">
-        Data Pemasukan
-      </h1>
-
-      <div className="mb-8 flex flex-wrap gap-6">
-        {weeklyTotals.vip1Tunai > 0 && (
-          <div className="card min-w-[200px] flex-1 p-5 text-center">
-            <p className="mb-2 text-sm text-gray-400">VIP 1 (Tunai) 1 Bulan</p>
-            <p className="text-2xl font-bold text-white">
-              {formatCurrency(weeklyTotals.vip1Tunai)}
-            </p>
-          </div>
-        )}
-        {weeklyTotals.vip1Qris > 0 && (
-          <div className="card min-w-[200px] flex-1 p-5 text-center">
-            <p className="mb-2 text-sm text-gray-400">VIP 1 (QRIS) 1 Bulan</p>
-            <p className="text-2xl font-bold text-white">
-              {formatCurrency(weeklyTotals.vip1Qris)}
-            </p>
-          </div>
-        )}
-        {weeklyTotals.vip2Tunai > 0 && (
-          <div className="card min-w-[200px] flex-1 p-5 text-center">
-            <p className="mb-2 text-sm text-gray-400">VIP 2 (Tunai) 1 Bulan</p>
-            <p className="text-2xl font-bold text-white">
-              {formatCurrency(weeklyTotals.vip2Tunai)}
-            </p>
-          </div>
-        )}
-        {weeklyTotals.vip2Qris > 0 && (
-          <div className="card min-w-[200px] flex-1 p-5 text-center">
-            <p className="mb-2 text-sm text-gray-400">VIP 2 (QRIS) 1 Bulan</p>
-            <p className="text-2xl font-bold text-white">
-              {formatCurrency(weeklyTotals.vip2Qris)}
-            </p>
-          </div>
-        )}
-        {weeklyTotals.productTunai > 0 && (
-          <div className="card min-w-[200px] flex-1 p-5 text-center">
-            <p className="mb-2 text-sm text-gray-400">PS (Tunai) 1 Bulan</p>
-            <p className="text-2xl font-bold text-white">
-              {formatCurrency(weeklyTotals.productTunai)}
-            </p>
-          </div>
-        )}
-        {weeklyTotals.productQris > 0 && (
-          <div className="card min-w-[200px] flex-1 p-5 text-center">
-            <p className="mb-2 text-sm text-gray-400">PS (QRIS) 1 Bulan</p>
-            <p className="text-2xl font-bold text-white">
-              {formatCurrency(weeklyTotals.productQris)}
-            </p>
-          </div>
-        )}
-        {weeklyTotals.productBb > 0 && (
-          <div className="card min-w-[200px] flex-1 p-5 text-center">
-            <p className="mb-2 text-sm text-gray-400">PS (BB) 1 Bulan</p>
-            <p className="text-2xl font-bold text-white">
-              {formatCurrency(weeklyTotals.productBb)}
-            </p>
-          </div>
-        )}
-      </div>
-      <div className="card border-primary-cta mb-8 border-2 p-5 text-center">
-        <p className="mb-2 text-sm text-gray-400">Total Pemasukan 1 Bulan</p>
-        <div className="text-accent-silver text-3xl font-bold">
-          {formatCurrency(weeklyTotals.grandTotal)}
+      <header className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <h1 className="text-accent-silver text-3xl font-bold sm:text-4xl">
+          Data Pemasukan
+        </h1>
+        <div className="w-full sm:w-64 sm:translate-y-1">
+          <DateTimePicker
+            mode="month"
+            value={selectedMonth}
+            maxDate={now}
+            onChange={(value) => {
+              if (value && value <= currentMonth) setSelectedMonth(value)
+            }}
+          />
         </div>
+      </header>
+      <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        {incomeSummary.map(({ label, value, code, accent, isOverall }) => (
+          <article
+            key={label}
+            className={`group relative min-w-0 overflow-hidden rounded-2xl border p-5 text-left shadow-lg transition duration-200 hover:-translate-y-0.5 hover:shadow-xl ${
+              isOverall
+                ? 'border-cyan-300/25 bg-gradient-to-br from-cyan-950 via-slate-900 to-blue-950 shadow-cyan-950/30 hover:border-cyan-200/40'
+                : 'border-white/10 bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950 shadow-black/25 hover:border-cyan-300/25'
+            }`}
+          >
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-12 -right-10 h-28 w-28 rounded-full bg-cyan-300/10 blur-3xl transition group-hover:bg-cyan-300/20"
+            />
+            <div className="relative flex items-center gap-3">
+              <span
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border text-xs font-bold tracking-wide shadow-inner ${accent}`}
+              >
+                {code}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-gray-100">
+                  {label}
+                </p>
+                <p className="mt-0.5 text-xs text-gray-400">
+                  Pemasukan bulanan
+                </p>
+              </div>
+            </div>
+            <p
+              className={`relative mt-5 truncate font-bold tracking-tight ${
+                isOverall ? 'text-2xl text-white' : 'text-xl text-gray-100'
+              }`}
+            >
+              {formatCurrency(value)}
+            </p>
+            <p className="relative mt-1 text-xs text-gray-400 capitalize">
+              {monthLabel}
+            </p>
+          </article>
+        ))}
       </div>
 
       <h2 className="mb-6 text-2xl font-bold text-gray-200">
-        Pemasukan 1 Bulan Terakhir
+        Pemasukan {monthLabel}
       </h2>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -273,81 +256,92 @@ const FinanceComponent = () => {
           return (
             <div
               key={dateString}
+              role="button"
+              tabIndex={0}
               onClick={() => handleRowClick(dateString)}
-              className="card hover:border-primary-cta cursor-pointer border border-gray-700 p-6 transition-all duration-150 hover:shadow-lg"
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault()
+                  handleRowClick(dateString)
+                }
+              }}
+              className="group relative cursor-pointer overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950 p-5 shadow-lg shadow-black/25 transition duration-200 hover:-translate-y-0.5 hover:border-cyan-300/25 hover:shadow-xl hover:shadow-cyan-950/25 focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:outline-none"
             >
-              <div className="mb-4 border-b border-gray-700 pb-4">
-                <h3 className="text-accent-silver text-lg font-bold">
-                  {displayDate}
-                </h3>
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-14 -right-10 h-32 w-32 rounded-full bg-cyan-300/10 blur-3xl transition group-hover:bg-cyan-300/20"
+              />
+              <div className="relative mb-4 flex items-center justify-between border-b border-white/10 pb-4">
+                <div>
+                  <p className="text-[10px] font-semibold tracking-[0.2em] text-cyan-300/70 uppercase">
+                    Ringkasan harian
+                  </p>
+                  <h3 className="mt-1 text-lg font-bold text-white">
+                    {displayDate}
+                  </h3>
+                </div>
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-cyan-200 transition group-hover:border-cyan-200/20 group-hover:bg-cyan-300/10">
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    className="h-4 w-4"
+                  >
+                    <path
+                      d="M4 10h12m-5-5 5 5-5 5"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </span>
               </div>
 
-              <div className="space-y-3">
+              <div className="relative divide-y divide-white/[0.06]">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-400">VIP 1 (Tunai)</span>
-                  <span className="text-gray-200">
-                    {formatCurrency(data.vip1.tunai)}
+                  <span className="py-2 text-sm text-gray-400">
+                    Meja (Tunai)
+                  </span>
+                  <span className="py-2 text-sm font-medium text-gray-200">
+                    {formatCurrency(data.meja.tunai)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-400">VIP 1 (QRIS)</span>
-                  <span className="text-gray-200">
-                    {formatCurrency(data.vip1.qris)}
+                  <span className="py-2 text-sm text-gray-400">
+                    Meja (QRIS)
+                  </span>
+                  <span className="py-2 text-sm font-medium text-gray-200">
+                    {formatCurrency(data.meja.qris)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-400">VIP 1 (BB)</span>
-                  <span className="text-gray-200">
-                    {formatCurrency(data.vip1.bb)}
+                  <span className="py-2 text-sm text-gray-400">
+                    Produk (Tunai)
+                  </span>
+                  <span className="py-2 text-sm font-medium text-gray-200">
+                    {formatCurrency(data.produk.tunai)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-400">VIP 2 (Tunai)</span>
-                  <span className="text-gray-200">
-                    {formatCurrency(data.vip2.tunai)}
+                  <span className="py-2 text-sm text-gray-400">
+                    Produk (QRIS)
                   </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-400">VIP 2 (QRIS)</span>
-                  <span className="text-gray-200">
-                    {formatCurrency(data.vip2.qris)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-400">VIP 2 (BB)</span>
-                  <span className="text-gray-200">
-                    {formatCurrency(data.vip2.bb)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-400">PS (Tunai)</span>
-                  <span className="text-gray-200">
-                    {formatCurrency(data.ps.tunai)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-400">PS (QRIS)</span>
-                  <span className="text-gray-200">
-                    {formatCurrency(data.ps.qris)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-400">PS (BB)</span>
-                  <span className="text-gray-200">
-                    {formatCurrency(data.ps.bb)}
+                  <span className="py-2 text-sm font-medium text-gray-200">
+                    {formatCurrency(data.produk.qris)}
                   </span>
                 </div>
               </div>
 
-              <div className="mt-4 border-t border-gray-700 pt-4">
+              <div className="relative mt-3 flex items-center justify-between gap-3 rounded-xl border border-cyan-200/10 bg-cyan-300/[0.06] px-3 py-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold text-gray-300">
-                    Total Harian
-                  </span>
-                  <span className="text-accent-silver text-lg font-extrabold">
-                    {formatCurrency(data.total)}
+                  <span className="text-sm font-semibold text-cyan-100">
+                    Total harian
                   </span>
                 </div>
+                <span className="text-lg font-extrabold whitespace-nowrap text-white">
+                  {formatCurrency(data.total)}
+                </span>
               </div>
             </div>
           )

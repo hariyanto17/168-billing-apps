@@ -5,7 +5,7 @@ const navItems = [
   { name: 'Home', href: '/employee/home' },
   { name: 'Keuangan', href: '/employee/finance' },
   { name: 'Reservasi', href: '/employee/reservation' },
-  { name: 'Belum Bayar', href: '/employee/unpaid' },
+  { name: 'Open Bill', href: '/employee/open-bills' },
   { name: 'Profile', href: '/employee/profile' },
 ]
 

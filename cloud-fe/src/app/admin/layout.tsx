@@ -12,7 +12,7 @@ const navItems = [
   { name: 'Harga', href: '/admin/pricingTier' },
   { name: 'analisis', href: '/admin/analysis' },
   { name: 'Promo', href: '/admin/promo' },
-  { name: 'Belum Bayar', href: '/admin/unpaid' },
+  { name: 'Open Bill', href: '/admin/open-bills' },
   { name: 'Kategori Produk', href: '/admin/product-category' },
   { name: 'Produk', href: '/admin/product' },
   { name: 'Profile', href: '/admin/profile' },

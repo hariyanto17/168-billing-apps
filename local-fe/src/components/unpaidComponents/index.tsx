@@ -8,19 +8,19 @@ import Input from '@/components/input'
 import PaymentOption from '@/components/paymentOption'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
 import {
-  useGetUnpaidTransactionsQuery,
+  useGetOpenBillTransactionsQuery,
   useUpdateTransactionPaymentMutation,
   useProcessSplitPaymentMutation,
 } from '@/lib/redux/api/transactionApi'
 import { Transaction } from '@shared-types/transaction'
 
-type UnpaidTransaction = Transaction
+type OpenBillTransaction = Transaction
 
-const UnpaidCard = ({
+const OpenBillCard = ({
   transaction,
   onSuccess,
 }: {
-  transaction: UnpaidTransaction
+  transaction: OpenBillTransaction
   onSuccess: (id: string) => void
 }) => {
   const { showErrorAlert, showSuccessAlert } = useAppDispatch()
@@ -339,22 +339,21 @@ const UnpaidCard = ({
   )
 }
 
-const Unpaid = () => {
+const OpenBills = () => {
   const [searchCustomer, setSearchCustomer] = useState('')
 
-  // Fetch unpaid transactions from API
+  // Fetch open bills from Local BE.
   const {
     data: transactionsData,
     isLoading,
     refetch,
-  } = useGetUnpaidTransactionsQuery()
+  } = useGetOpenBillTransactionsQuery()
 
-  // Handle the response properly - check for success status
-  const transactions: UnpaidTransaction[] =
+  const transactions: OpenBillTransaction[] =
     transactionsData && 'data' in transactionsData ? transactionsData.data : []
 
   const handlePaymentSuccess = (_transactionId: string) => {
-    // Refetch the unpaid transactions after successful payment
+    // Refetch the open bills after successful payment.
     refetch()
   }
 
@@ -380,7 +379,7 @@ const Unpaid = () => {
       acc[date].push(transaction)
       return acc
     },
-    {} as Record<string, UnpaidTransaction[]>
+    {} as Record<string, OpenBillTransaction[]>
   )
 
   const sortedDates = Object.keys(groupedByDate).sort((a, b) => {
@@ -392,13 +391,14 @@ const Unpaid = () => {
   if (isLoading) {
     return (
       <div className="container mx-auto py-4 text-center text-white">
-        Memuat data transaksi belum bayar...
+        Memuat Open Bill...
       </div>
     )
   }
 
   return (
     <div className="container mx-auto py-4">
+      <h1 className="mb-5 text-2xl font-bold text-white">Open Bill</h1>
       <Input
         placeholder="Cari Nama Customer"
         value={searchCustomer}
@@ -410,7 +410,7 @@ const Unpaid = () => {
           <h2 className="mb-4 text-lg font-semibold text-white">{date}</h2>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {groupedByDate[date].map((transaction) => (
-              <UnpaidCard
+              <OpenBillCard
                 key={transaction.id}
                 transaction={transaction}
                 onSuccess={handlePaymentSuccess}
@@ -421,13 +421,13 @@ const Unpaid = () => {
       ))}
       {transactions.length === 0 && (
         <div className="col-span-full text-center text-gray-400">
-          Tidak ada transaksi belum bayar.
+          Tidak ada Open Bill.
         </div>
       )}
     </div>
   )
 }
 
-export type { UnpaidTransaction as UnpaidTransaction }
+export type { OpenBillTransaction }
 
-export default Unpaid
+export default OpenBills

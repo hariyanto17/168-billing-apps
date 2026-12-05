@@ -47,9 +47,9 @@ export const transactionApi = createApi({
       providesTags: (result, error, id) => [{ type: 'Transaction', id }],
     }),
 
-    // Get unpaid transactions (paymentType = 'bb')
-    getUnpaidTransactions: builder.query<ApiResponse<Transaction[]>, void>({
-      query: () => '/transactions/unpaid',
+    // Get open bills (persisted with the legacy unpaid payment status).
+    getOpenBillTransactions: builder.query<ApiResponse<Transaction[]>, void>({
+      query: () => '/transactions/open-bills',
       providesTags: ['Transaction'],
     }),
 
@@ -97,7 +97,7 @@ export const transactionApi = createApi({
 export const {
   useGetTransactionsQuery,
   useGetTransactionByIdQuery,
-  useGetUnpaidTransactionsQuery,
+  useGetOpenBillTransactionsQuery,
   useGetUnsyncedTransactionsQuery,
   useUpdateTransactionPaymentMutation,
   useProcessSplitPaymentMutation,

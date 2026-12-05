@@ -470,13 +470,13 @@ export const getCloudSalesReport = async (
     },
   });
   let grossSalesCents = 0;
-  let unpaidCount = 0;
-  let unpaidAmountCents = 0;
+  let openBillCount = 0;
+  let openBillAmountCents = 0;
   const transactions = rows.map((row) => {
     const totalAmountCents = Math.round(row.totalAmount.mul(100).toNumber());
     grossSalesCents += totalAmountCents;
     if (row.paymentStatus === "unpaid" || row.paymentStatus === "partial") {
-      unpaidCount += 1;
+      openBillCount += 1;
       if (!Array.isArray(row.payments)) {
         throw new Error("Stored transaction contains invalid payment data.");
       }
@@ -492,7 +492,7 @@ export const getCloudSalesReport = async (
         }
         return sum + Math.round(payment.amount * 100);
       }, 0);
-      unpaidAmountCents += Math.max(0, totalAmountCents - paidAmountCents);
+      openBillAmountCents += Math.max(0, totalAmountCents - paidAmountCents);
     }
     return {
       id: row.transactionId,
@@ -520,8 +520,10 @@ export const getCloudSalesReport = async (
     summary: {
       transactionCount: rows.length,
       grossSales: grossSalesCents / 100,
-      unpaidCount,
-      unpaidAmount: unpaidAmountCents / 100,
+      openBillCount,
+      openBillAmount: openBillAmountCents / 100,
+      unpaidCount: openBillCount,
+      unpaidAmount: openBillAmountCents / 100,
     },
     from: from.toISOString(),
     to: to.toISOString(),

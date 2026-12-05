@@ -37,10 +37,10 @@ export default function RootLayout({
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <meta name="apple-mobile-web-app-title" content="Alvaro Billiard" />
         <link rel="apple-touch-icon" href="/icon-192x192.png" />
-        <meta name="theme-color" content="#8B5CF6" />
+        <meta name="theme-color" content="#071426" />
       </head>
       <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
+        className={`${geistSans.variable} ${geistMono.variable} blue-cyan-theme antialiased`}
       >
         <ReduxProvider>
           <Alert />

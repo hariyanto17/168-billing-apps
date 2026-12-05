@@ -19,7 +19,7 @@ const hourlyAmount = (runningTimeSeconds, hourlyRate = 45000) =>
     runningTimeSeconds,
     hourlyRate,
     [{ ...pricingTiers[0], price: hourlyRate }],
-    startTimeMs
+    startTimeMs,
   ).amount;
 
 test("preserves existing hourly billing at duration boundaries", async (t) => {
@@ -59,14 +59,26 @@ test("promotional pricing stays fixed regardless of elapsed duration", () => {
   const promos = [{ id: "promo-1", name: "Promo", price: 27500 }];
 
   assert.equal(
-    calculateCurrentPayment("promo-1", promos, 60, 45000, pricingTiers, startTimeMs)
-      .amount,
-    27500
+    calculateCurrentPayment(
+      "promo-1",
+      promos,
+      60,
+      45000,
+      pricingTiers,
+      startTimeMs,
+    ).amount,
+    27500,
   );
   assert.equal(
-    calculateCurrentPayment("promo-1", promos, 24 * 60 * 60, 45000, pricingTiers, startTimeMs)
-      .amount,
-    27500
+    calculateCurrentPayment(
+      "promo-1",
+      promos,
+      24 * 60 * 60,
+      45000,
+      pricingTiers,
+      startTimeMs,
+    ).amount,
+    27500,
   );
 });
 
@@ -80,9 +92,9 @@ test("keeps the existing promoId fallback when selectedPromoId is cleared", () =
         promoId: "promo-1",
         selectedPromoId: null,
       },
-      24 * 60 * 60
+      24 * 60 * 60,
     ).amount,
-    27500
+    27500,
   );
 });
 
@@ -101,9 +113,26 @@ test("chooses the Makassar tariff at session start and keeps it across boundarie
       2 * 60 * 60,
       60000,
       tiers,
-      startAtMakassar1930
+      startAtMakassar1930,
     ).amount,
-    90000
+    90000,
+  );
+});
+
+test("uses a table-specific hourly override instead of the branch default", () => {
+  const startTime = new Date(Date.UTC(2025, 0, 1, 2));
+  const branchDefault = [{ from: "00:00", to: "23:59", price: 50000 }];
+  const tableOverride = [{ from: "00:00", to: "23:59", price: 70000 }];
+
+  assert.equal(
+    calculateFinalPayment({ startTime, pricingTiers: branchDefault }, 60 * 60)
+      .amount,
+    50000,
+  );
+  assert.equal(
+    calculateFinalPayment({ startTime, pricingTiers: tableOverride }, 60 * 60)
+      .amount,
+    70000,
   );
 });
 
@@ -115,6 +144,6 @@ test("accepts the Unix epoch as an explicit session start", () => {
 
   assert.equal(
     calculateCurrentPayment(null, [], 60 * 60, 60000, tiers, 0).amount,
-    45000
+    45000,
   );
 });

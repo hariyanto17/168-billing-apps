@@ -7,16 +7,21 @@ interface AuthLayoutProps {
 
 export default function AuthLayout({ children }: AuthLayoutProps) {
   return (
-    <div className="bg-primary-dark relative h-dvh max-h-dvh w-full max-w-dvw">
-      <div className="absolute flex h-full w-full items-center justify-center xl:justify-evenly">
-        <div className="min-w-80 rounded-4xl bg-gray-900">{children}</div>
-        <div className="hidden min-w-72 xl:inline">
+    <div className="bg-primary-dark relative flex min-h-dvh w-full items-center justify-center overflow-hidden px-4 py-8">
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="absolute -top-36 left-1/4 h-96 w-96 rounded-full bg-blue-500/10 blur-3xl" />
+        <div className="absolute -right-32 -bottom-36 h-96 w-96 rounded-full bg-cyan-400/10 blur-3xl" />
+      </div>
+      <div className="relative z-10 flex w-full max-w-6xl items-center justify-center gap-16 xl:justify-between">
+        <div className="w-full max-w-md">{children}</div>
+        <div className="hidden max-w-xl flex-1 xl:block">
           <div className="mb-4 flex items-center justify-center">
             <Image
               src="/images/app-logo.png"
               alt="logo"
               width={360}
               height={360}
+              className="drop-shadow-[0_16px_40px_rgba(34,211,238,0.12)]"
             />
           </div>
         </div>

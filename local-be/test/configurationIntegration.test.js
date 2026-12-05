@@ -13,7 +13,7 @@ const { canonicalJson } = require("../dist/shared/utils/canonicalJson");
 const expectedDatabase = "api_relay_local_auth_test";
 if (process.env.PGDATABASE !== expectedDatabase) {
   throw new Error(
-    `Refusing Local configuration tests outside ${expectedDatabase}.`
+    `Refusing Local configuration tests outside ${expectedDatabase}.`,
   );
 }
 
@@ -40,7 +40,7 @@ test("Local configuration applies atomically without changing active billing sna
     "PGOPTIONS",
   ];
   const originalEnvironment = Object.fromEntries(
-    envKeys.map((key) => [key, process.env[key]])
+    envKeys.map((key) => [key, process.env[key]]),
   );
   let migrationPool;
   let testPrisma;
@@ -48,16 +48,20 @@ test("Local configuration applies atomically without changing active billing sna
   try {
     await adminPool.query(`CREATE SCHEMA ${schema}`);
     schemaCreated = true;
-    await adminPool.query(`GRANT USAGE, CREATE ON SCHEMA ${schema} TO api_relay_app`);
+    await adminPool.query(
+      `GRANT USAGE, CREATE ON SCHEMA ${schema} TO api_relay_app`,
+    );
     process.env.PGSCHEMA = schema;
     process.env.PGOPTIONS = `-c search_path=${schema},public`;
     require("./helpers/deployPrismaTestSchema").deployPrismaTestSchema(
       expectedDatabase,
-      schema
+      schema,
     );
     const pool = makePool();
     ({ prisma: testPrisma } = require("../dist/local-be/src/db/prisma"));
-    const { initializeDatabase } = require("../dist/local-be/src/db/initializeDatabase");
+    const {
+      initializeDatabase,
+    } = require("../dist/local-be/src/db/initializeDatabase");
     const {
       getActiveConfiguration,
       verifyConfigurationRelease,
@@ -72,29 +76,29 @@ test("Local configuration applies atomically without changing active billing sna
     const sessionId = randomUUID();
     await pool.query(
       "INSERT INTO organizations (id, name) VALUES ($1, 'Config test organization')",
-      [organizationId]
+      [organizationId],
     );
     await pool.query(
       `INSERT INTO branches (id, organization_id, code, name, business_timezone)
        VALUES ($1, $2, 'local-config', 'Local config branch', 'Asia/Makassar')`,
-      [branchId, organizationId]
+      [branchId, organizationId],
     );
     await pool.query(
       `INSERT INTO cashier_devices (id, branch_id, label, status)
        VALUES ($1, $2, 'Config test device', 'active')`,
-      [deviceId, branchId]
+      [deviceId, branchId],
     );
     await pool.query(
       `INSERT INTO sync_nodes (id, branch_id, status, cashier_device_id)
        VALUES ($1, $2, 'active', $3)`,
-      [syncNodeId, branchId, deviceId]
+      [syncNodeId, branchId, deviceId],
     );
     await pool.query(
       `UPDATE local_installation
        SET organization_id = $1, branch_id = $2, device_id = $3,
            sync_node_id = $4, enrollment_status = 'active'
        WHERE id = 1`,
-      [organizationId, branchId, deviceId, syncNodeId]
+      [organizationId, branchId, deviceId, syncNodeId],
     );
     const devicePair = generateKeyPairSync("rsa", {
       modulusLength: 2048,
@@ -106,7 +110,7 @@ test("Local configuration applies atomically without changing active billing sna
     const deviceCipher = createCipheriv(
       "aes-256-gcm",
       deviceEncryptionKey,
-      deviceIv
+      deviceIv,
     );
     const encryptedDeviceKey = Buffer.concat([
       deviceCipher.update(devicePair.privateKey, "utf8"),
@@ -120,7 +124,7 @@ test("Local configuration applies atomically without changing active billing sna
     await pool.query(
       `UPDATE local_installation
        SET device_private_key_ciphertext = $1 WHERE id = 1`,
-      [encryptedDevicePrivateKey]
+      [encryptedDevicePrivateKey],
     );
     process.env.LOCAL_DEVICE_ENCRYPTION_KEY =
       deviceEncryptionKey.toString("base64");
@@ -136,7 +140,7 @@ test("Local configuration applies atomically without changing active billing sna
          billing_rule_snapshot, started_at
        ) VALUES ($1, 'config-test-table', 1, 'vip2', 'active', 'cashier',
                  'customer', 'tunai', 'now', $2, '{}', NOW())`,
-      [sessionId, JSON.stringify(originalSnapshot)]
+      [sessionId, JSON.stringify(originalSnapshot)],
     );
 
     const pair = generateKeyPairSync("rsa", {
@@ -145,7 +149,7 @@ test("Local configuration applies atomically without changing active billing sna
       privateKeyEncoding: { type: "pkcs8", format: "pem" },
     });
     process.env.CLOUD_AUTH_SIGNING_PUBLIC_KEY_BASE64 = Buffer.from(
-      pair.publicKey
+      pair.publicKey,
     ).toString("base64");
     const configuration = {
       pricingTiers: [{ from: "10:00", to: "22:00", price: 15000 }],
@@ -171,7 +175,7 @@ test("Local configuration applies atomically without changing active billing sna
       signature: sign(
         "RSA-SHA256",
         Buffer.from(canonicalJson(metadata)),
-        pair.privateKey
+        pair.privateKey,
       ).toString("base64url"),
       configuration,
     };
@@ -207,7 +211,9 @@ test("Local configuration applies atomically without changing active billing sna
       });
     };
     const verified = verifyConfigurationRelease(release);
-    const { synchronizeConfiguration } = require("../dist/local-be/src/services/configurationSync");
+    const {
+      synchronizeConfiguration,
+    } = require("../dist/local-be/src/services/configurationSync");
     await synchronizeConfiguration();
     await synchronizeConfiguration();
 
@@ -218,9 +224,12 @@ test("Local configuration applies atomically without changing active billing sna
     assert.deepEqual(active.configuration, configuration);
     const unchangedSession = await pool.query(
       "SELECT pricing_snapshot FROM billing_sessions WHERE id = $1",
-      [sessionId]
+      [sessionId],
     );
-    assert.deepEqual(unchangedSession.rows[0].pricing_snapshot, originalSnapshot);
+    assert.deepEqual(
+      unchangedSession.rows[0].pricing_snapshot,
+      originalSnapshot,
+    );
     await assert.rejects(
       Promise.resolve().then(() =>
         verifyConfigurationRelease({
@@ -229,9 +238,9 @@ test("Local configuration applies atomically without changing active billing sna
             pricingTiers: [{ from: "10:00", to: "22:00", price: 1 }],
             promos: [],
           },
-        })
+        }),
       ),
-      /payload digest does not match/
+      /payload digest does not match/,
     );
 
     const tablePricing = [{ from: "10:00", to: "22:00", price: 70000 }];
@@ -263,7 +272,7 @@ test("Local configuration applies atomically without changing active billing sna
       signature: sign(
         "RSA-SHA256",
         Buffer.from(canonicalJson(tableReleaseMetadata)),
-        pair.privateKey
+        pair.privateKey,
       ).toString("base64url"),
       configuration: tableConfiguration,
     };
@@ -273,11 +282,40 @@ test("Local configuration applies atomically without changing active billing sna
     assert.equal(activeWithTablePricing.version, 2);
     assert.deepEqual(
       activeWithTablePricing.configuration.tables[0].pricingTiers,
-      tablePricing
+      tablePricing,
     );
     assert.deepEqual(
       activeWithTablePricing.configuration.tables[1].pricingTiers,
-      undefined
+      undefined,
+    );
+
+    const invalidTableConfiguration = {
+      ...tableConfiguration,
+      tables: [
+        { id: "local-table-1", name: "Meja 1", switch: 1 },
+        { id: "local-table-2", name: "Meja 2", switch: 3 },
+      ],
+    };
+    const invalidTableMetadata = {
+      ...tableReleaseMetadata,
+      releaseId: randomUUID(),
+      version: 3,
+      payloadSha256: createHash("sha256")
+        .update(canonicalJson(invalidTableConfiguration))
+        .digest("hex"),
+    };
+    const invalidTableRelease = {
+      ...invalidTableMetadata,
+      signature: sign(
+        "RSA-SHA256",
+        Buffer.from(canonicalJson(invalidTableMetadata)),
+        pair.privateKey,
+      ).toString("base64url"),
+      configuration: invalidTableConfiguration,
+    };
+    assert.throws(
+      () => verifyConfigurationRelease(invalidTableRelease),
+      /unique and run sequentially/,
     );
   } finally {
     global.fetch = originalFetch;

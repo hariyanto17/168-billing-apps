@@ -69,7 +69,7 @@ const buildReportUrl = (
 const transformTransactions = (
   response: SalesReportEnvelope,
   query?: CloudTransactionQuery | void,
-  unpaidOnly = false
+  openBillsOnly = false
 ): ApiResponseSuccess<Transaction[]> => {
   const params = query || {}
   const transactions = response.data.transactions
@@ -95,7 +95,7 @@ const transformTransactions = (
     )
     .filter(
       (transaction) =>
-        !unpaidOnly ||
+        !openBillsOnly ||
         transaction.paymentStatus === 'unpaid' ||
         transaction.paymentStatus === 'partial'
     )
@@ -123,7 +123,7 @@ export const transactionApi = createApi({
         transformTransactions(response, query),
       providesTags: ['Transaction'],
     }),
-    getUnpaidTransactions: builder.query<
+    getOpenBillTransactions: builder.query<
       ApiResponseSuccess<Transaction[]>,
       { branchId?: string } | void
     >({
@@ -148,5 +148,5 @@ export const transactionApi = createApi({
 
 export const {
   useGetTransactionsQuery,
-  useGetUnpaidTransactionsQuery,
+  useGetOpenBillTransactionsQuery,
 } = transactionApi

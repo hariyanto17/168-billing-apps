@@ -344,7 +344,7 @@ const runPaymentMutation = async (
       if (transaction.paymentStatus !== "paid" && dueCents <= 0) {
         throw new TransactionRouteError(
           "PAYMENT_STATE_INVALID",
-          "The unpaid transaction has no remaining balance.",
+          "The open-bill transaction has no remaining balance.",
           409
         );
       }
@@ -459,7 +459,7 @@ router.get(
 );
 
 router.get(
-  "/transactions/unpaid",
+  ["/transactions/open-bills", "/transactions/unpaid"],
   requireLocalAuth,
   async (request: Request, response: Response) => {
     try {
@@ -484,7 +484,7 @@ router.get(
       });
       response.json({
         status: "success",
-        message: "Unpaid Local transactions loaded.",
+        message: "Local open-bill transactions loaded.",
         data: rows,
         meta: {},
       });

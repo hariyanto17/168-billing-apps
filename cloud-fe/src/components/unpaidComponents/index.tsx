@@ -1,12 +1,12 @@
 'use client'
 
 import Input from '@/components/input'
-import { useGetUnpaidTransactionsQuery } from '@/lib/redux/api/transactionApi'
+import { useGetOpenBillTransactionsQuery } from '@/lib/redux/api/transactionApi'
 import { useGetBranchesQuery } from '@/lib/redux/api/usersApi'
 import { Transaction } from '@shared-types/transaction'
 import { useEffect, useMemo, useState } from 'react'
 
-const Unpaid = () => {
+const OpenBills = () => {
   const [branchId, setBranchId] = useState('')
   const [searchCustomer, setSearchCustomer] = useState('')
   const {
@@ -19,7 +19,7 @@ const Unpaid = () => {
     data: transactionsResponse,
     isLoading,
     isError,
-  } = useGetUnpaidTransactionsQuery(
+  } = useGetOpenBillTransactionsQuery(
     { branchId: reportBranchId },
     { skip: !reportBranchId }
   )
@@ -65,14 +65,14 @@ const Unpaid = () => {
   if (branchesLoading || isLoading) {
     return (
       <div className="container mx-auto py-4 text-center text-white">
-        Memuat transaksi belum lunas...
+        Memuat Open Bill...
       </div>
     )
   }
   if (isError || branchesError) {
     return (
       <div className="container mx-auto py-4 text-center text-red-300">
-        Gagal memuat laporan transaksi belum lunas.
+        Gagal memuat laporan Open Bill.
       </div>
     )
   }
@@ -80,7 +80,7 @@ const Unpaid = () => {
   return (
     <div className="container mx-auto space-y-6 py-4">
       <h1 className="text-accent-silver text-2xl font-bold">
-        Rekonsiliasi Belum Lunas
+        Open Bill
       </h1>
       <p className="text-sm text-gray-400">
         Laporan Cloud bersifat baca-saja. Pembayaran tetap dicatat di Local BE
@@ -116,7 +116,10 @@ const Unpaid = () => {
                     Meja #{transaction.switch}
                   </p>
                   <p className="text-sm text-gray-400">
-                    Kasir: {transaction.cashierName} · Status: {transaction.paymentStatus}
+                    Kasir: {transaction.cashierName} · Status:{' '}
+                    {transaction.paymentStatus === 'partial'
+                      ? 'Pembayaran sebagian'
+                      : 'Open Bill'}
                   </p>
                   <p className="mt-3 text-sm">
                     Tagihan: Rp {transaction.totalAmount.toLocaleString('id-ID')}
@@ -135,11 +138,11 @@ const Unpaid = () => {
       ))}
       {!filteredTransactions.length && (
         <p className="text-center text-gray-400">
-          Tidak ada transaksi belum lunas dalam 365 hari terakhir.
+          Tidak ada Open Bill dalam 365 hari terakhir.
         </p>
       )}
     </div>
   )
 }
 
-export default Unpaid
+export default OpenBills

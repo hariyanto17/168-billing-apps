@@ -1,7 +1,7 @@
-import Unpaid from '@/components/unpaidComponents'
+import { redirect } from 'next/navigation'
 
-const page = () => {
-  return <Unpaid />
+const UnpaidCompatibilityRoute = () => {
+  redirect('/employee/open-bills')
 }
 
-export default page
+export default UnpaidCompatibilityRoute

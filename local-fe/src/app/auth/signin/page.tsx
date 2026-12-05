@@ -53,9 +53,9 @@ const SignIn = () => {
       }
     } catch (error: any) {
       const message = errorMessage(error)
-      if(typeof message === 'object' && 'message' in message) {
+      if (typeof message === 'object' && 'message' in message) {
         showErrorAlert(message.title, message.message)
-      }else {
+      } else {
         showErrorAlert(message)
       }
       setErrors((prev) => ({
@@ -66,8 +66,8 @@ const SignIn = () => {
   }
 
   return (
-    <div className="">
-      <div className="bg-secondary-dark rounded-xl p-8 shadow-lg">
+    <div>
+      <div className="bg-secondary-dark/90 rounded-2xl border border-cyan-800/40 p-6 shadow-2xl shadow-cyan-950/30 sm:p-8">
         <div className="pb-6 text-center">
           <h1 className="text-accent-silver mb-2 text-3xl font-bold">
             Sign In
