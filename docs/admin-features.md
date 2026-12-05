@@ -5,8 +5,9 @@ konfigurasi meja, tema antarmuka, dan komponen pemilih tanggal.
 
 ## Konfigurasi meja
 
-- Halaman `/admin/table` hanya menampilkan daftar meja. Pembuatan, perubahan,
-  dan penghapusan meja tidak tersedia melalui UI.
+- Halaman `/admin/table` hanya menampilkan daftar meja dan tidak ditautkan
+  dari sidebar. Pembuatan, perubahan, dan penghapusan meja tidak tersedia
+  melalui UI.
 - Batas jumlah meja berasal dari `MAX_TABLE_COUNT` pada Cloud BE. Nilai
   default adalah 16; nilai selain bilangan bulat positif membuat server gagal
   memulai agar konfigurasi yang tidak valid tidak diterima.

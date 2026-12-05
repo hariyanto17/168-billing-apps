@@ -9,7 +9,6 @@ import { useSelector } from 'react-redux'
 const navItems = [
   { name: 'Keuangan', href: '/admin/finance' },
   { name: 'User Management', href: '/admin/users' },
-  { name: 'Pengaturan Meja', href: '/admin/table' },
   { name: 'Harga', href: '/admin/pricingTier' },
   { name: 'analisis', href: '/admin/analysis' },
   { name: 'Promo', href: '/admin/promo' },
