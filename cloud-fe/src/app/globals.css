@@ -248,7 +248,8 @@ input[type='radio'] {
   padding-left: 1rem;
 }
 
-.blue-cyan-theme :is(input:not([type='checkbox']):not([type='radio']), textarea, select) {
+.blue-cyan-theme
+  :is(input:not([type='checkbox']):not([type='radio']), textarea, select) {
   border-color: #28506e;
   background-color: #0a1e34;
   color: #e6f4ff;
@@ -258,6 +259,14 @@ input[type='radio'] {
   border-color: var(--admin-accent);
   outline: 2px solid rgba(34, 211, 238, 0.22);
   outline-offset: 1px;
+}
+
+.blue-cyan-theme .auth-input-field:focus {
+  outline: none;
+}
+
+.blue-cyan-theme .auth-input-wrapper:focus-within {
+  border-color: var(--admin-accent);
 }
 
 .blue-cyan-theme input[type='checkbox'],

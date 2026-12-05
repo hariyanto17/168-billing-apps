@@ -220,6 +220,22 @@ const DateTimePicker = ({
     return Boolean((minimum && date < minimum) || (maximum && date > maximum))
   }
 
+  const isMonthDisabled = (month: number) => {
+    const monthStart = new Date(currentYear, month, 1)
+    const monthEnd = new Date(currentYear, month + 1, 0)
+    const minimumMonth = minDate
+      ? new Date(minDate.getFullYear(), minDate.getMonth(), 1)
+      : undefined
+    const maximumMonth = maxDate
+      ? new Date(maxDate.getFullYear(), maxDate.getMonth(), 1)
+      : undefined
+
+    return Boolean(
+      (minimumMonth && monthEnd < minimumMonth) ||
+        (maximumMonth && monthStart > maximumMonth)
+    )
+  }
+
   const handleConfirm = () => {
     if (mode === 'time') {
       onChange(`${pad(selectedHours)}:${pad(selectedMinutes)}`)
@@ -323,6 +339,7 @@ const DateTimePicker = ({
               <button
                 key={month}
                 type="button"
+                disabled={isMonthDisabled(index)}
                 onClick={() => {
                   setCurrentMonth(index)
                   setSelectedDate(new Date(currentYear, index, 1))
@@ -331,7 +348,7 @@ const DateTimePicker = ({
                   isSelected
                     ? 'bg-cyan-500 text-slate-950'
                     : 'text-gray-300 hover:bg-cyan-950/60 hover:text-cyan-100'
-                }`}
+                } disabled:cursor-not-allowed disabled:opacity-30`}
               >
                 {month}
               </button>

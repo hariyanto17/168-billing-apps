@@ -5,27 +5,53 @@ import { useGetTransactionsQuery } from '@/lib/redux/api/transactionApi'
 import { RootState } from '@/lib/redux/store'
 import { useGetBranchesQuery } from '@/lib/redux/api/usersApi'
 import { toYYYYMMDD } from '@/utils/toYYYYMMDD'
+import DateTimePicker from '@/components/ui/DateTimePicker'
 import { useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
+
+const getCurrentMonth = () => {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+}
 
 const FinanceComponent = () => {
   const { currentUser: user } = useSelector((state: RootState) => state.user)
   const router = useRouter()
   const [branchId, setBranchId] = useState('')
+  const [selectedMonth, setSelectedMonth] = useState(getCurrentMonth)
   const {
     data: branches = [],
     isLoading: branchesLoading,
     isError: branchesError,
   } = useGetBranchesQuery()
   const reportBranchId = branchId || branches[0]?.id
+  const now = new Date()
+  const currentMonth = getCurrentMonth()
+  const [selectedYear, selectedMonthNumber] = selectedMonth
+    .split('-')
+    .map(Number)
+  const monthEndDay = new Date(selectedYear, selectedMonthNumber, 0).getDate()
+  const isCurrentMonth = selectedMonth === currentMonth
+  const lastReportDay = isCurrentMonth ? now.getDate() : monthEndDay
+  const reportStartDate = `${selectedMonth}-01`
+  const reportEndDate = `${selectedMonth}-${String(lastReportDay).padStart(2, '0')}`
+  const monthLabel = new Date(
+    selectedYear,
+    selectedMonthNumber - 1,
+    1
+  ).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })
 
   const {
-    data: paymentsResponse,
+    currentData: paymentsResponse,
     isLoading,
     error,
   } = useGetTransactionsQuery(
-    { branchId: reportBranchId },
+    {
+      branchId: reportBranchId,
+      startDate: reportStartDate,
+      endDate: reportEndDate,
+    },
     { skip: !reportBranchId }
   )
 
@@ -35,47 +61,16 @@ const FinanceComponent = () => {
     if (!branchId && branches.length) setBranchId(branches[0].id)
   }, [branchId, branches])
 
-  // State for daily aggregated data
-  const [dailyData, setDailyData] = useState<{
-    [date: string]: {
-      meja: { tunai: number; qris: number }
-      produk: { tunai: number; qris: number }
-      total: number
-    }
-  }>({})
-
-  // States for weekly totals
-  const [weeklyTotals, setWeeklyTotals] = useState({
-    mejaTunai: 0,
-    mejaQris: 0,
-    produkTunai: 0,
-    produkQris: 0,
-    grandTotal: 0,
-  })
-
-  useEffect(() => {
-    // Adjust "today" to match the business day logic
-    // Business day runs from 10:00 AM to 4:00 AM the following day
-    // If it's before 10:00 AM, the business day is still "yesterday"
-    const now = new Date()
-    if (now.getHours() < 10) {
-      now.setDate(now.getDate() - 1)
-    }
-    const today = now
-    today.setHours(0, 0, 0, 0)
-
-    const oneMonthAgo = new Date(today)
-    oneMonthAgo.setDate(today.getDate() - 29) // Data for today and last 29 days = 30 days
-
-    const aggregatedData: {
-      [date: string]: {
+  const { dailyData, monthlyTotals } = useMemo(() => {
+    const aggregatedData: Record<
+      string,
+      {
         meja: { tunai: number; qris: number }
         produk: { tunai: number; qris: number }
         total: number
       }
-    } = {}
+    > = {}
 
-    // Initialize weekly totals
     const totals = {
       mejaTunai: 0,
       mejaQris: 0,
@@ -84,11 +79,10 @@ const FinanceComponent = () => {
       grandTotal: 0,
     }
 
-    // Initialize data for the last 30 days (including today)
-    for (let i = 0; i < 30; i++) {
-      const date = new Date(oneMonthAgo)
-      date.setDate(oneMonthAgo.getDate() + i)
-      const dateString = toYYYYMMDD(date) // Use helper for consistency
+    for (let day = 1; day <= lastReportDay; day++) {
+      const dateString = toYYYYMMDD(
+        new Date(selectedYear, selectedMonthNumber - 1, day)
+      )
       aggregatedData[dateString] = {
         meja: { tunai: 0, qris: 0 },
         produk: { tunai: 0, qris: 0 },
@@ -96,55 +90,45 @@ const FinanceComponent = () => {
       }
     }
 
-    // Map payments to expected shape and aggregate
-    if (paymentsResponse && paymentsResponse.status === 'success') {
-      const payments = paymentsResponse.data
-      payments.forEach((tx) => {
-        // Convert endTime to JS Date - API returns ISO string
-        const transactionDate =
-          tx.endTime instanceof Date
-            ? new Date(tx.endTime)
-            : new Date(tx.endTime)
+    if (paymentsResponse?.status === 'success') {
+      paymentsResponse.data.forEach((tx) => {
+        const transactionDate = new Date(tx.endTime)
 
-        // Business day adjustment (before 4 AM = previous day)
-        // Business day runs from 10:00 AM to 4:00 AM the following day
         if (transactionDate.getHours() < 4) {
           transactionDate.setDate(transactionDate.getDate() - 1)
         }
         const dateString = toYYYYMMDD(transactionDate)
-        if (aggregatedData[dateString]) {
-          const daily = aggregatedData[dateString]
-          const transactionLocation = tx.location?.toLowerCase()
-          const recordedPayments = tx.payments ?? []
-          const paymentEntries =
-            recordedPayments.length > 0
-              ? recordedPayments
-              : [{ paymentType: tx.paymentType, amount: tx.totalAmount }]
+        const daily = aggregatedData[dateString]
+        if (!daily) return
 
-          for (const payment of paymentEntries) {
-            const amount = payment.amount
-            const paymentType = payment.paymentType
-            if (paymentType !== 'tunai' && paymentType !== 'qris') continue
+        const transactionLocation = tx.location?.toLowerCase()
+        const recordedPayments = tx.payments ?? []
+        const paymentEntries =
+          recordedPayments.length > 0
+            ? recordedPayments
+            : [{ paymentType: tx.paymentType, amount: tx.totalAmount }]
 
-            if (transactionLocation === 'ps') {
-              daily.produk[paymentType] += amount
-              if (paymentType === 'tunai') totals.produkTunai += amount
-              else totals.produkQris += amount
-            } else {
-              daily.meja[paymentType] += amount
-              if (paymentType === 'tunai') totals.mejaTunai += amount
-              else totals.mejaQris += amount
-            }
-            daily.total += amount
-            totals.grandTotal += amount
+        for (const payment of paymentEntries) {
+          const paymentType = payment.paymentType
+          if (paymentType !== 'tunai' && paymentType !== 'qris') continue
+
+          if (transactionLocation === 'ps') {
+            daily.produk[paymentType] += payment.amount
+            if (paymentType === 'tunai') totals.produkTunai += payment.amount
+            else totals.produkQris += payment.amount
+          } else {
+            daily.meja[paymentType] += payment.amount
+            if (paymentType === 'tunai') totals.mejaTunai += payment.amount
+            else totals.mejaQris += payment.amount
           }
+          daily.total += payment.amount
+          totals.grandTotal += payment.amount
         }
       })
     }
 
-    setDailyData(aggregatedData)
-    setWeeklyTotals(totals)
-  }, [paymentsResponse])
+    return { dailyData: aggregatedData, monthlyTotals: totals }
+  }, [lastReportDay, paymentsResponse, selectedMonthNumber, selectedYear])
 
   const handleRowClick = (date: string) => {
     if (user?.role === 'employee') {
@@ -163,6 +147,18 @@ const FinanceComponent = () => {
   const formatCurrency = (amount: number) => {
     return `Rp ${amount.toLocaleString('id-ID')}`
   }
+
+  const incomeSummary = [
+    { label: 'Total Pemasukan Meja Tunai', value: monthlyTotals.mejaTunai },
+    { label: 'Total Pemasukan Meja QRIS', value: monthlyTotals.mejaQris },
+    { label: 'Total Pemasukan Produk Tunai', value: monthlyTotals.produkTunai },
+    { label: 'Total Pemasukan Produk QRIS', value: monthlyTotals.produkQris },
+    {
+      label: 'Total Keseluruhan',
+      value: monthlyTotals.grandTotal,
+      isOverall: true,
+    },
+  ]
 
   if (isLoading || branchesLoading) {
     return (
@@ -183,49 +179,45 @@ const FinanceComponent = () => {
         <p className="mb-4 text-red-300">Gagal memuat daftar cabang.</p>
       )}
 
-      <div className="mb-8 flex flex-wrap gap-6">
-        {weeklyTotals.mejaTunai > 0 && (
-          <div className="card min-w-[200px] flex-1 p-5 text-center">
-            <p className="mb-2 text-sm text-gray-400">Meja (Tunai) 1 Bulan</p>
-            <p className="text-2xl font-bold text-white">
-              {formatCurrency(weeklyTotals.mejaTunai)}
-            </p>
-          </div>
-        )}
-        {weeklyTotals.mejaQris > 0 && (
-          <div className="card min-w-[200px] flex-1 p-5 text-center">
-            <p className="mb-2 text-sm text-gray-400">Meja (QRIS) 1 Bulan</p>
-            <p className="text-2xl font-bold text-white">
-              {formatCurrency(weeklyTotals.mejaQris)}
-            </p>
-          </div>
-        )}
-        {weeklyTotals.produkTunai > 0 && (
-          <div className="card min-w-[200px] flex-1 p-5 text-center">
-            <p className="mb-2 text-sm text-gray-400">Produk (Tunai) 1 Bulan</p>
-            <p className="text-2xl font-bold text-white">
-              {formatCurrency(weeklyTotals.produkTunai)}
-            </p>
-          </div>
-        )}
-        {weeklyTotals.produkQris > 0 && (
-          <div className="card min-w-[200px] flex-1 p-5 text-center">
-            <p className="mb-2 text-sm text-gray-400">Produk (QRIS) 1 Bulan</p>
-            <p className="text-2xl font-bold text-white">
-              {formatCurrency(weeklyTotals.produkQris)}
-            </p>
-          </div>
-        )}
+      <div className="mb-6 max-w-xs">
+        <DateTimePicker
+          mode="month"
+          label="Bulan pemasukan"
+          value={selectedMonth}
+          maxDate={now}
+          onChange={(value) => {
+            if (value && value <= currentMonth) setSelectedMonth(value)
+          }}
+        />
       </div>
-      <div className="card border-primary-cta mb-8 border-2 p-5 text-center">
-        <p className="mb-2 text-sm text-gray-400">Total Pemasukan 1 Bulan</p>
-        <div className="text-accent-silver text-3xl font-bold">
-          {formatCurrency(weeklyTotals.grandTotal)}
-        </div>
+
+      <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        {incomeSummary.map(({ label, value, isOverall }) => (
+          <div
+            key={label}
+            className={`card min-w-0 p-5 text-center ${
+              isOverall ? 'border-primary-cta border-2' : ''
+            }`}
+          >
+            <p className="mb-2 text-sm text-gray-400">{label}</p>
+            <p
+              className={`font-bold ${
+                isOverall
+                  ? 'text-accent-silver text-3xl'
+                  : 'text-2xl text-white'
+              }`}
+            >
+              {formatCurrency(value)}
+            </p>
+            <p className="mt-2 text-xs text-gray-500 capitalize">
+              {monthLabel}
+            </p>
+          </div>
+        ))}
       </div>
 
       <h2 className="mb-6 text-2xl font-bold text-gray-200">
-        Pemasukan 1 Bulan Terakhir
+        Pemasukan {monthLabel}
       </h2>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">

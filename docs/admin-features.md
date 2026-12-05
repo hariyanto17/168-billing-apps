@@ -37,6 +37,13 @@ konfigurasi meja, tema antarmuka, dan komponen pemilih tanggal.
 
 ## Laporan keuangan dan analisis
 
+- Halaman pemasukan menyediakan pemilih bulan reusable. Bulan berjalan
+  mencakup tanggal 1 sampai hari ini, sedangkan bulan yang telah berlalu
+  mencakup satu bulan kalender penuh.
+- Permintaan laporan hanya mengambil rentang bulan yang dipilih; ringkasan
+  kategori dan daftar pemasukan harian mengikuti rentang tersebut.
+- Ringkasan bulanan selalu menampilkan lima nilai: Meja Tunai, Meja QRIS,
+  Produk Tunai, Produk QRIS, dan total keseluruhan.
 - Laporan keuangan menggabungkan lokasi `ps` sebagai **Produk** dan lokasi
   lainnya sebagai **Meja**.
 - Pemasukan hanya menghitung pembayaran **Tunai** dan **QRIS**; kategori

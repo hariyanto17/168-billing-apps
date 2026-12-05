@@ -1,6 +1,6 @@
 'use client'
 
-import React, { InputHTMLAttributes, useState } from 'react'
+import React, { InputHTMLAttributes } from 'react'
 
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string
@@ -13,12 +13,9 @@ const Input = ({
   label,
   description,
   error,
-  onFocus,
-  onBlur,
   extraContainerClasses,
   ...props
 }: InputProps) => {
-  const [focus, setFocus] = useState(false)
   return (
     <div
       className={`relative mb-4 flex flex-col ${extraContainerClasses || ''}`}
@@ -31,21 +28,11 @@ const Input = ({
           {label}
         </label>
       )}
-      <div
-        className={`relative overflow-hidden rounded-lg border p-2 ${focus ? 'border-[#8e2de2]' : 'border-gray-700'} // Border saat fokus (ungu), saat tidak fokus (abu-abu gelap) transition-colors duration-200`}
-      >
+      <div className="auth-input-wrapper relative overflow-hidden rounded-lg border border-gray-700 p-2 transition-colors duration-200 focus-within:border-cyan-400">
         <input
           id={props.id}
-          className="w-full bg-[#2d3748] text-gray-200 placeholder-gray-400 focus:outline-none"
+          className="auth-input-field w-full bg-[#2d3748] text-gray-200 placeholder-gray-400 focus:outline-none"
           {...props}
-          onFocus={(event) => {
-            setFocus(true)
-            onFocus && onFocus(event)
-          }}
-          onBlur={(event) => {
-            setFocus(false)
-            onBlur && onBlur(event)
-          }}
         />
       </div>
       {description && (
