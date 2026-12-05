@@ -64,6 +64,7 @@ export interface BillingTable {
   id: string;
   name: string;
   switch: number;
+  pricingTiers?: PricingTier[];
 }
 
 export interface SyncApiEnvelope<TData, TMeta = Record<string, string>> {

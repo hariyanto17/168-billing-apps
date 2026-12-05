@@ -33,7 +33,8 @@ router.get(
             createdAt: activeConfiguration.activatedAt,
             updatedAt: activeConfiguration.activatedAt,
             pricingTiers:
-              activeConfiguration.configuration.pricingTiers ?? [],
+              table.pricingTiers ??
+              activeConfiguration.configuration.pricingTiers,
           }))
         : Array.from({ length: RELAY_COUNT }, (_, index) => {
             const relayNumber = index + 1;

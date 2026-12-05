@@ -166,7 +166,7 @@ test("Local configuration applies atomically without changing active billing sna
       publishedAt,
       payloadSha256,
     };
-    const release = {
+    let release = {
       ...metadata,
       signature: sign(
         "RSA-SHA256",
@@ -198,8 +198,8 @@ test("Local configuration applies atomically without changing active billing sna
       assert.equal(url, "http://127.0.0.1:43129/api/sync/configuration/ack");
       assert.equal(init.method, "POST");
       const acknowledgment = JSON.parse(init.body);
-      assert.equal(acknowledgment.releaseId, releaseId);
-      assert.equal(acknowledgment.payloadSha256, payloadSha256);
+      assert.equal(acknowledgment.releaseId, release.releaseId);
+      assert.equal(acknowledgment.payloadSha256, release.payloadSha256);
       acknowledgments.push(acknowledgment);
       return Response.json({
         status: "success",
@@ -232,6 +232,52 @@ test("Local configuration applies atomically without changing active billing sna
         })
       ),
       /payload digest does not match/
+    );
+
+    const tablePricing = [{ from: "10:00", to: "22:00", price: 70000 }];
+    const tableConfiguration = {
+      ...configuration,
+      tables: [
+        {
+          id: "local-table-1",
+          name: "Meja 1",
+          switch: 1,
+          pricingTiers: tablePricing,
+        },
+        { id: "local-table-2", name: "Meja 2", switch: 2 },
+      ],
+    };
+    const tableReleaseMetadata = {
+      releaseId: randomUUID(),
+      organizationId,
+      branchId,
+      version: 2,
+      schemaVersion: 2,
+      publishedAt: new Date().toISOString(),
+      payloadSha256: createHash("sha256")
+        .update(canonicalJson(tableConfiguration))
+        .digest("hex"),
+    };
+    release = {
+      ...tableReleaseMetadata,
+      signature: sign(
+        "RSA-SHA256",
+        Buffer.from(canonicalJson(tableReleaseMetadata)),
+        pair.privateKey
+      ).toString("base64url"),
+      configuration: tableConfiguration,
+    };
+    assert.equal(verifyConfigurationRelease(release).schemaVersion, 2);
+    await synchronizeConfiguration();
+    const activeWithTablePricing = await getActiveConfiguration();
+    assert.equal(activeWithTablePricing.version, 2);
+    assert.deepEqual(
+      activeWithTablePricing.configuration.tables[0].pricingTiers,
+      tablePricing
+    );
+    assert.deepEqual(
+      activeWithTablePricing.configuration.tables[1].pricingTiers,
+      undefined
     );
   } finally {
     global.fetch = originalFetch;

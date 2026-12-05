@@ -99,10 +99,32 @@ const parseConfiguration = (value: unknown): BillingConfiguration => {
       ) {
         throw new Error("Configuration contains an invalid table.");
       }
+      let pricingTiers: BillingConfiguration["pricingTiers"] | undefined;
+      if (table.pricingTiers !== undefined) {
+        if (!Array.isArray(table.pricingTiers) || table.pricingTiers.length === 0) {
+          throw new Error("Configuration contains invalid table pricing tiers.");
+        }
+        pricingTiers = table.pricingTiers.map((tier) => {
+          if (
+            !isRecord(tier) ||
+            typeof tier.from !== "string" ||
+            !/^([01]\d|2[0-3]):[0-5]\d$/.test(tier.from) ||
+            typeof tier.to !== "string" ||
+            !/^([01]\d|2[0-3]):[0-5]\d$/.test(tier.to) ||
+            typeof tier.price !== "number" ||
+            !Number.isFinite(tier.price) ||
+            tier.price < 0
+          ) {
+            throw new Error("Configuration contains an invalid table pricing tier.");
+          }
+          return { from: tier.from, to: tier.to, price: tier.price };
+        });
+      }
       return {
         id: table.id,
         name: table.name,
         switch: table.switch,
+        ...(pricingTiers === undefined ? {} : { pricingTiers }),
       };
     });
   }
@@ -132,6 +154,15 @@ const configurationJson = (
           id: table.id,
           name: table.name,
           switch: table.switch,
+          ...(table.pricingTiers === undefined
+            ? {}
+            : {
+                pricingTiers: table.pricingTiers.map((tier) => ({
+                  from: tier.from,
+                  to: tier.to,
+                  price: tier.price,
+                })),
+              }),
         })),
       }),
 });
@@ -147,7 +178,7 @@ const verifyRelease = (value: unknown): ConfigurationRelease<BillingConfiguratio
     !uuidPattern.test(value.branchId) ||
     !Number.isSafeInteger(value.version) ||
     Number(value.version) <= 0 ||
-    value.schemaVersion !== 1 ||
+    (value.schemaVersion !== 1 && value.schemaVersion !== 2) ||
     typeof value.payloadSha256 !== "string" ||
     !/^[0-9a-f]{64}$/i.test(value.payloadSha256) ||
     typeof value.signature !== "string" ||
@@ -157,6 +188,12 @@ const verifyRelease = (value: unknown): ConfigurationRelease<BillingConfiguratio
     throw new Error("Cloud configuration release metadata is invalid.");
   }
   const configuration = parseConfiguration(value.configuration);
+  if (
+    value.schemaVersion === 1 &&
+    configuration.tables?.some((table) => table.pricingTiers !== undefined)
+  ) {
+    throw new Error("Configuration schema version does not support table pricing.");
+  }
   const payloadHash = createHash("sha256")
     .update(canonicalJson(configuration))
     .digest("hex");
@@ -193,7 +230,7 @@ const verifyRelease = (value: unknown): ConfigurationRelease<BillingConfiguratio
     organizationId: value.organizationId as ConfigurationRelease["organizationId"],
     branchId: value.branchId as ConfigurationRelease["branchId"],
     version: Number(value.version),
-    schemaVersion: 1,
+    schemaVersion: value.schemaVersion,
     payloadSha256: payloadHash,
     signature: value.signature,
     publishedAt: value.publishedAt,

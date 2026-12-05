@@ -149,12 +149,38 @@ const FinanceComponent = () => {
   }
 
   const incomeSummary = [
-    { label: 'Total Pemasukan Meja Tunai', value: monthlyTotals.mejaTunai },
-    { label: 'Total Pemasukan Meja QRIS', value: monthlyTotals.mejaQris },
-    { label: 'Total Pemasukan Produk Tunai', value: monthlyTotals.produkTunai },
-    { label: 'Total Pemasukan Produk QRIS', value: monthlyTotals.produkQris },
+    {
+      label: 'Meja · Tunai',
+      code: 'MT',
+      accent: 'border-cyan-300/15 bg-cyan-300/10 text-cyan-200',
+      value: monthlyTotals.mejaTunai,
+      isOverall: false,
+    },
+    {
+      label: 'Meja · QRIS',
+      code: 'MQ',
+      accent: 'border-blue-300/15 bg-blue-300/10 text-blue-200',
+      value: monthlyTotals.mejaQris,
+      isOverall: false,
+    },
+    {
+      label: 'Produk · Tunai',
+      code: 'PT',
+      accent: 'border-emerald-300/15 bg-emerald-300/10 text-emerald-200',
+      value: monthlyTotals.produkTunai,
+      isOverall: false,
+    },
+    {
+      label: 'Produk · QRIS',
+      code: 'PQ',
+      accent: 'border-sky-300/15 bg-sky-300/10 text-sky-200',
+      value: monthlyTotals.produkQris,
+      isOverall: false,
+    },
     {
       label: 'Total Keseluruhan',
+      code: 'Σ',
+      accent: 'border-cyan-200/20 bg-cyan-200/10 text-cyan-100',
       value: monthlyTotals.grandTotal,
       isOverall: true,
     },
@@ -172,47 +198,65 @@ const FinanceComponent = () => {
 
   return (
     <div className="container mx-auto py-8">
-      <h1 className="text-accent-silver mb-8 text-center text-4xl font-bold">
-        Data Pemasukan
-      </h1>
+      <header className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <h1 className="text-accent-silver text-3xl font-bold sm:text-4xl">
+          Data Pemasukan
+        </h1>
+        <div className="w-full sm:w-64 sm:translate-y-1">
+          <DateTimePicker
+            mode="month"
+            value={selectedMonth}
+            maxDate={now}
+            onChange={(value) => {
+              if (value && value <= currentMonth) setSelectedMonth(value)
+            }}
+          />
+        </div>
+      </header>
       {branchesError && (
         <p className="mb-4 text-red-300">Gagal memuat daftar cabang.</p>
       )}
 
-      <div className="mb-6 max-w-xs">
-        <DateTimePicker
-          mode="month"
-          label="Bulan pemasukan"
-          value={selectedMonth}
-          maxDate={now}
-          onChange={(value) => {
-            if (value && value <= currentMonth) setSelectedMonth(value)
-          }}
-        />
-      </div>
-
       <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        {incomeSummary.map(({ label, value, isOverall }) => (
-          <div
+        {incomeSummary.map(({ label, value, code, accent, isOverall }) => (
+          <article
             key={label}
-            className={`card min-w-0 p-5 text-center ${
-              isOverall ? 'border-primary-cta border-2' : ''
+            className={`group relative min-w-0 overflow-hidden rounded-2xl border p-5 text-left shadow-lg transition duration-200 hover:-translate-y-0.5 hover:shadow-xl ${
+              isOverall
+                ? 'border-cyan-300/25 bg-gradient-to-br from-cyan-950 via-slate-900 to-blue-950 shadow-cyan-950/30 hover:border-cyan-200/40'
+                : 'border-white/10 bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950 shadow-black/25 hover:border-cyan-300/25'
             }`}
           >
-            <p className="mb-2 text-sm text-gray-400">{label}</p>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-12 -right-10 h-28 w-28 rounded-full bg-cyan-300/10 blur-3xl transition group-hover:bg-cyan-300/20"
+            />
+            <div className="relative flex items-center gap-3">
+              <span
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border text-xs font-bold tracking-wide shadow-inner ${accent}`}
+              >
+                {code}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-gray-100">
+                  {label}
+                </p>
+                <p className="mt-0.5 text-xs text-gray-400">
+                  Pemasukan bulanan
+                </p>
+              </div>
+            </div>
             <p
-              className={`font-bold ${
-                isOverall
-                  ? 'text-accent-silver text-3xl'
-                  : 'text-2xl text-white'
+              className={`relative mt-5 truncate font-bold tracking-tight ${
+                isOverall ? 'text-2xl text-white' : 'text-xl text-gray-100'
               }`}
             >
               {formatCurrency(value)}
             </p>
-            <p className="mt-2 text-xs text-gray-500 capitalize">
+            <p className="relative mt-1 text-xs text-gray-400 capitalize">
               {monthLabel}
             </p>
-          </div>
+          </article>
         ))}
       </div>
 
@@ -231,51 +275,92 @@ const FinanceComponent = () => {
           return (
             <div
               key={dateString}
+              role="button"
+              tabIndex={0}
               onClick={() => handleRowClick(dateString)}
-              className="card hover:border-primary-cta cursor-pointer border border-gray-700 p-6 transition-all duration-150 hover:shadow-lg"
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault()
+                  handleRowClick(dateString)
+                }
+              }}
+              className="group relative cursor-pointer overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950 p-5 shadow-lg shadow-black/25 transition duration-200 hover:-translate-y-0.5 hover:border-cyan-300/25 hover:shadow-xl hover:shadow-cyan-950/25 focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:outline-none"
             >
-              <div className="mb-4 border-b border-gray-700 pb-4">
-                <h3 className="text-accent-silver text-lg font-bold">
-                  {displayDate}
-                </h3>
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-14 -right-10 h-32 w-32 rounded-full bg-cyan-300/10 blur-3xl transition group-hover:bg-cyan-300/20"
+              />
+              <div className="relative mb-4 flex items-center justify-between border-b border-white/10 pb-4">
+                <div>
+                  <p className="text-[10px] font-semibold tracking-[0.2em] text-cyan-300/70 uppercase">
+                    Ringkasan harian
+                  </p>
+                  <h3 className="mt-1 text-lg font-bold text-white">
+                    {displayDate}
+                  </h3>
+                </div>
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-cyan-200 transition group-hover:border-cyan-200/20 group-hover:bg-cyan-300/10">
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    className="h-4 w-4"
+                  >
+                    <path
+                      d="M4 10h12m-5-5 5 5-5 5"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </span>
               </div>
 
-              <div className="space-y-3">
+              <div className="relative divide-y divide-white/[0.06]">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-400">Meja (Tunai)</span>
-                  <span className="text-gray-200">
+                  <span className="py-2 text-sm text-gray-400">
+                    Meja (Tunai)
+                  </span>
+                  <span className="py-2 text-sm font-medium text-gray-200">
                     {formatCurrency(data.meja.tunai)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-400">Meja (QRIS)</span>
-                  <span className="text-gray-200">
+                  <span className="py-2 text-sm text-gray-400">
+                    Meja (QRIS)
+                  </span>
+                  <span className="py-2 text-sm font-medium text-gray-200">
                     {formatCurrency(data.meja.qris)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-400">Produk (Tunai)</span>
-                  <span className="text-gray-200">
+                  <span className="py-2 text-sm text-gray-400">
+                    Produk (Tunai)
+                  </span>
+                  <span className="py-2 text-sm font-medium text-gray-200">
                     {formatCurrency(data.produk.tunai)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-400">Produk (QRIS)</span>
-                  <span className="text-gray-200">
+                  <span className="py-2 text-sm text-gray-400">
+                    Produk (QRIS)
+                  </span>
+                  <span className="py-2 text-sm font-medium text-gray-200">
                     {formatCurrency(data.produk.qris)}
                   </span>
                 </div>
               </div>
 
-              <div className="mt-4 border-t border-gray-700 pt-4">
+              <div className="relative mt-3 flex items-center justify-between gap-3 rounded-xl border border-cyan-200/10 bg-cyan-300/[0.06] px-3 py-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold text-gray-300">
-                    Total Harian
-                  </span>
-                  <span className="text-accent-silver text-lg font-extrabold">
-                    {formatCurrency(data.total)}
+                  <span className="text-sm font-semibold text-cyan-100">
+                    Total harian
                   </span>
                 </div>
+                <span className="text-lg font-extrabold whitespace-nowrap text-white">
+                  {formatCurrency(data.total)}
+                </span>
               </div>
             </div>
           )

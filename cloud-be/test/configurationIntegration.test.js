@@ -194,6 +194,37 @@ test("Cloud configuration releases are signed, branch-scoped, immutable, and ack
       [seeded.release.releaseId]
     );
     assert.equal(ackCount.rows[0].count, 1);
+
+    const tablePricing = [{ from: "10:00", to: "22:00", price: 70000 }];
+    const customized = await publishConfigurationRelease(
+      principal,
+      branchId,
+      {
+        ...seeded.release.configuration,
+        tables: seeded.release.configuration.tables.map((table) =>
+          table.switch === 1 ? { ...table, pricingTiers: tablePricing } : table
+        ),
+      }
+    );
+    assert.equal(customized.schemaVersion, 2);
+    assert.deepEqual(
+      customized.configuration.tables[0].pricingTiers,
+      tablePricing
+    );
+    const latestCustomized = await getLatestConfigurationRelease(
+      principal,
+      branchId
+    );
+    assert.deepEqual(latestCustomized, customized);
+    await assert.rejects(
+      publishConfigurationRelease(principal, branchId, {
+        ...customized.configuration,
+        tables: customized.configuration.tables.map((table) =>
+          table.switch === 1 ? { ...table, pricingTiers: [] } : table
+        ),
+      }),
+      { code: "INVALID_CONFIGURATION" }
+    );
   } finally {
     if (testPrisma) await testPrisma.$disconnect();
     if (migrationPool) await migrationPool.end();

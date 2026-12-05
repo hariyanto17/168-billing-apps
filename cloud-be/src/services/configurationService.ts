@@ -5,13 +5,15 @@ import {
   sign as signBytes,
 } from "crypto";
 import { canonicalJson } from "../../../shared/utils/canonicalJson";
+import type { BillingTable } from "../../../shared/types/sync";
+import type { PricingTier } from "../../../shared/types/pricingTier";
 import type { Prisma } from "../generated/prisma/client";
 import { prisma } from "../db/prisma";
 import { MAX_TABLE_COUNT } from "../config/constants";
 import { AuthError, CloudPrincipal } from "./authService";
 
 interface ConfigurationPayload {
-  pricingTiers: Array<{ from: string; to: string; price: number }>;
+  pricingTiers: PricingTier[];
   promos: Array<{
     id: string;
     name: string;
@@ -20,8 +22,10 @@ interface ConfigurationPayload {
     createdAt: string;
     updatedAt: string;
   }>;
-  tables?: Array<{ id: string; name: string; switch: number }>;
+  tables?: BillingTable[];
 }
+
+const CURRENT_CONFIGURATION_SCHEMA_VERSION = 2;
 
 export class ConfigurationError extends Error {
   constructor(
@@ -36,6 +40,35 @@ export class ConfigurationError extends Error {
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+const parsePricingTiers = (
+  value: unknown,
+  createError: (message: string) => Error,
+  requireAtLeastOne = false
+): PricingTier[] => {
+  if (
+    !Array.isArray(value) ||
+    value.length > 100 ||
+    (requireAtLeastOne && value.length === 0)
+  ) {
+    throw createError("Pricing tiers must contain between 1 and 100 entries.");
+  }
+  return value.map((tier) => {
+    if (
+      !isRecord(tier) ||
+      typeof tier.from !== "string" ||
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(tier.from) ||
+      typeof tier.to !== "string" ||
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(tier.to) ||
+      typeof tier.price !== "number" ||
+      !Number.isFinite(tier.price) ||
+      tier.price < 0
+    ) {
+      throw createError("A pricing tier is invalid.");
+    }
+    return { from: tier.from, to: tier.to, price: tier.price };
+  });
+};
 
 const getSigningKey = () => {
   const encoded = process.env.CLOUD_AUTH_SIGNING_PRIVATE_KEY_BASE64;
@@ -78,25 +111,12 @@ const validateConfiguration = (value: unknown): ConfigurationPayload => {
       400
     );
   }
-  const pricingTiers = value.pricingTiers.map((tier) => {
-    if (
-      !isRecord(tier) ||
-      typeof tier.from !== "string" ||
-      !/^([01]\d|2[0-3]):[0-5]\d$/.test(tier.from) ||
-      typeof tier.to !== "string" ||
-      !/^([01]\d|2[0-3]):[0-5]\d$/.test(tier.to) ||
-      typeof tier.price !== "number" ||
-      !Number.isFinite(tier.price) ||
-      tier.price < 0
-    ) {
-      throw new ConfigurationError(
-        "INVALID_CONFIGURATION",
-        "A pricing tier is invalid.",
-        400
-      );
-    }
-    return { from: tier.from, to: tier.to, price: tier.price };
-  });
+  const invalidConfiguration = (message: string) =>
+    new ConfigurationError("INVALID_CONFIGURATION", message, 400);
+  const pricingTiers = parsePricingTiers(
+    value.pricingTiers,
+    invalidConfiguration
+  );
   const promos = value.promos.map((promo) => {
     if (
       !isRecord(promo) ||
@@ -161,10 +181,21 @@ const validateConfiguration = (value: unknown): ConfigurationPayload => {
             400
           );
         }
+        let tablePricingTiers: PricingTier[] | undefined;
+        if (table.pricingTiers !== undefined) {
+          tablePricingTiers = parsePricingTiers(
+            table.pricingTiers,
+            invalidConfiguration,
+            true
+          );
+        }
         return {
           id: table.id.trim(),
           name: table.name.trim(),
           switch: Number(table.switch),
+          ...(tablePricingTiers === undefined
+            ? {}
+            : { pricingTiers: tablePricingTiers }),
         };
       })
       .sort((a, b) => a.switch - b.switch);
@@ -205,6 +236,15 @@ const configurationJson = (
           id: table.id,
           name: table.name,
           switch: table.switch,
+          ...(table.pricingTiers === undefined
+            ? {}
+            : {
+                pricingTiers: table.pricingTiers.map((tier) => ({
+                  from: tier.from,
+                  to: tier.to,
+                  price: tier.price,
+                })),
+              }),
         })),
       }),
 });
@@ -261,7 +301,20 @@ const parseStoredConfiguration = (
       ) {
         throw new Error("Stored configuration contains an invalid table.");
       }
-      return { id: table.id, name: table.name, switch: table.switch };
+      let pricingTiers: PricingTier[] | undefined;
+      if (table.pricingTiers !== undefined) {
+        pricingTiers = parsePricingTiers(
+          table.pricingTiers,
+          (message) => new Error(message),
+          true
+        );
+      }
+      return {
+        id: table.id,
+        name: table.name,
+        switch: table.switch,
+        ...(pricingTiers === undefined ? {} : { pricingTiers }),
+      };
     });
   }
   return { pricingTiers, promos, ...(tables === undefined ? {} : { tables }) };
@@ -273,14 +326,15 @@ const signedRelease = (
   branchId: string,
   version: number,
   publishedAt: string,
-  payloadSha256: string
+  payloadSha256: string,
+  schemaVersion: number
 ): Buffer => {
   const signedMetadata = canonicalJson({
     releaseId,
     organizationId,
     branchId,
     version,
-    schemaVersion: 1,
+    schemaVersion,
     publishedAt,
     payloadSha256,
   });
@@ -345,6 +399,11 @@ export const publishConfigurationRelease = async (
       .update(canonicalJson(configuration))
       .digest();
     const payloadHashHex = payloadSha256.toString("hex");
+    const schemaVersion = configuration.tables?.some(
+      (table) => table.pricingTiers !== undefined
+    )
+      ? CURRENT_CONFIGURATION_SCHEMA_VERSION
+      : 1;
     await client.branchConfigurationState.upsert({
       where: { branchId },
       create: { branchId, latestVersion: 0n },
@@ -375,7 +434,8 @@ export const publishConfigurationRelease = async (
       branchId,
       version,
       publishedAt.toISOString(),
-      payloadHashHex
+      payloadHashHex,
+      schemaVersion
     );
     await client.configurationRelease.create({
       data: {
@@ -383,7 +443,7 @@ export const publishConfigurationRelease = async (
         organizationId,
         branchId,
         version: BigInt(version),
-        schemaVersion: 1,
+        schemaVersion,
         payload: configurationJson(configuration),
         payloadSha256: Uint8Array.from(payloadSha256),
         signature: Uint8Array.from(signature),
@@ -404,7 +464,7 @@ export const publishConfigurationRelease = async (
       organizationId,
       branchId,
       version,
-      schemaVersion: 1,
+      schemaVersion,
       payloadSha256: payloadHashHex,
       signature: signature.toString("base64url"),
       publishedAt: publishedAt.toISOString(),

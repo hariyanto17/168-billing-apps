@@ -265,6 +265,15 @@ input[type='radio'] {
   outline: none;
 }
 
+.blue-cyan-theme .currency-input-field:focus {
+  background-color: transparent;
+  outline: none;
+}
+
+.blue-cyan-theme .currency-input-field {
+  background-color: transparent;
+}
+
 .blue-cyan-theme .auth-input-wrapper:focus-within {
   border-color: var(--admin-accent);
 }

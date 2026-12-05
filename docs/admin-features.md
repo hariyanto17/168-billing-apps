@@ -35,6 +35,16 @@ konfigurasi meja, tema antarmuka, dan komponen pemilih tanggal.
 - Endpoint `GET /configuration/table-limit` memberikan batas meja kepada
   frontend admin. Endpoint konfigurasi rilis yang sudah ada menerbitkan dan
   memuat daftar meja bersama konfigurasi harga dan promo.
+- Halaman `/admin/pricingTier` menetapkan tarif default cabang dan dapat
+  memberi setiap meja tarif khusus dengan satu atau beberapa rentang waktu.
+  Meja tanpa override mengikuti tarif default; contoh: Meja 1 dapat memakai
+  Rp70.000/jam sementara meja lain mengikuti Rp50.000/jam.
+- Konfigurasi tarif khusus memakai schema rilis versi 2 dan tetap tersimpan
+  dalam payload JSONB bertanda tangan. Rilis versi 1 tetap didukung. Local BE
+  harus diperbarui sebelum Cloud menerbitkan tarif khusus agar Local dapat
+  memverifikasi dan menerapkan schema baru.
+- Tarif yang dipilih saat sesi dimulai menjadi snapshot sesi tersebut; rilis
+  harga baru hanya berlaku untuk sesi berikutnya dan tidak mengubah sesi aktif.
 
 ## Laporan keuangan dan analisis
 
@@ -87,6 +97,16 @@ aplikasi dan menyediakan:
 
 Halaman kontrak karyawan menggunakan mode `date` dan mengubah hasil tanggal
 menjadi objek `Date` sebelum memperbarui field formulir.
+
+## Komponen `CurrencyInput`
+
+Komponen input Rupiah reusable berada di
+`cloud-fe/src/components/ui/CurrencyInput.tsx`. Nilai yang ditampilkan
+menggunakan pemisah ribuan Indonesia dan prefix **Rp**, sedangkan `onChange`
+mengembalikan angka tanpa format. Komponen mendukung label, placeholder,
+validasi min/max, status error, dan class tambahan; halaman tarif memakai
+komponen ini untuk harga per jam dan dapat menggunakannya kembali untuk harga
+produk.
 
 ## Environment dan verifikasi
 
