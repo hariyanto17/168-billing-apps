@@ -100,6 +100,10 @@ test("Cloud Prisma schema tables and constraints are present", async () => {
       `Missing Cloud constraint ${constraintName}`
     );
   }
+  assert.ok(
+    !constraintNames.has("cloud_product_sale_items_product_id_fkey"),
+    "Product sale snapshots must not require a live catalog product."
+  );
 });
 
 after(async () => prisma.$disconnect());

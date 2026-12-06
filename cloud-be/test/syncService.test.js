@@ -2,7 +2,94 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 
 const { prisma } = require("../dist/cloud-be/src/db/prisma");
-const { getCloudSalesReport } = require("../dist/cloud-be/src/services/syncService");
+const {
+  getCloudSalesReport,
+  ingestTransactionEvents,
+} = require("../dist/cloud-be/src/services/syncService");
+
+test("Cloud accepts product sale snapshots when a catalog product is no longer present", async (t) => {
+  const transactionMethod = Object.getOwnPropertyDescriptor(prisma, "$transaction");
+  const writes = { events: [], sales: [], productUpdates: [], movements: [] };
+  const installationId = "00000000-0000-4000-8000-000000000001";
+  const event = {
+    eventId: "00000000-0000-4000-8000-000000000002",
+    installationId,
+    deviceId: "00000000-0000-4000-8000-000000000003",
+    sequence: 2,
+    eventType: "product_sale.completed",
+    schemaVersion: 1,
+    aggregateId: "00000000-0000-4000-8000-000000000004",
+    aggregateVersion: 1,
+    occurredAt: "2026-12-06T10:00:00.000Z",
+    payload: {
+      productSale: {
+        id: "00000000-0000-4000-8000-000000000004",
+        cashierGlobalId: null,
+        cashierName: "Cashier",
+        totalAmount: 25_000,
+        note: null,
+        createdAt: "2026-12-06T10:00:00.000Z",
+        items: [
+          {
+            id: "00000000-0000-4000-8000-000000000005",
+            inventoryMovementId: "00000000-0000-4000-8000-000000000006",
+            productId: "00000000-0000-4000-8000-000000000007",
+            productName: "Archived product snapshot",
+            quantity: 1,
+            unitPrice: 25_000,
+            lineTotal: 25_000,
+          },
+        ],
+        payments: [
+          {
+            id: "00000000-0000-4000-8000-000000000008",
+            paymentType: "qris",
+            amount: 25_000,
+            createdAt: "2026-12-06T10:00:00.000Z",
+          },
+        ],
+      },
+    },
+  };
+  const client = {
+    $queryRaw: async () => [],
+    cloudInstallation: {
+      findUnique: async () => ({ installationId }),
+      update: async () => ({}),
+    },
+    cloudSyncEvent: {
+      findUnique: async () => null,
+      create: async ({ data }) => writes.events.push(data),
+    },
+    cloudProductSale: {
+      findUnique: async () => null,
+      create: async ({ data }) => writes.sales.push(data),
+    },
+    product: {
+      findMany: async () => [],
+      update: async ({ data }) => writes.productUpdates.push(data),
+    },
+    productInventoryMovement: {
+      create: async ({ data }) => writes.movements.push(data),
+    },
+  };
+  prisma.$transaction = async (callback) => callback(client);
+  t.after(() => {
+    Object.defineProperty(prisma, "$transaction", transactionMethod);
+  });
+
+  const result = await ingestTransactionEvents([event]);
+
+  assert.deepEqual(result.acknowledged, [event.eventId]);
+  assert.equal(writes.events.length, 1);
+  assert.equal(writes.sales.length, 1);
+  assert.equal(
+    writes.sales[0].items.create[0].productName,
+    "Archived product snapshot"
+  );
+  assert.deepEqual(writes.productUpdates, []);
+  assert.deepEqual(writes.movements, []);
+});
 
 test("Cloud sales reports include table and product sales with payment history", async (t) => {
   const updatedAt = new Date("2026-12-05T12:00:00.000Z");

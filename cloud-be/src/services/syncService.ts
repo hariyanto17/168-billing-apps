@@ -611,13 +611,7 @@ const persistProductSale = async (
     where: { id: { in: productIds } },
     select: { id: true },
   });
-  if (products.length !== productIds.length) {
-    throw new SyncError(
-      "PRODUCT_NOT_FOUND",
-      "A product in this sale is not synchronized to Cloud.",
-      409
-    );
-  }
+  const availableProductIds = new Set(products.map((product) => product.id));
   await lockProductInventorySequence(client);
   await client.cloudSyncEvent.create({
     data: {
@@ -665,6 +659,7 @@ const persistProductSale = async (
     },
   });
   for (const item of [...sale.items].sort((a, b) => a.productId.localeCompare(b.productId))) {
+    if (!availableProductIds.has(item.productId)) continue;
     await client.product.update({
       where: { id: item.productId },
       data: { stockOnHand: { decrement: item.quantity } },

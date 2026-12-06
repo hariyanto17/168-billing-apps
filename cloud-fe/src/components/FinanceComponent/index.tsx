@@ -1,13 +1,11 @@
 'use client'
-import { useAppDispatch } from '@/hooks/useAppDispatch'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { useGetTransactionsQuery } from '@/lib/redux/api/transactionApi'
 import { RootState } from '@/lib/redux/store'
-import { useGetBranchesQuery } from '@/lib/redux/api/usersApi'
 import { toYYYYMMDD } from '@/utils/toYYYYMMDD'
 import DateTimePicker from '@/components/ui/DateTimePicker'
 import { useRouter } from 'next/navigation'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
 
 const getCurrentMonth = () => {
@@ -18,14 +16,7 @@ const getCurrentMonth = () => {
 const FinanceComponent = () => {
   const { currentUser: user } = useSelector((state: RootState) => state.user)
   const router = useRouter()
-  const [branchId, setBranchId] = useState('')
   const [selectedMonth, setSelectedMonth] = useState(getCurrentMonth)
-  const {
-    data: branches = [],
-    isLoading: branchesLoading,
-    isError: branchesError,
-  } = useGetBranchesQuery()
-  const reportBranchId = branchId || branches[0]?.id
   const now = new Date()
   const currentMonth = getCurrentMonth()
   const [selectedYear, selectedMonthNumber] = selectedMonth
@@ -46,20 +37,12 @@ const FinanceComponent = () => {
     currentData: paymentsResponse,
     isLoading,
     error,
-  } = useGetTransactionsQuery(
-    {
-      branchId: reportBranchId,
-      startDate: reportStartDate,
-      endDate: reportEndDate,
-    },
-    { skip: !reportBranchId }
-  )
+  } = useGetTransactionsQuery({
+    startDate: reportStartDate,
+    endDate: reportEndDate,
+  })
 
   useErrorHandler(isLoading, error)
-
-  useEffect(() => {
-    if (!branchId && branches.length) setBranchId(branches[0].id)
-  }, [branchId, branches])
 
   const { dailyData, monthlyTotals } = useMemo(() => {
     const aggregatedData: Record<
@@ -135,9 +118,7 @@ const FinanceComponent = () => {
       router.push(`/employee/transaction/${date}`)
       return
     }
-    router.push(
-      `/admin/transaction/${date}${reportBranchId ? `?branchId=${encodeURIComponent(reportBranchId)}` : ''}`
-    )
+    router.push(`/admin/transaction/${date}`)
   }
 
   const sortedDates = Object.keys(dailyData).sort(
@@ -186,7 +167,7 @@ const FinanceComponent = () => {
     },
   ]
 
-  if (isLoading || branchesLoading) {
+  if (isLoading) {
     return (
       <div className="container mx-auto flex h-screen items-center justify-center py-8">
         <h1 className="text-accent-silver text-4xl font-bold">
@@ -213,10 +194,6 @@ const FinanceComponent = () => {
           />
         </div>
       </header>
-      {branchesError && (
-        <p className="mb-4 text-red-300">Gagal memuat daftar cabang.</p>
-      )}
-
       <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {incomeSummary.map(({ label, value, code, accent, isOverall }) => (
           <article
