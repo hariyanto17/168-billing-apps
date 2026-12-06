@@ -28,6 +28,10 @@ Local PostgreSQL is the cashier transaction source of truth and supports offline
 
 ## 🚀 Quick Start
 
+Untuk langkah setup komputer baru secara lengkap, termasuk PostgreSQL, key
+development, migrasi, bootstrap admin, dan menjalankan Local/Cloud, ikuti
+[Panduan Local Development](docs/LOCAL_DEVELOPMENT.md).
+
 ### 1. Install Dependencies (First Time)
 
 ```bash
@@ -36,13 +40,21 @@ npm run install:all
 
 ### 2. Configure Environment Variables
 
-Copy each tracked `.env.example` to its ignored `.env`, then configure:
+Copy backend examples to ignored `.env` files and frontend examples to ignored
+`.env.local` files, then configure:
 
- - `local-be/.env`: development Local database, Local session secret, Cloud API URL, matching Cloud public key, and the same `LOCAL_CLOUD_SHARED_SECRET` as Cloud.
- - `cloud-be/.env`: separate development Cloud database, Cloud signing secret/key, and bootstrap settings if required.
- - Frontend `.env.local` files: Local FE targets port 4000; Cloud FE targets port 4040.
+- `local-be/.env`: Local Development database, Local session secret, Cloud API
+  URL, matching Cloud public key, and the same `LOCAL_CLOUD_SHARED_SECRET` as
+  Cloud.
+- `cloud-be/.env`: separate Cloud Development database, Cloud signing
+  secret/key, and bootstrap settings. Its example is staging-shaped; change the
+  database and environment to the local Development values in the full guide.
+- `local-fe/.env.local` and `cloud-fe/.env.local`: point to Local API port 4000
+  and Cloud API port 4040, respectively.
 
-Keep all `.env` files ignored by Git and restricted to mode `600`. Do not reuse Local and Cloud signing secrets, expose secret values, reset existing credentials, or seed duplicate administrator accounts.
+Keep all environment files ignored by Git and restricted to mode `600`. Do not
+reuse Local and Cloud signing secrets, expose secret values, reset existing
+credentials, or seed duplicate administrator accounts.
 
 ### 3. Run All Services
 
