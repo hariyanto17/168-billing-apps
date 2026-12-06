@@ -46,6 +46,16 @@ Cloud stock adjustments made while Local is offline can conflict with unsynced
 Local sales. Review movement history after reconnecting; stock reconciliation
 may require an explicit adjustment.
 
+## Preventing system sleep during active sessions
+
+The Local backend prevents idle system sleep while any relay is active or its
+billing session is still being finalized. The display may still turn off. This
+uses `caffeinate` on macOS and the Windows `SetThreadExecutionState` API on
+Windows; the assertion is released when all sessions end or the backend exits.
+Linux is not supported. Explicit sleep, hibernation, or closing a laptop lid may
+still suspend the computer, so keep the cashier computer open and powered
+during operation.
+
 ## Development authentication
 
 Local development settings and secrets belong in the ignored `local-be/.env`

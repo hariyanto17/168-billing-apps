@@ -41,6 +41,10 @@ import {
 import { recoverBillingSessions } from "./services/billingRecovery";
 import { startAuthorizationSync } from "./services/authService";
 import { startSyncWorker, stopSyncWorker } from "./services/syncWorker";
+import { createSleepPreventionController } from "./services/sleepPrevention";
+import { getRelayState } from "./services/relayState";
+
+const sleepPrevention = createSleepPreventionController();
 
 // ===== INITIALIZE APP =====
 const app = express();
@@ -107,6 +111,11 @@ const io = new Server(httpServer, {
    * Broadcast state ke semua client yang terhubung
    */
   const broadcast = () => {
+    sleepPrevention.setActive(
+      Object.values(getRelayState()).some(
+        (relay) => relay.on || Boolean(relay.billingSessionId)
+      )
+    );
     const state = getPublicStateWithPayment();
     // Loop melalui setiap tableId dalam state
     for (const tableId in state) {
@@ -154,6 +163,7 @@ const io = new Server(httpServer, {
     console.log("\n=> Server shutting down...");
     clearInterval(authorizationSyncTimer);
     stopSyncWorker();
+    sleepPrevention.stop();
     saveStateToFile();
     process.exit(0);
   });
@@ -162,6 +172,7 @@ const io = new Server(httpServer, {
     console.log("\n=> Server shutting down...");
     clearInterval(authorizationSyncTimer);
     stopSyncWorker();
+    sleepPrevention.stop();
     saveStateToFile();
     process.exit(0);
   });

@@ -990,6 +990,7 @@ export const synchronizeAuthorization = async (): Promise<void> => {
       data: {
         installationId: snapshot.installationId,
         deviceId: installation.deviceId ?? snapshot.installationId,
+        enrollmentStatus: "active",
       },
     });
     for (const candidate of snapshot.users as unknown[]) {

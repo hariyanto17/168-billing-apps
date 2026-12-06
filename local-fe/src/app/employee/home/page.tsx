@@ -1,6 +1,5 @@
 'use client'
 
-import ConnectionStatus from '@/components/ConnectionStatus'
 import RelayCard from '@/components/relayCard'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
 import useSocket from '@/hooks/useSocket'
@@ -10,17 +9,12 @@ import { RootState } from '@/lib/redux/store'
 import { PlayInLocation } from '@shared-types/index'
 import { useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
-import { useMeQuery } from '@/lib/redux/api/auth'
-import { useGetSyncStatusQuery } from '@/lib/redux/api/syncApi'
 
 const Home = () => {
   const [filterType, setFilterType] = useState<PlayInLocation>('vip2')
 
   const { currentUser } = useSelector((state: RootState) => state.user)
   const { showWarningAlert } = useAppDispatch()
-  const { data: sessionData } = useMeQuery()
-  const { data: syncStatus, isError: syncStatusError } =
-    useGetSyncStatusQuery(undefined, { pollingInterval: 30000 })
 
   // RTK Query hooks for fetching data
   const {
@@ -84,43 +78,24 @@ const Home = () => {
 
   return (
     <div className="container mx-auto py-2">
-      {/* Connection Status Indicator */}
-      <ConnectionStatus
-        isConnected={currentSocketData.isConnected}
-        reconnectAttempt={currentSocketData.reconnectAttempt}
-      />
-      <div className="flex justify-between">
-        <h1 className="text-accent-silver mb-8 text-center text-xl font-bold">
-          Instalasi Local
+      <div className="mb-6 flex items-center justify-between gap-4">
+        <h1 className="text-accent-silver text-xl font-bold">
+          Alvaro Billiard
         </h1>
-        <h1 className="text-accent-silver mb-8 text-center text-xl font-bold">
-          Hallo: {currentUser.name}
-        </h1>
+        <div className="flex items-center gap-3">
+          <h1 className="text-accent-silver text-xl font-bold">
+            Hallo: {currentUser.name}
+          </h1>
+          <span
+            aria-label={`Komputer Local ${currentSocketData.isConnected ? 'online' : 'offline'}`}
+            className={`h-3 w-3 rounded-full ${
+              currentSocketData.isConnected ? 'bg-green-500' : 'bg-red-500'
+            }`}
+            role="status"
+            title={`Komputer Local ${currentSocketData.isConnected ? 'online' : 'offline'}`}
+          />
+        </div>
       </div>
-      {sessionData && (
-        <p className={`mb-4 text-sm ${sessionData.authorization.authorizationValid ? 'text-green-300' : 'text-amber-300'}`}>
-          Otorisasi offline: {sessionData.authorization.authorizationValid ? 'aktif' : 'kedaluwarsa'}.
-          Lease berakhir:{' '}
-          {sessionData.authorization.offlineLeaseExpiresAt
-            ? new Date(sessionData.authorization.offlineLeaseExpiresAt).toLocaleString('id-ID')
-            : 'belum tersinkronisasi'}.
-          Sesi aktif tetap dapat dihentikan dan difinalisasi.
-        </p>
-      )}
-      <p className="mb-4 text-sm text-gray-300">
-        Sinkronisasi: {syncStatusError ? 'status tidak tersedia' : syncStatus
-          ? `${syncStatus.pending} menunggu, ${syncStatus.blocked} tertahan, ${syncStatus.acknowledged} diterima Cloud`
-          : 'memuat status'}.
-        {syncStatus?.lastErrorCode
-          ? ` Kode terakhir: ${syncStatus.lastErrorCode}.`
-          : ''}
-      </p>
-      <h2 className="mb-4 text-lg font-semibold text-gray-200">Daftar Meja Biliar</h2>
-      {filteredTables.some((table) => table.pricingTiers.length === 0) && (
-        <p className="mb-4 text-amber-300">
-          Belum ada tarif aktif untuk cabang ini. Publikasikan konfigurasi harga dari Cloud.
-        </p>
-      )}
 
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {filteredTables.map((table) => (

@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const { createHash } = require("node:crypto");
+const { createHash, randomUUID } = require("node:crypto");
 const { readFileSync, readdirSync } = require("node:fs");
 const path = require("node:path");
 const { after, test } = require("node:test");
@@ -27,6 +27,7 @@ const expectedConstraints = [
   "local_product_inventory_movements_nonzero_delta_check",
   "local_product_payments_type_check",
   "local_product_payments_amount_check",
+  "transaction_outbox_event_type_check",
 ];
 const removedTables = [
   "organizations",
@@ -104,6 +105,37 @@ test("Local Prisma schema tables and constraints are present", async () => {
       `Missing Local constraint ${constraintName}`
     );
   }
+
+  const [outboxEventTypeCheck] = await prisma.$queryRaw`
+    SELECT pg_get_constraintdef(oid) AS definition
+    FROM pg_constraint
+    WHERE conname = 'transaction_outbox_event_type_check'
+  `;
+  assert.match(outboxEventTypeCheck.definition, /transaction\.completed/);
+  assert.match(outboxEventTypeCheck.definition, /product_sale\.completed/);
+});
+
+test("Local transaction outbox accepts product-sale events", async () => {
+  requireDevelopmentDatabase();
+  const rollback = new Error("Rollback outbox constraint test.");
+  await assert.rejects(
+    prisma.$transaction(async (client) => {
+      await client.transactionOutbox.create({
+        data: {
+          eventId: randomUUID(),
+          sequence: BigInt(Date.now()) * 1_000_000n,
+          eventType: "product_sale.completed",
+          schemaVersion: 1,
+          aggregateId: randomUUID(),
+          aggregateVersion: 1n,
+          occurredAt: new Date(),
+          payload: { eventType: "product_sale.completed" },
+        },
+      });
+      throw rollback;
+    }),
+    (error) => error === rollback
+  );
 });
 
 after(async () => prisma.$disconnect());

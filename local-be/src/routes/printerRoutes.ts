@@ -3,14 +3,17 @@ import { printerService, checkPrinterAvailable, initializePrinter, getPrinterInf
 import { requireLocalAuth, requireLocalPermission } from "../middleware/auth";
 
 const router = Router();
-router.use(requireLocalAuth, requireLocalPermission("printer:manage"));
 
 /**
  * POST /api/print
  * Endpoint untuk print receipt dari aplikasi lain
  * Body: { cashierName, customerName, peiceHour, runningTimeSeconds, totalAmount }
  */
-router.post("/print", (req: Request, res: Response) => {
+router.post(
+  "/print",
+  requireLocalAuth,
+  requireLocalPermission("printer:manage"),
+  (req: Request, res: Response) => {
     try {
         const { cashierName, customerName, peiceHour, runningTimeSeconds, totalAmount, roomName, table } = req.body;
 
@@ -19,7 +22,8 @@ router.post("/print", (req: Request, res: Response) => {
             return res.status(400).json({
                 success: false,
                 message: "Missing required fields: cashierName, customerName, peiceHour, runningTimeSeconds, totalAmount"
-            });
+              }
+            );
         }
 
         // // Print receipt (will auto-initialize if needed)
@@ -51,7 +55,11 @@ router.post("/print", (req: Request, res: Response) => {
  * GET /api/printer/status
  * Check status printer
  */
-router.get("/printer/status", (req: Request, res: Response) => {
+router.get(
+  "/printer/status",
+  requireLocalAuth,
+  requireLocalPermission("printer:manage"),
+  (req: Request, res: Response) => {
     const available = checkPrinterAvailable();
     const info = getPrinterInfo();
     res.json({
@@ -59,14 +67,19 @@ router.get("/printer/status", (req: Request, res: Response) => {
         available,
         info,
         message: available ? "Printer tersedia" : "Printer tidak tersedia"
-    });
+      }
+    );
 });
 
 /**
  * POST /api/printer/reinitialize
  * Force reinitialize printer
  */
-router.post("/printer/reinitialize", (req: Request, res: Response) => {
+router.post(
+  "/printer/reinitialize",
+  requireLocalAuth,
+  requireLocalPermission("printer:manage"),
+  (req: Request, res: Response) => {
     try {
         initializePrinter();
         const available = checkPrinterAvailable();
@@ -74,7 +87,8 @@ router.post("/printer/reinitialize", (req: Request, res: Response) => {
             success: true,
             available,
             message: available ? "Printer berhasil di-initialize" : "Printer tidak ditemukan"
-        });
+          }
+        );
     } catch (error: any) {
         res.status(500).json({
             success: false,
@@ -91,7 +105,11 @@ router.post("/printer/reinitialize", (req: Request, res: Response) => {
  * Endpoint untuk print struk cafe
  * Body: CafeOrderData (id, customerName, tableName, paymentType, status, totalAmount, createdAt, updatedAt, note, orderItems)
  */
-router.post("/cafe", (req: Request, res: Response) => {
+router.post(
+  "/cafe",
+  requireLocalAuth,
+  requireLocalPermission("printer:manage"),
+  (req: Request, res: Response) => {
     try {
         const orderData: CafeOrderData = req.body;
 
@@ -100,7 +118,8 @@ router.post("/cafe", (req: Request, res: Response) => {
             return res.status(400).json({
                 success: false,
                 message: "Missing required fields: id, totalAmount, orderItems"
-            });
+              }
+            );
         }
 
         // Print struk cafe (will auto-initialize if needed)
