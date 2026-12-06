@@ -14,13 +14,13 @@ konfigurasi meja, tema antarmuka, dan komponen pemilih tanggal.
 - Seeder membuat meja bernomor berurutan mulai dari 1 sebanyak nilai
   `RELAY_COUNT`. Bootstrap instalasi menjalankan seeder otomatis; tidak
   diperlukan perintah seed meja terpisah.
-- Seeder idempotent: ID dibuat deterministik per cabang dan nomor meja, jadi
+- Seeder idempotent: ID dibuat deterministik per instalasi dan nomor meja, jadi
   pengulangan tidak menerbitkan rilis baru jika daftar sudah cocok.
 - Data meja disimpan bersama konfigurasi rilis yang ditandatangani, di kolom
-  JSONB `configuration_releases.payload`. Tabel
-  `branch_configuration_state` menunjuk rilis terbaru cabang. Ini bukan tabel
+  JSONB `configuration_releases.payload`. Tabel `configuration_state`
+  menunjuk rilis terbaru instalasi. Ini bukan tabel
   database terpisah untuk setiap meja.
-- Menjalankan seeder pada cabang yang sudah ada menerbitkan rilis konfigurasi
+- Menjalankan seeder pada instalasi yang sudah ada menerbitkan rilis konfigurasi
   baru yang mengganti ID daftar meja aktif. Rilis lama dan transaksi historis
   tidak dihapus, tetapi referensi lama pada reservasi tidak otomatis dipetakan
   ke ID baru. Harga dan promo pada rilis terbaru tetap dipertahankan.
@@ -33,7 +33,7 @@ konfigurasi meja, tema antarmuka, dan komponen pemilih tanggal.
 - Endpoint `GET /configuration/table-limit` memberikan batas meja kepada
   frontend admin. Endpoint konfigurasi rilis yang sudah ada menerbitkan dan
   memuat daftar meja bersama konfigurasi harga dan promo.
-- Halaman `/admin/pricingTier` menetapkan tarif default cabang dan dapat
+- Halaman `/admin/pricingTier` menetapkan tarif default instalasi dan dapat
   memberi setiap meja tarif khusus dengan satu atau beberapa rentang waktu.
   Meja tanpa override mengikuti tarif default; contoh: Meja 1 dapat memakai
   Rp70.000/jam sementara meja lain mengikuti Rp50.000/jam.
@@ -68,11 +68,30 @@ konfigurasi meja, tema antarmuka, dan komponen pemilih tanggal.
 - Cloud sales report menyertakan lokasi transaksi agar frontend dapat
   mengelompokkan pemasukan dan analisis dengan benar.
 
-## Cabang dan navigasi admin
+## Katalog dan penjualan produk
 
-- Halaman admin yang memerlukan cabang memilih cabang pertama secara otomatis;
-  pemanggilan API tetap menggunakan ID cabang tersebut.
-- Dropdown cabang dan label nama/kode cabang yang statis disembunyikan.
+- Admin Cloud mengelola kategori, harga, ketersediaan, dan stok produk.
+  Stok awal dan setiap penyesuaian stok dicatat sebagai pergerakan persediaan;
+  setiap perubahan harga menyimpan nilai lama/baru, waktu, alasan, dan akun
+  admin yang mengubahnya.
+- Local menyinkronkan katalog dan pergerakan stok dari Cloud. Kasir mencatat
+  penjualan terpisah dari transaksi sewa meja, dengan snapshot nama/harga,
+  jumlah, total, kasir, dan pembayaran Tunai/QRIS.
+- Penjualan produk tetap dapat dilakukan ketika Cloud offline. Local menolak
+  penjualan yang melebihi stok lokal, menyimpan transaksi dan pergerakan stok
+  secara atomik, lalu memasukkan event ke outbox untuk dikirim saat koneksi
+  pulih.
+- Laporan Cloud dan Local menggabungkan hasil penjualan produk ke pemasukan
+  Produk Tunai/QRIS tanpa mengubah transaksi sewa meja. Riwayat dan detail
+  transaksi produk menampilkan item yang dijual, bukan meja.
+- Jika stok Cloud disesuaikan ketika Local offline, penjualan Local yang belum
+  tersinkron dapat menyebabkan saldo stok hasil rekonsiliasi berbeda atau
+  negatif. Periksa riwayat stok dan lakukan penyesuaian setelah koneksi pulih.
+
+## Instalasi dan navigasi admin
+
+- Cloud mengelola satu instalasi; konfigurasi dan laporan tidak memerlukan
+  pemilihan organisasi atau cabang.
 - Tautan Reservation, Kontrak karyawan, dan Kotak saran dihapus dari sidebar.
   File halaman terkait tetap dipertahankan.
 

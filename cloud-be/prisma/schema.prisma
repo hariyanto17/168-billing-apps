@@ -30,6 +30,8 @@ model AppUser {
   actorAuditLogs          AuthAuditLog[]        @relation("AuditActor")
   subjectAuditLogs        AuthAuditLog[]        @relation("AuditSubject")
   publishedReleases       ConfigurationRelease[] @relation("ReleasePublisher")
+  productPriceChanges     ProductPriceHistory[]  @relation("ProductPriceChangedBy")
+  productInventoryChanges ProductInventoryMovement[] @relation("ProductInventoryChangedBy")
 
   @@map("app_users")
 }
@@ -50,6 +52,7 @@ model CloudInstallation {
   acknowledgements ConfigurationAck[]
   syncEvents     CloudSyncEvent[]
   transactions   CloudTransaction[]
+  productSales   CloudProductSale[]
 
   @@map("cloud_installation")
 }
@@ -211,6 +214,7 @@ model CloudSyncEvent {
 
   installation CloudInstallation @relation(fields: [installationId], references: [installationId], onDelete: NoAction, onUpdate: NoAction)
   transaction  CloudTransaction?
+  productSale  CloudProductSale?
 
   @@unique([installationId, sequence], map: "cloud_sync_events_installation_sequence_key")
   @@unique([installationId, aggregateId, aggregateVersion], map: "cloud_sync_events_installation_aggregate_version_key")
@@ -252,4 +256,127 @@ model CloudTransaction {
   @@index([endTime(sort: Desc)], map: "cloud_transactions_end_time_idx")
   @@index([paymentStatus, endTime(sort: Desc)], map: "cloud_transactions_status_idx")
   @@map("cloud_transactions")
+}
+
+model ProductCategory {
+  id          String   @id(map: "product_categories_pkey") @default(uuid()) @db.Uuid
+  name        String   @unique(map: "product_categories_name_key") @db.Text
+  description String?  @db.Text
+  isActive    Boolean  @default(true) @map("is_active") @db.Boolean
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  products Product[]
+
+  @@map("product_categories")
+}
+
+model Product {
+  id            String   @id(map: "products_pkey") @default(uuid()) @db.Uuid
+  name          String   @db.Text
+  description   String?  @db.Text
+  imageUrl      String?  @map("image_url") @db.Text
+  categoryId    String   @map("category_id") @db.Uuid
+  price         Decimal  @db.Decimal(14, 2)
+  stockOnHand   Int      @default(0) @map("stock_on_hand") @db.Integer
+  isAvailable   Boolean  @default(true) @map("is_available") @db.Boolean
+  priceRevision Int      @default(1) @map("price_revision") @db.Integer
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  category           ProductCategory             @relation(fields: [categoryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  priceHistory       ProductPriceHistory[]
+  inventoryMovements ProductInventoryMovement[]
+  saleItems          CloudProductSaleItem[]
+
+  @@index([categoryId, isAvailable], map: "products_category_available_idx")
+  @@map("products")
+}
+
+model ProductPriceHistory {
+  id            String   @id(map: "product_price_history_pkey") @default(uuid()) @db.Uuid
+  productId     String   @map("product_id") @db.Uuid
+  previousPrice Decimal? @map("previous_price") @db.Decimal(14, 2)
+  newPrice      Decimal  @map("new_price") @db.Decimal(14, 2)
+  actorUserId   BigInt?  @map("actor_user_id") @db.BigInt
+  actorGlobalId String?  @map("actor_global_id") @db.Uuid
+  actorName     String   @map("actor_name") @db.Text
+  reason        String?  @db.Text
+  changedAt     DateTime @default(now()) @map("changed_at") @db.Timestamptz(6)
+
+  product Product  @relation(fields: [productId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  actor   AppUser? @relation("ProductPriceChangedBy", fields: [actorUserId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([productId, changedAt(sort: Desc)], map: "product_price_history_product_changed_idx")
+  @@map("product_price_history")
+}
+
+model ProductInventoryMovement {
+  id            String   @id(map: "product_inventory_movements_pkey") @default(uuid()) @db.Uuid
+  cloudSequence BigInt   @unique(map: "product_inventory_movements_cloud_sequence_key") @default(autoincrement()) @map("cloud_sequence") @db.BigInt
+  productId     String   @map("product_id") @db.Uuid
+  quantityDelta Int      @map("quantity_delta") @db.Integer
+  movementType  String   @map("movement_type") @db.Text
+  referenceId   String?  @map("reference_id") @db.Uuid
+  actorUserId   BigInt?  @map("actor_user_id") @db.BigInt
+  actorGlobalId String?  @map("actor_global_id") @db.Uuid
+  actorName     String   @map("actor_name") @db.Text
+  note          String?  @db.Text
+  occurredAt    DateTime @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  product Product  @relation(fields: [productId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  actor   AppUser? @relation("ProductInventoryChangedBy", fields: [actorUserId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([productId, occurredAt(sort: Desc)], map: "product_inventory_movements_product_occurred_idx")
+  @@map("product_inventory_movements")
+}
+
+model CloudProductSale {
+  id              String   @id(map: "cloud_product_sales_pkey") @db.Uuid
+  installationId  String   @map("installation_id") @db.Uuid
+  eventId         String   @unique(map: "cloud_product_sales_event_id_key") @map("event_id") @db.Uuid
+  cashierGlobalId String?  @map("cashier_global_id") @db.Uuid
+  cashierName     String   @map("cashier_name") @db.Text
+  totalAmount     Decimal  @map("total_amount") @db.Decimal(14, 2)
+  note            String?  @db.Text
+  sourceCreatedAt DateTime @map("source_created_at") @db.Timestamptz(6)
+  receivedAt      DateTime @default(now()) @map("received_at") @db.Timestamptz(6)
+
+  installation CloudInstallation     @relation(fields: [installationId], references: [installationId], onDelete: NoAction, onUpdate: NoAction)
+  event        CloudSyncEvent        @relation(fields: [eventId], references: [eventId], onDelete: NoAction, onUpdate: NoAction)
+  items        CloudProductSaleItem[]
+  payments     CloudProductPayment[]
+
+  @@index([installationId, sourceCreatedAt(sort: Desc)], map: "cloud_product_sales_installation_created_idx")
+  @@map("cloud_product_sales")
+}
+
+model CloudProductSaleItem {
+  id          String  @id(map: "cloud_product_sale_items_pkey") @db.Uuid
+  saleId      String  @map("sale_id") @db.Uuid
+  productId   String  @map("product_id") @db.Uuid
+  productName String  @map("product_name") @db.Text
+  quantity    Int     @db.Integer
+  unitPrice   Decimal @map("unit_price") @db.Decimal(14, 2)
+  lineTotal   Decimal @map("line_total") @db.Decimal(14, 2)
+
+  sale    CloudProductSale @relation(fields: [saleId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  product Product          @relation(fields: [productId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([saleId], map: "cloud_product_sale_items_sale_id_idx")
+  @@map("cloud_product_sale_items")
+}
+
+model CloudProductPayment {
+  id          String   @id(map: "cloud_product_payments_pkey") @db.Uuid
+  saleId      String   @map("sale_id") @db.Uuid
+  paymentType String   @map("payment_type") @db.Text
+  amount      Decimal  @db.Decimal(14, 2)
+  createdAt   DateTime @map("created_at") @db.Timestamptz(6)
+
+  sale CloudProductSale @relation(fields: [saleId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([saleId, createdAt], map: "cloud_product_payments_sale_created_idx")
+  @@map("cloud_product_payments")
 }

@@ -2,6 +2,8 @@ import type { Prisma } from "../generated/prisma/client";
 import { prisma } from "../db/prisma";
 import { getCloudSharedSecret } from "./authService";
 import { synchronizeConfiguration } from "./configurationSync";
+import { synchronizeProductCatalog } from "./productCatalogSync";
+import { getCloudApiBase } from "./cloudApi";
 
 interface OutboxRow {
   eventId: string;
@@ -23,23 +25,7 @@ const SYNC_INTERVAL_MS = 15_000;
 let workerTimer: NodeJS.Timeout | null = null;
 let synchronizationRunning = false;
 let lastConfigurationSyncAt = 0;
-
-const getCloudApiBase = (): string => {
-  const configured = process.env.CLOUD_API_URL?.trim();
-  if (!configured) throw new Error("CLOUD_API_URL is not configured.");
-  const url = new URL(configured);
-  const loopback = ["localhost", "127.0.0.1", "::1"].includes(url.hostname);
-  if (
-    (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) ||
-    url.username ||
-    url.password ||
-    url.search ||
-    url.hash
-  ) {
-    throw new Error("CLOUD_API_URL must be an HTTPS URL or a loopback development URL.");
-  }
-  return `${url.origin}${url.pathname.replace(/\/$/, "")}`;
-};
+let lastProductCatalogSyncAt = 0;
 
 const hasInstallationIdentity = (row: OutboxRow): boolean => {
   const event = row.payload;
@@ -159,6 +145,16 @@ export const runSyncWorkerOnce = async (): Promise<void> => {
       } catch (error) {
         console.warn(
           `[Sync] Configuration attempt failed (${error instanceof Error ? error.name : "unknown"}).`
+        );
+      }
+    }
+    if (Date.now() - lastProductCatalogSyncAt >= SYNC_INTERVAL_MS) {
+      lastProductCatalogSyncAt = Date.now();
+      try {
+        await synchronizeProductCatalog();
+      } catch (error) {
+        console.warn(
+          `[Sync] Product catalog attempt failed (${error instanceof Error ? error.name : "unknown"}).`
         );
       }
     }

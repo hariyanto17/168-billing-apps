@@ -5,6 +5,7 @@ import { createServer } from "http";
 import { SERVER_HOST, SERVER_PORT } from "./config/constants";
 import authRoutes from "./routes/authRoutes";
 import syncRoutes from "./routes/syncRoutes";
+import productRoutes from "./routes/productRoutes";
 import { initializeDatabase } from "./db/initializeDatabase";
 import { validateAuthConfig } from "./services/authService";
 
@@ -33,6 +34,7 @@ const httpServer = createServer(app);
 
   app.use("/api", authRoutes);
   app.use("/api", syncRoutes);
+  app.use("/api", productRoutes);
 
   httpServer.listen(Number(SERVER_PORT), SERVER_HOST, () => {
     console.log(

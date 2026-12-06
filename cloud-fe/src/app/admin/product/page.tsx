@@ -11,6 +11,8 @@ import {
   Product,
   ProductCategory,
 } from '@/lib/redux/api/productApi'
+import ProductInventoryModal from '@/components/product/ProductInventoryModal'
+import CurrencyInput from '@/components/ui/CurrencyInput'
 
 export default function ProductPage() {
   // State
@@ -23,7 +25,9 @@ export default function ProductPage() {
     imageUrl: '',
     categoryId: '',
     isAvailable: true,
+    initialStock: '0',
   })
+  const [inventoryProduct, setInventoryProduct] = useState<Product | null>(null)
 
   // API calls
   const { data: productsData, isLoading: isLoadingProducts, refetch: refetchProducts } = useGetProductsQuery()
@@ -34,6 +38,7 @@ export default function ProductPage() {
 
   const products: Product[] = productsData?.data || []
   const categories: ProductCategory[] = categoriesData?.data || []
+  const activeCategories = categories.filter((category) => category.isActive)
 
   // Open modal for new product
   const handleOpenModal = (product?: Product) => {
@@ -46,6 +51,7 @@ export default function ProductPage() {
         imageUrl: product.imageUrl || '',
         categoryId: product.categoryId,
         isAvailable: product.isAvailable,
+        initialStock: '0',
       })
     } else {
       setEditingProduct(null)
@@ -54,8 +60,9 @@ export default function ProductPage() {
         description: '',
         price: '',
         imageUrl: '',
-        categoryId: categories[0]?.id || '',
+        categoryId: activeCategories[0]?.id || '',
         isAvailable: true,
+        initialStock: '0',
       })
     }
     setIsModalOpen(true)
@@ -72,6 +79,7 @@ export default function ProductPage() {
       imageUrl: '',
       categoryId: '',
       isAvailable: true,
+      initialStock: '0',
     })
   }
 
@@ -79,17 +87,28 @@ export default function ProductPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     try {
-      const payload = {
-        ...formData,
-        price: parseFloat(formData.price),
-      }
       if (editingProduct) {
         await updateProduct({
           id: editingProduct.id,
-          data: payload,
+          data: {
+            name: formData.name,
+            description: formData.description,
+            price: parseFloat(formData.price),
+            imageUrl: formData.imageUrl,
+            categoryId: formData.categoryId,
+            isAvailable: formData.isAvailable,
+          },
         }).unwrap()
       } else {
-        await createProduct(payload).unwrap()
+        await createProduct({
+          name: formData.name,
+          description: formData.description,
+          price: parseFloat(formData.price),
+          imageUrl: formData.imageUrl,
+          categoryId: formData.categoryId,
+          isAvailable: formData.isAvailable,
+          initialStock: Number.parseInt(formData.initialStock, 10),
+        }).unwrap()
       }
       handleCloseModal()
       refetchProducts()
@@ -147,7 +166,7 @@ export default function ProductPage() {
         </div>
         <button
           onClick={() => handleOpenModal()}
-          disabled={categories.length === 0}
+          disabled={activeCategories.length === 0}
           className="bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 text-white px-4 py-2 rounded-lg flex items-center gap-2"
         >
           <svg
@@ -167,12 +186,19 @@ export default function ProductPage() {
         </button>
       </div>
 
-      {categories.length === 0 && (
+      {activeCategories.length === 0 && (
         <div className="bg-yellow-900/50 border border-yellow-700 rounded-lg p-4 mb-4">
           <p className="text-yellow-300">
             Silakan buat kategori produk terlebih dahulu di menu Kategori Produk
           </p>
         </div>
+      )}
+      {inventoryProduct && (
+        <ProductInventoryModal
+          product={products.find((item) => item.id === inventoryProduct.id) ?? inventoryProduct}
+          onClose={() => setInventoryProduct(null)}
+          onUpdated={refetchProducts}
+        />
       )}
 
       {/* Products Grid */}
@@ -240,7 +266,16 @@ export default function ProductPage() {
                 <p className="text-green-400 font-bold text-lg mt-1">
                   {formatRupiah(product.price)}
                 </p>
+                <p className="mt-1 text-sm text-gray-300">
+                  Stok: {product.stockOnHand}
+                </p>
                 <div className="flex gap-2 mt-3">
+                  <button
+                    onClick={() => setInventoryProduct(product)}
+                    className="px-3 py-2 bg-cyan-700 hover:bg-cyan-600 rounded text-white"
+                  >
+                    Stok
+                  </button>
                   <button
                     onClick={() => toggleAvailability(product)}
                     className={`flex-1 py-2 rounded text-sm font-medium ${
@@ -316,6 +351,23 @@ export default function ProductPage() {
                   required
                 />
               </div>
+              {!editingProduct && (
+                <div className="mb-4">
+                  <label className="block text-gray-400 text-sm mb-2">
+                    Stok awal (opsional)
+                  </label>
+                  <input
+                    type="number"
+                    value={formData.initialStock}
+                    onChange={(e) =>
+                      setFormData({ ...formData, initialStock: e.target.value })
+                    }
+                    className="w-full bg-gray-700 border border-gray-600 rounded-lg p-3 text-white focus:outline-none focus:border-blue-500"
+                    min="0"
+                    step="1"
+                  />
+                </div>
+              )}
               <div className="mb-4">
                 <label className="block text-gray-400 text-sm mb-2">
                   Kategori
@@ -329,27 +381,23 @@ export default function ProductPage() {
                   required
                 >
                   <option value="">Pilih Kategori</option>
-                  {categories.map((category) => (
+                  {activeCategories.map((category) => (
                     <option key={category.id} value={category.id}>
                       {category.name}
                     </option>
                   ))}
                 </select>
               </div>
-              <div className="mb-4">
-                <label className="block text-gray-400 text-sm mb-2">Harga</label>
-                <input
-                  type="number"
-                  value={formData.price}
-                  onChange={(e) =>
-                    setFormData({ ...formData, price: e.target.value })
-                  }
-                  className="w-full bg-gray-700 border border-gray-600 rounded-lg p-3 text-white focus:outline-none focus:border-blue-500"
-                  min="0"
-                  step="100"
-                  required
-                />
-              </div>
+              <CurrencyInput
+                label="Harga"
+                value={formData.price}
+                onChange={(value) =>
+                  setFormData({ ...formData, price: String(value) })
+                }
+                min={0}
+                required
+                className="mb-4"
+              />
               <div className="mb-4">
                 <label className="block text-gray-400 text-sm mb-2">
                   Deskripsi (opsional)

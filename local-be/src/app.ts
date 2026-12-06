@@ -28,6 +28,7 @@ import { getPublicStateWithPayment } from "./utils/stateHelpers";
 // Route imports
 import authRoutes from "./routes/authRoutes";
 import printerRoutes from "./routes/printerRoutes";
+import productRoutes from "./routes/productRoutes";
 import syncRoutes from "./routes/syncRoutes";
 import tableRoutes from "./routes/tableRoutes";
 import transactionRoutes from "./routes/transactionRoutes";
@@ -120,6 +121,7 @@ const io = new Server(httpServer, {
   // ===== API ROUTES =====
   app.use("/api", authRoutes);
   app.use("/api", printerRoutes);
+  app.use("/api", productRoutes);
   app.use("/api", syncRoutes);
   app.use("/api", tableRoutes);
   app.use("/api", transactionRoutes);

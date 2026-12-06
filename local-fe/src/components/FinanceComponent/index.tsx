@@ -2,6 +2,7 @@
 import { useAppDispatch } from '@/hooks/useAppDispatch'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { useGetTransactionsQuery } from '@/lib/redux/api/transactionApi'
+import { useGetProductSalesQuery } from '@/lib/redux/api/productApi'
 import { RootState } from '@/lib/redux/store'
 import { toYYYYMMDD } from '@/utils/toYYYYMMDD'
 import DateTimePicker from '@/components/ui/DateTimePicker'
@@ -45,8 +46,17 @@ const FinanceComponent = () => {
     endDate: reportEndDate,
     userName: user?.role === 'employee' ? user.name : undefined,
   })
+  const {
+    currentData: productSalesResponse,
+    isLoading: isLoadingProductSales,
+    error: productSalesError,
+  } = useGetProductSalesQuery({
+    startDate: queryStartDate,
+    endDate: reportEndDate,
+  })
 
   useErrorHandler(isLoading, error)
+  useErrorHandler(isLoadingProductSales, productSalesError)
 
   const { dailyData, monthlyTotals } = useMemo(() => {
     const aggregatedData: Record<
@@ -113,9 +123,33 @@ const FinanceComponent = () => {
         }
       })
     }
+    if (productSalesResponse?.status === 'success') {
+      productSalesResponse.data.forEach((sale) => {
+        const transactionDate = new Date(sale.createdAt)
+        if (transactionDate.getHours() < 4) {
+          transactionDate.setDate(transactionDate.getDate() - 1)
+        }
+        const daily = aggregatedData[toYYYYMMDD(transactionDate)]
+        if (!daily) return
+        for (const payment of sale.payments) {
+          if (payment.paymentType !== 'tunai' && payment.paymentType !== 'qris') continue
+          daily.produk[payment.paymentType] += payment.amount
+          if (payment.paymentType === 'tunai') totals.produkTunai += payment.amount
+          else totals.produkQris += payment.amount
+          daily.total += payment.amount
+          totals.grandTotal += payment.amount
+        }
+      })
+    }
 
     return { dailyData: aggregatedData, monthlyTotals: totals }
-  }, [lastReportDay, paymentsResponse, selectedMonthNumber, selectedYear])
+  }, [
+    lastReportDay,
+    paymentsResponse,
+    productSalesResponse,
+    selectedMonthNumber,
+    selectedYear,
+  ])
 
   const handleRowClick = (date: string) => {
     if (user?.role === 'employee') {
@@ -171,7 +205,7 @@ const FinanceComponent = () => {
     },
   ]
 
-  if (isLoading) {
+  if (isLoading || isLoadingProductSales) {
     return (
       <div className="container mx-auto flex h-screen items-center justify-center py-8">
         <h1 className="text-accent-silver text-4xl font-bold">

@@ -31,6 +31,14 @@ export interface Transaction {
     createdAt: Date;
     updatedAt: Date;
     payments?: Payment[];
+    transactionKind?: "table" | "product";
+    items?: Array<{
+        productId: string;
+        productName: string;
+        quantity: number;
+        unitPrice: number;
+        lineTotal: number;
+    }>;
 }
 
 export type NewTransaction = Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>;

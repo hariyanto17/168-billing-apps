@@ -289,3 +289,106 @@ model LegacyRelayStateImport {
 
   @@map("legacy_relay_state_imports")
 }
+
+model LocalProductCategory {
+  id          String   @id(map: "local_product_categories_pkey") @db.Uuid
+  name        String   @db.Text
+  description String?  @db.Text
+  isActive    Boolean  @default(true) @map("is_active") @db.Boolean
+  updatedAt   DateTime @map("updated_at") @db.Timestamptz(6)
+
+  products LocalProduct[]
+
+  @@map("local_product_categories")
+}
+
+model LocalProduct {
+  id            String   @id(map: "local_products_pkey") @db.Uuid
+  name          String   @db.Text
+  description   String?  @db.Text
+  imageUrl      String?  @map("image_url") @db.Text
+  categoryId    String   @map("category_id") @db.Uuid
+  price         Decimal  @db.Decimal(14, 2)
+  stockOnHand   Int      @default(0) @map("stock_on_hand") @db.Integer
+  isAvailable   Boolean  @default(true) @map("is_available") @db.Boolean
+  priceRevision Int      @default(1) @map("price_revision") @db.Integer
+  updatedAt     DateTime @map("updated_at") @db.Timestamptz(6)
+
+  category           LocalProductCategory             @relation(fields: [categoryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  inventoryMovements LocalProductInventoryMovement[]
+  saleItems          LocalProductSaleItem[]
+
+  @@index([categoryId, isAvailable], map: "local_products_category_available_idx")
+  @@map("local_products")
+}
+
+model LocalProductInventoryMovement {
+  id            String   @id(map: "local_product_inventory_movements_pkey") @db.Uuid
+  productId     String   @map("product_id") @db.Uuid
+  cloudSequence BigInt?  @unique(map: "local_product_inventory_movements_cloud_sequence_key") @map("cloud_sequence") @db.BigInt
+  quantityDelta Int      @map("quantity_delta") @db.Integer
+  movementType  String   @map("movement_type") @db.Text
+  referenceId   String?  @map("reference_id") @db.Uuid
+  actorGlobalId String?  @map("actor_global_id") @db.Uuid
+  actorName     String   @map("actor_name") @db.Text
+  note          String?  @db.Text
+  occurredAt    DateTime @map("occurred_at") @db.Timestamptz(6)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  product LocalProduct @relation(fields: [productId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([productId, occurredAt(sort: Desc)], map: "local_product_inventory_movements_product_occurred_idx")
+  @@map("local_product_inventory_movements")
+}
+
+model LocalProductSale {
+  id              String   @id(map: "local_product_sales_pkey") @db.Uuid
+  cashierGlobalId String?  @map("cashier_global_id") @db.Uuid
+  cashierName     String   @map("cashier_name") @db.Text
+  totalAmount     Decimal  @map("total_amount") @db.Decimal(14, 2)
+  note            String?  @db.Text
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  items    LocalProductSaleItem[]
+  payments LocalProductPayment[]
+
+  @@index([createdAt(sort: Desc)], map: "local_product_sales_created_idx")
+  @@map("local_product_sales")
+}
+
+model LocalProductSaleItem {
+  id          String  @id(map: "local_product_sale_items_pkey") @db.Uuid
+  saleId      String  @map("sale_id") @db.Uuid
+  productId   String  @map("product_id") @db.Uuid
+  productName String  @map("product_name") @db.Text
+  quantity    Int     @db.Integer
+  unitPrice   Decimal @map("unit_price") @db.Decimal(14, 2)
+  lineTotal   Decimal @map("line_total") @db.Decimal(14, 2)
+
+  sale    LocalProductSale @relation(fields: [saleId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  product LocalProduct     @relation(fields: [productId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([saleId], map: "local_product_sale_items_sale_id_idx")
+  @@map("local_product_sale_items")
+}
+
+model LocalProductPayment {
+  id          String   @id(map: "local_product_payments_pkey") @db.Uuid
+  saleId      String   @map("sale_id") @db.Uuid
+  paymentType String   @map("payment_type") @db.Text
+  amount      Decimal  @db.Decimal(14, 2)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  sale LocalProductSale @relation(fields: [saleId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([saleId, createdAt], map: "local_product_payments_sale_created_idx")
+  @@map("local_product_payments")
+}
+
+model LocalProductSyncState {
+  id            Int      @id(map: "local_product_sync_state_pkey") @default(1) @db.SmallInt
+  cloudSequence BigInt   @default(0) @map("cloud_sequence") @db.BigInt
+  updatedAt     DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("local_product_sync_state")
+}

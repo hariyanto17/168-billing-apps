@@ -27,11 +27,19 @@ const TransactionDetailsPage = () => {
 
   const date = params.date as string
   const branchId = searchParams.get('branchId') || undefined
+  const reportRange = useMemo(() => {
+    const start = new Date(`${date}T04:00:00`)
+    if (!Number.isFinite(start.getTime())) {
+      return { startDate: date, endDate: date }
+    }
+    const end = new Date(start)
+    end.setDate(end.getDate() + 1)
+    return { startDate: start.toISOString(), endDate: end.toISOString() }
+  }, [date])
 
   // Fetch transactions with date filter from PostgreSQL
-  const { data, isLoading } = useGetTransactionsQuery({
-    startDate: date,
-    endDate: date,
+  const { data, isLoading, isError } = useGetTransactionsQuery({
+    ...reportRange,
     branchId,
   })
 
@@ -72,7 +80,11 @@ const TransactionDetailsPage = () => {
     }
 
     if (filterPaymentType) {
-      result = result.filter((trx) => trx.paymentType === filterPaymentType)
+      result = result.filter((trx) =>
+        trx.payments?.length
+          ? trx.payments.some((payment) => payment.paymentType === filterPaymentType)
+          : trx.paymentType === filterPaymentType
+      )
     }
 
     return result
@@ -80,23 +92,37 @@ const TransactionDetailsPage = () => {
 
   const totalAmount = useMemo(() => {
     return filteredTransactions.reduce(
-      (acc, curr) => acc + (curr.totalAmount || 0),
+      (acc, curr) => {
+        if (!filterPaymentType || !curr.payments?.length) {
+          return acc + (curr.totalAmount || 0)
+        }
+        return (
+          acc +
+          curr.payments.reduce(
+            (sum, payment) =>
+              payment.paymentType === filterPaymentType ? sum + payment.amount : sum,
+            0
+          )
+        )
+      },
       0
     )
-  }, [filteredTransactions])
+  }, [filteredTransactions, filterPaymentType])
 
   const totalByPaymentType = useMemo(() => {
-    return filteredTransactions.reduce(
-      (acc, curr) => {
-        const type = curr.paymentType
-        if (type) {
-          acc[type] = (acc[type] || 0) + (curr.totalAmount || 0)
-        }
-        return acc
-      },
-      {} as Record<string, number>
-    )
-  }, [filteredTransactions])
+    return filteredTransactions.reduce((acc, curr) => {
+      const payments =
+        curr.payments?.length
+          ? curr.payments
+          : [{ paymentType: curr.paymentType, amount: curr.totalAmount }]
+      for (const payment of payments) {
+        if (filterPaymentType && payment.paymentType !== filterPaymentType) continue
+        acc[payment.paymentType] =
+          (acc[payment.paymentType] || 0) + payment.amount
+      }
+      return acc
+    }, {} as Record<string, number>)
+  }, [filteredTransactions, filterPaymentType])
 
   const formatCurrency = (amount: number) => {
     return `Rp ${amount.toLocaleString('id-ID')}`
@@ -110,7 +136,9 @@ const TransactionDetailsPage = () => {
     })
   }
 
-  const getLocationDisplay = (location: string, switchNum: number) => {
+  const getLocationDisplay = (trx: Transaction, switchNum: number) => {
+    if (trx.transactionKind === 'product') return 'Produk'
+    const location = trx.location
     if (location === 'ps') {
       return `PS ${switchNum}`
     }
@@ -136,6 +164,11 @@ const TransactionDetailsPage = () => {
         Detail Transaksi
       </h1>
       <p className="mb-8 text-center text-xl text-gray-400">{displayDate}</p>
+      {isError && (
+        <p role="alert" className="mb-6 rounded-lg bg-red-900/40 p-4 text-center text-red-200">
+          Gagal memuat detail transaksi. Silakan coba lagi.
+        </p>
+      )}
 
       <div className="mb-8 text-center">
         <p className="text-gray-400">
@@ -174,33 +207,52 @@ const TransactionDetailsPage = () => {
                 </div>
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between">
-                    <span className="text-gray-400">Nomor Meja:</span>
+                    <span className="text-gray-400">
+                      {trx.transactionKind === 'product' ? 'Jenis:' : 'Nomor Meja:'}
+                    </span>
                     <span className="font-medium text-gray-200">
-                      {getLocationDisplay(trx.location, trx.switch)}
+                      {getLocationDisplay(trx, trx.switch)}
                     </span>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-400">Nama Customer:</span>
-                    <span className="font-medium text-gray-200">
-                      {trx.customerName || '-'}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-400">Jam Mulai:</span>
-                    <span className="font-medium text-gray-200">
-                      {formatTime(trx.startTime)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-400">Jam Berakhir:</span>
-                    <span className="font-medium text-gray-200">
-                      {formatTime(trx.endTime)}
-                    </span>
-                  </div>
+                  {trx.transactionKind === 'product' ? (
+                    <div className="space-y-1">
+                      <span className="text-gray-400">Produk:</span>
+                      {trx.items?.map((item) => (
+                        <p key={item.productId} className="font-medium text-gray-200">
+                          {item.quantity} × {item.productName} · {formatCurrency(item.lineTotal)}
+                        </p>
+                      ))}
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex justify-between">
+                        <span className="text-gray-400">Nama Customer:</span>
+                        <span className="font-medium text-gray-200">
+                          {trx.customerName || '-'}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-gray-400">Jam Mulai:</span>
+                        <span className="font-medium text-gray-200">
+                          {formatTime(trx.startTime)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-gray-400">Jam Berakhir:</span>
+                        <span className="font-medium text-gray-200">
+                          {formatTime(trx.endTime)}
+                        </span>
+                      </div>
+                    </>
+                  )}
                   <div className="flex justify-between">
                     <span className="text-gray-400">Metode Bayar:</span>
                     <span className="font-medium text-gray-200 uppercase">
-                      {trx.paymentType}
+                      {trx.payments?.length
+                        ? trx.payments
+                            .map((payment) => `${payment.paymentType} ${formatCurrency(payment.amount)}`)
+                            .join(' · ')
+                        : trx.paymentType}
                     </span>
                   </div>
                   {trx.note && (

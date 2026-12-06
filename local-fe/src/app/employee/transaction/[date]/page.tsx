@@ -2,6 +2,7 @@
 
 import Button from '@/components/button'
 import { useGetTransactionsQuery } from '@/lib/redux/api/transactionApi'
+import { useGetProductSalesQuery } from '@/lib/redux/api/productApi'
 import { RootState } from '@/lib/redux/store'
 import { useParams, useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
@@ -11,38 +12,44 @@ import Modal from '@/components/modal'
 import { getSafeDate } from '@shared-utils/getSafeDate'
 import { Transaction } from '@shared-types/index'
 
-interface TransactionDetail extends Transaction {
-  id: string
-  items: ProductItem[]
-}
-
-interface ProductItem {
-  name: string
-  price: number
-  quantity: number
-}
-
 const TransactionDetailsPage = () => {
   const params = useParams()
   const router = useRouter()
   const { currentUser: user } = useSelector((state: RootState) => state.user)
   const [showFilter, setShowFilter] = useState(false)
   const [filterPaymentType, setFilterPaymentType] = useState<string>('')
-  const [transactions, setTransactions] = useState<TransactionDetail[]>([])
+  const [transactions, setTransactions] = useState<Transaction[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [filterType, setFilterType] = useState<'all' | string>('all')
   const [filterCreator, setFilterCreator] = useState<string>('all')
 
   const date = params.date as string
+  const reportRange = useMemo(() => {
+    const start = new Date(`${date}T04:00:00`)
+    if (!Number.isFinite(start.getTime())) {
+      return { startDate: date, endDate: date }
+    }
+    const end = new Date(start)
+    end.setDate(end.getDate() + 1)
+    return { startDate: start.toISOString(), endDate: end.toISOString() }
+  }, [date])
 
   // Fetch transactions from API with date and user filtering
-  const { data: transactionsResponse, isLoading: isFetching } =
+  const {
+    data: transactionsResponse,
+    isLoading: isFetching,
+    isError: isTransactionError,
+  } =
     useGetTransactionsQuery({
-      startDate: date,
-      endDate: date,
+      ...reportRange,
       // Pass userName for non-admin users so backend filters by employee
       userName: user?.role !== 'admin' ? user?.name : undefined,
     })
+  const {
+    data: productSalesResponse,
+    isLoading: isFetchingProductSales,
+    isError: isProductSalesError,
+  } = useGetProductSalesQuery(reportRange)
 
   const displayDate = useMemo(() => {
     if (!date) return ''
@@ -73,68 +80,121 @@ const TransactionDetailsPage = () => {
     }
 
     if (filterPaymentType) {
-      result = result.filter((trx) => trx.paymentType === filterPaymentType)
+      result = result.filter((trx) =>
+        trx.payments?.length
+          ? trx.payments.some((payment) => payment.paymentType === filterPaymentType)
+          : trx.paymentType === filterPaymentType
+      )
     }
     return result
   }, [transactions, filterType, filterCreator, filterPaymentType])
 
   const totalAmount = useMemo(() => {
     return filteredTransactions.reduce(
-      (acc, curr) => acc + (curr.totalAmount || 0),
+      (acc, curr) => {
+        if (!filterPaymentType || !curr.payments?.length) {
+          return acc + (curr.totalAmount || 0)
+        }
+        return (
+          acc +
+          curr.payments.reduce(
+            (sum, payment) =>
+              payment.paymentType === filterPaymentType ? sum + payment.amount : sum,
+            0
+          )
+        )
+      },
       0
     )
-  }, [filteredTransactions])
+  }, [filteredTransactions, filterPaymentType])
 
   const totalByPaymentType = useMemo(() => {
-    return filteredTransactions.reduce(
-      (acc, curr) => {
-        const type = curr.paymentType
-        if (type) {
-          acc[type] = (acc[type] || 0) + (curr.totalAmount || 0)
-        }
-        return acc
-      },
-      {} as Record<string, number>
-    )
-  }, [filteredTransactions])
+    return filteredTransactions.reduce((acc, curr) => {
+      const payments =
+        curr.payments?.length
+          ? curr.payments
+          : [{ paymentType: curr.paymentType, amount: curr.totalAmount }]
+      for (const payment of payments) {
+        if (filterPaymentType && payment.paymentType !== filterPaymentType) continue
+        acc[payment.paymentType] = (acc[payment.paymentType] || 0) + payment.amount
+      }
+      return acc
+    }, {} as Record<string, number>)
+  }, [filteredTransactions, filterPaymentType])
 
   // Process API response
   useEffect(() => {
-    if (isFetching || !transactionsResponse) return
+    if (isFetching || isFetchingProductSales) return
 
     setIsLoading(true)
     try {
-      // API already filters by date and userName, so we just need to process the response
-      let filteredTransactions = [...transactionsResponse.data]
+      const tableTransactions = transactionsResponse?.data ?? []
+      const productTransactions: Transaction[] =
+        productSalesResponse?.status === 'success'
+          ? productSalesResponse.data.map((sale) => {
+              const createdAt = new Date(sale.createdAt)
+              const payments = sale.payments.map((payment) => ({
+                id: payment.id,
+                transactionId: sale.id,
+                paymentType: payment.paymentType,
+                amount: payment.amount,
+                createdAt: new Date(payment.createdAt),
+              }))
+              return {
+                id: sale.id,
+                cashierName: sale.cashierName,
+                customerName: '-',
+                switch: 0,
+                startTime: createdAt,
+                endTime: createdAt,
+                durationSeconds: 0,
+                paymentType: payments[0]?.paymentType ?? 'tunai',
+                paymentOption: 'now',
+                paymentStatus: 'paid',
+                pricingType: 'product',
+                location: 'ps',
+                tableId: 'product',
+                totalAmount: sale.totalAmount,
+                note: sale.note ?? undefined,
+                createdAt,
+                updatedAt: createdAt,
+                payments,
+                transactionKind: 'product',
+                items: sale.items.map((item) => ({
+                  productId: item.productId,
+                  productName: item.productName,
+                  quantity: item.quantity,
+                  unitPrice: item.unitPrice,
+                  lineTotal: item.lineTotal,
+                })),
+              }
+            })
+          : []
+      const fetchedTransactions = [...tableTransactions, ...productTransactions]
 
       // Sort by createdAt descending
-      filteredTransactions.sort(
+      fetchedTransactions.sort(
         (a, b) =>
           new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
       )
-
-      const fetchedTransactions = filteredTransactions.map(
-        (tx) =>
-          ({
-            id: tx.id,
-            ...tx,
-            items: [],
-          }) as unknown as TransactionDetail
-      )
-
       setTransactions(fetchedTransactions)
     } catch (error) {
       console.error('Error processing transactions: ', error)
     } finally {
       setIsLoading(false)
     }
-  }, [transactionsResponse, isFetching])
+  }, [
+    isFetching,
+    isFetchingProductSales,
+    productSalesResponse,
+    transactionsResponse,
+  ])
 
   const formatCurrency = (amount: number) => {
     return `Rp ${amount.toLocaleString('id-ID')}`
   }
 
-  if (isLoading || isFetching) {
+  if (isLoading || isFetching || isFetchingProductSales) {
     return (
       <div className="container mx-auto flex h-screen items-center justify-center py-8">
         <h1 className="text-accent-silver text-4xl font-bold">
@@ -153,6 +213,11 @@ const TransactionDetailsPage = () => {
         Detail Transaksi
       </h1>
       <p className="mb-8 text-center text-xl text-gray-400">{displayDate}</p>
+      {(isTransactionError || isProductSalesError) && (
+        <p role="alert" className="mb-6 rounded-lg bg-red-900/40 p-4 text-center text-red-200">
+          Sebagian detail transaksi gagal dimuat. Silakan coba lagi.
+        </p>
+      )}
 
       <div className="mb-8 text-center">
         <p className="text-gray-400">
@@ -194,37 +259,54 @@ const TransactionDetailsPage = () => {
                 </div>
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between">
-                    <span className="text-gray-400">Nomor Meja:</span>
+                    <span className="text-gray-400">
+                      {trx.transactionKind === 'product' ? 'Jenis:' : 'Nomor Meja:'}
+                    </span>
                     <span className="font-medium text-gray-200">
-                      {trx.location === 'ps'
+                      {trx.transactionKind === 'product'
+                        ? 'Produk'
+                        : trx.location === 'ps'
                         ? `${trx.location} ${trx.switch}`
                         : `${trx.location === 'vip1' ? 'VIP 1' : 'VIP 2'} Meja ${trx.switch}`}
                     </span>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-400">Nama Customer:</span>
-                    <span className="font-medium text-gray-200">
-                      {trx.customerName || '-'}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-400">Jam Mulai:</span>
-                    <span className="font-medium text-gray-200">
-                      {getSafeDate(trx.startTime).toLocaleTimeString('id-ID', {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-400">Jam Berakhir:</span>
-                    <span className="font-medium text-gray-200">
-                      {getSafeDate(trx.endTime).toLocaleTimeString('id-ID', {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </span>
-                  </div>
+                  {trx.transactionKind === 'product' ? (
+                    <div className="space-y-1">
+                      <span className="text-gray-400">Produk:</span>
+                      {trx.items?.map((item) => (
+                        <p key={item.productId} className="font-medium text-gray-200">
+                          {item.quantity} × {item.productName} · {formatCurrency(item.lineTotal)}
+                        </p>
+                      ))}
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex justify-between">
+                        <span className="text-gray-400">Nama Customer:</span>
+                        <span className="font-medium text-gray-200">
+                          {trx.customerName || '-'}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-gray-400">Jam Mulai:</span>
+                        <span className="font-medium text-gray-200">
+                          {getSafeDate(trx.startTime).toLocaleTimeString('id-ID', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-gray-400">Jam Berakhir:</span>
+                        <span className="font-medium text-gray-200">
+                          {getSafeDate(trx.endTime).toLocaleTimeString('id-ID', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                      </div>
+                    </>
+                  )}
                   <div className="flex justify-between">
                     <span className="text-gray-400">Metode Bayar:</span>
                     {trx.payments && trx.payments.length > 0 ? (

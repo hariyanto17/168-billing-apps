@@ -7,12 +7,30 @@ const { prisma } = require("../dist/cloud-be/src/db/prisma");
 
 const expectedTables = [
   "app_users",
-  "organizations",
-  "branches",
-  "branch_configuration_state",
+  "cloud_installation",
+  "installation_devices",
+  "installation_device_keys",
+  "configuration_state",
+  "configuration_acks",
+  "configuration_releases",
+  "device_enrollments",
   "cloud_sync_events",
   "cloud_transactions",
+  "product_categories",
+  "products",
+  "product_price_history",
+  "product_inventory_movements",
+  "cloud_product_sales",
+  "cloud_product_sale_items",
+  "cloud_product_payments",
 ];
+const expectedConstraints = [
+  "product_inventory_movements_nonzero_delta_check",
+  "product_inventory_movements_type_check",
+  "cloud_product_payments_type_check",
+  "cloud_product_payments_amount_check",
+];
+const removedTables = ["organizations", "branches"];
 const migrationDirectory = path.join(__dirname, "../prisma/migrations");
 const migrations = readdirSync(migrationDirectory, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
@@ -63,13 +81,25 @@ test("Cloud Prisma schema tables and constraints are present", async () => {
   for (const tableName of expectedTables) {
     assert.ok(tableNames.has(tableName), `Missing Cloud table ${tableName}`);
   }
+  for (const tableName of removedTables) {
+    assert.ok(
+      !tableNames.has(tableName),
+      `Unexpected legacy Cloud table ${tableName}`
+    );
+  }
 
   const constraints = await prisma.$queryRaw`
-    SELECT COUNT(*)::integer AS count
+    SELECT conname
     FROM pg_constraint
     WHERE connamespace = ${schema.name}::regnamespace
   `;
-  assert.ok(constraints[0].count > 0);
+  const constraintNames = new Set(constraints.map((row) => row.conname));
+  for (const constraintName of expectedConstraints) {
+    assert.ok(
+      constraintNames.has(constraintName),
+      `Missing Cloud constraint ${constraintName}`
+    );
+  }
 });
 
 after(async () => prisma.$disconnect());

@@ -2,6 +2,7 @@ import { createHash } from "crypto";
 import { canonicalJson } from "../../../shared/utils/canonicalJson";
 import { Prisma } from "../generated/prisma/client";
 import { prisma } from "../db/prisma";
+import { lockProductInventorySequence } from "./productService";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -29,7 +30,7 @@ interface TransactionPayload extends JsonRecord {
   payments: JsonRecord[];
 }
 
-interface IncomingSyncEvent {
+interface IncomingTransactionSyncEvent {
   eventId: string;
   installationId: string;
   deviceId: string;
@@ -41,6 +42,49 @@ interface IncomingSyncEvent {
   occurredAt: string;
   payload: { transaction: TransactionPayload };
 }
+
+interface ProductSaleItemPayload extends JsonRecord {
+  id: string;
+  inventoryMovementId: string;
+  productId: string;
+  productName: string;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+}
+
+interface ProductSalePaymentPayload extends JsonRecord {
+  id: string;
+  paymentType: "tunai" | "qris";
+  amount: number;
+  createdAt: string;
+}
+
+interface ProductSalePayload extends JsonRecord {
+  id: string;
+  cashierGlobalId: string | null;
+  cashierName: string;
+  totalAmount: number;
+  note: string | null;
+  createdAt: string;
+  items: ProductSaleItemPayload[];
+  payments: ProductSalePaymentPayload[];
+}
+
+interface IncomingProductSaleEvent {
+  eventId: string;
+  installationId: string;
+  deviceId: string;
+  sequence: number;
+  eventType: "product_sale.completed";
+  schemaVersion: number;
+  aggregateId: string;
+  aggregateVersion: number;
+  occurredAt: string;
+  payload: { productSale: ProductSalePayload };
+}
+
+type IncomingSyncEvent = IncomingTransactionSyncEvent | IncomingProductSaleEvent;
 
 interface InstallationIdentity {
   installation_id: string;
@@ -166,7 +210,7 @@ const validateTransaction = (value: unknown, aggregateId: string): TransactionPa
   };
 };
 
-const validateEvent = (value: unknown): IncomingSyncEvent => {
+const validateTransactionEvent = (value: unknown): IncomingTransactionSyncEvent => {
   if (!isRecord(value) || !isRecord(value.payload)) {
     throw new SyncError("INVALID_EVENT", "A synchronized event is invalid.", 400);
   }
@@ -207,6 +251,159 @@ const validateEvent = (value: unknown): IncomingSyncEvent => {
   };
 };
 
+const validateProductSaleEvent = (value: unknown): IncomingProductSaleEvent => {
+  if (!isRecord(value) || !isRecord(value.payload) || !isRecord(value.payload.productSale)) {
+    throw new SyncError("INVALID_EVENT", "A product sale event is invalid.", 400);
+  }
+  const sale = value.payload.productSale;
+  const aggregateId = typeof value.aggregateId === "string" ? value.aggregateId : "";
+  if (
+    sale.id !== aggregateId ||
+    typeof sale.id !== "string" ||
+    !uuidPattern.test(sale.id) ||
+    (sale.cashierGlobalId !== null &&
+      sale.cashierGlobalId !== undefined &&
+      (typeof sale.cashierGlobalId !== "string" ||
+        !uuidPattern.test(sale.cashierGlobalId))) ||
+    typeof sale.cashierName !== "string" ||
+    !sale.cashierName.trim() ||
+    sale.cashierName.length > 200 ||
+    !isFiniteNonNegative(sale.totalAmount) ||
+    !isValidDate(sale.createdAt) ||
+    (sale.note !== null && sale.note !== undefined && typeof sale.note !== "string") ||
+    !Array.isArray(sale.items) ||
+    sale.items.length < 1 ||
+    sale.items.length > 100 ||
+    !Array.isArray(sale.payments) ||
+    sale.payments.length < 1 ||
+    sale.payments.length > 10
+  ) {
+    throw new SyncError("INVALID_PRODUCT_SALE", "A product sale is invalid.", 400);
+  }
+  const itemIds = new Set<string>();
+  const movementIds = new Set<string>();
+  let itemsTotalCents = 0;
+  const items = sale.items.map((item): ProductSaleItemPayload => {
+    if (
+      !isRecord(item) ||
+      typeof item.id !== "string" ||
+      !uuidPattern.test(item.id) ||
+      typeof item.inventoryMovementId !== "string" ||
+      !uuidPattern.test(item.inventoryMovementId) ||
+      typeof item.productId !== "string" ||
+      !uuidPattern.test(item.productId) ||
+      typeof item.productName !== "string" ||
+      !item.productName.trim() ||
+      item.productName.length > 200 ||
+      !Number.isSafeInteger(item.quantity) ||
+      Number(item.quantity) <= 0 ||
+      !isFiniteNonNegative(item.unitPrice) ||
+      !isFiniteNonNegative(item.lineTotal) ||
+      Math.round(Number(item.quantity) * item.unitPrice * 100) !==
+        Math.round(item.lineTotal * 100) ||
+      itemIds.has(item.id) ||
+      movementIds.has(item.inventoryMovementId)
+    ) {
+      throw new SyncError("INVALID_PRODUCT_SALE", "A product sale item is invalid.", 400);
+    }
+    itemIds.add(item.id);
+    movementIds.add(item.inventoryMovementId);
+    itemsTotalCents += Math.round(item.lineTotal * 100);
+    return {
+      id: item.id,
+      inventoryMovementId: item.inventoryMovementId,
+      productId: item.productId,
+      productName: item.productName.trim(),
+      quantity: Number(item.quantity),
+      unitPrice: item.unitPrice,
+      lineTotal: item.lineTotal,
+    };
+  });
+  let paymentTotalCents = 0;
+  const paymentIds = new Set<string>();
+  const payments = sale.payments.map((payment): ProductSalePaymentPayload => {
+    if (
+      !isRecord(payment) ||
+      typeof payment.id !== "string" ||
+      !uuidPattern.test(payment.id) ||
+      paymentIds.has(payment.id) ||
+      (payment.paymentType !== "tunai" && payment.paymentType !== "qris") ||
+      !isFiniteNonNegative(payment.amount) ||
+      payment.amount <= 0 ||
+      !isValidDate(payment.createdAt)
+    ) {
+      throw new SyncError("INVALID_PRODUCT_SALE", "A product payment is invalid.", 400);
+    }
+    paymentIds.add(payment.id);
+    paymentTotalCents += Math.round(payment.amount * 100);
+    return {
+      id: payment.id,
+      paymentType: payment.paymentType,
+      amount: payment.amount,
+      createdAt: payment.createdAt,
+    };
+  });
+  if (
+    itemsTotalCents !== Math.round(sale.totalAmount * 100) ||
+    paymentTotalCents !== Math.round(sale.totalAmount * 100)
+  ) {
+    throw new SyncError(
+      "INVALID_PRODUCT_SALE",
+      "Product sale items and payments must equal the sale total.",
+      400
+    );
+  }
+  if (
+    typeof value.eventId !== "string" ||
+    !uuidPattern.test(value.eventId) ||
+    typeof value.installationId !== "string" ||
+    !uuidPattern.test(value.installationId) ||
+    typeof value.deviceId !== "string" ||
+    !uuidPattern.test(value.deviceId) ||
+    !Number.isSafeInteger(value.sequence) ||
+    Number(value.sequence) <= 0 ||
+    value.eventType !== "product_sale.completed" ||
+    value.schemaVersion !== 1 ||
+    !uuidPattern.test(aggregateId) ||
+    !Number.isSafeInteger(value.aggregateVersion) ||
+    Number(value.aggregateVersion) !== 1 ||
+    !isValidDate(value.occurredAt)
+  ) {
+    throw new SyncError("INVALID_EVENT", "A product sale event is invalid.", 400);
+  }
+  return {
+    eventId: value.eventId,
+    installationId: value.installationId,
+    deviceId: value.deviceId,
+    sequence: Number(value.sequence),
+    eventType: "product_sale.completed",
+    schemaVersion: 1,
+    aggregateId,
+    aggregateVersion: 1,
+    occurredAt: value.occurredAt,
+    payload: {
+      productSale: {
+        id: sale.id,
+        cashierGlobalId:
+          typeof sale.cashierGlobalId === "string" ? sale.cashierGlobalId : null,
+        cashierName: sale.cashierName.trim(),
+        totalAmount: sale.totalAmount,
+        note: typeof sale.note === "string" ? sale.note : null,
+        createdAt: sale.createdAt,
+        items,
+        payments,
+      },
+    },
+  };
+};
+
+const validateEvent = (value: unknown): IncomingSyncEvent => {
+  if (isRecord(value) && value.eventType === "product_sale.completed") {
+    return validateProductSaleEvent(value);
+  }
+  return validateTransactionEvent(value);
+};
+
 const assertInstallation = async (
   client: Prisma.TransactionClient,
   installationId: string
@@ -232,7 +429,7 @@ const assertInstallation = async (
 const persistTransaction = async (
   client: Prisma.TransactionClient,
   identity: InstallationIdentity,
-  event: IncomingSyncEvent
+  event: IncomingTransactionSyncEvent
 ): Promise<void> => {
   if (event.installationId !== identity.installation_id) {
     throw new SyncError("SYNC_SCOPE_MISMATCH", "The event does not belong to this Local installation.", 403);
@@ -361,6 +558,133 @@ const persistTransaction = async (
   await client.cloudTransaction.create({ data: createData });
 };
 
+const persistProductSale = async (
+  client: Prisma.TransactionClient,
+  identity: InstallationIdentity,
+  event: IncomingProductSaleEvent
+): Promise<void> => {
+  if (event.installationId !== identity.installation_id) {
+    throw new SyncError("SYNC_SCOPE_MISMATCH", "The event does not belong to this Local installation.", 403);
+  }
+  const sale = event.payload.productSale;
+  const eventHash = createHash("sha256")
+    .update(canonicalJson(event))
+    .digest();
+  await client.$queryRaw<Array<{ lock: string }>>`
+    SELECT pg_advisory_xact_lock(hashtextextended(${event.eventId}, 0))::text AS lock
+  `;
+  const prior = await client.cloudSyncEvent.findUnique({
+    where: { eventId: event.eventId },
+  });
+  if (prior) {
+    if (
+      prior.installationId === identity.installation_id &&
+      prior.deviceId === event.deviceId &&
+      prior.sequence === BigInt(event.sequence) &&
+      Buffer.from(prior.payloadSha256).equals(eventHash)
+    ) {
+      return;
+    }
+    throw new SyncError(
+      "EVENT_ID_CONFLICT",
+      "The event ID was already used for different data.",
+      409
+    );
+  }
+
+  await client.$queryRaw<Array<{ lock: string }>>`
+    SELECT pg_advisory_xact_lock(hashtextextended(${sale.id}, 0))::text AS lock
+  `;
+  const existingSale = await client.cloudProductSale.findUnique({
+    where: { id: sale.id },
+    select: { eventId: true },
+  });
+  if (existingSale) {
+    throw new SyncError(
+      "PRODUCT_SALE_CONFLICT",
+      "This product sale ID is already in use.",
+      409
+    );
+  }
+  const productIds = [...new Set(sale.items.map((item) => item.productId))].sort();
+  const products = await client.product.findMany({
+    where: { id: { in: productIds } },
+    select: { id: true },
+  });
+  if (products.length !== productIds.length) {
+    throw new SyncError(
+      "PRODUCT_NOT_FOUND",
+      "A product in this sale is not synchronized to Cloud.",
+      409
+    );
+  }
+  await lockProductInventorySequence(client);
+  await client.cloudSyncEvent.create({
+    data: {
+      eventId: event.eventId,
+      installationId: identity.installation_id,
+      deviceId: event.deviceId,
+      sequence: BigInt(event.sequence),
+      eventType: event.eventType,
+      schemaVersion: event.schemaVersion,
+      aggregateId: event.aggregateId,
+      aggregateVersion: BigInt(event.aggregateVersion),
+      occurredAt: new Date(event.occurredAt),
+      payload: event.payload as Prisma.InputJsonValue,
+      payloadSha256: eventHash,
+    },
+  });
+  await client.cloudProductSale.create({
+    data: {
+      id: sale.id,
+      installationId: identity.installation_id,
+      eventId: event.eventId,
+      cashierGlobalId: sale.cashierGlobalId,
+      cashierName: sale.cashierName,
+      totalAmount: sale.totalAmount,
+      note: sale.note,
+      sourceCreatedAt: new Date(sale.createdAt),
+      items: {
+        create: sale.items.map((item) => ({
+          id: item.id,
+          productId: item.productId,
+          productName: item.productName,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          lineTotal: item.lineTotal,
+        })),
+      },
+      payments: {
+        create: sale.payments.map((payment) => ({
+          id: payment.id,
+          paymentType: payment.paymentType,
+          amount: payment.amount,
+          createdAt: new Date(payment.createdAt),
+        })),
+      },
+    },
+  });
+  for (const item of [...sale.items].sort((a, b) => a.productId.localeCompare(b.productId))) {
+    await client.product.update({
+      where: { id: item.productId },
+      data: { stockOnHand: { decrement: item.quantity } },
+    });
+    await client.productInventoryMovement.create({
+      data: {
+        id: item.inventoryMovementId,
+        productId: item.productId,
+        quantityDelta: -item.quantity,
+        movementType: "sale",
+        referenceId: sale.id,
+        actorGlobalId: sale.cashierGlobalId,
+        actorName: sale.cashierName,
+        note: `Penjualan produk ${sale.id}`,
+        occurredAt: new Date(sale.createdAt),
+      },
+    });
+  }
+};
+
 export const ingestTransactionEvents = async (
   input: unknown
 ): Promise<{ acknowledged: string[]; acknowledgedAt: string }> => {
@@ -385,7 +709,11 @@ export const ingestTransactionEvents = async (
           events[0].installationId
         );
         for (const event of events) {
-          await persistTransaction(client, identity, event);
+          if (event.eventType === "transaction.completed") {
+            await persistTransaction(client, identity, event);
+          } else {
+            await persistProductSale(client, identity, event);
+          }
         }
       },
       { maxWait: 10_000, timeout: 30_000 }
@@ -445,8 +773,24 @@ export const getCloudSalesReport = async (
       totalAmount: true,
       payments: true,
       sourceCreatedAt: true,
+      sourceUpdatedAt: true,
       receivedAt: true,
     },
+  });
+  const productRows = await prisma.cloudProductSale.findMany({
+    where: {
+      installationId: installation.installationId,
+      sourceCreatedAt: { gte: from, lt: to },
+    },
+    include: {
+      items: {
+        orderBy: [{ productName: "asc" }, { id: "asc" }],
+      },
+      payments: {
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      },
+    },
+    orderBy: [{ sourceCreatedAt: "desc" }, { id: "desc" }],
   });
   let grossSalesCents = 0;
   let openBillCount = 0;
@@ -486,18 +830,47 @@ export const getCloudSalesReport = async (
       paymentOption: row.paymentOption,
       paymentStatus: row.paymentStatus,
       pricingType: row.pricingType,
+      location: row.location,
       promoId: row.promoId,
       totalAmount: row.totalAmount.toNumber(),
       payments: row.payments,
       createdAt: row.sourceCreatedAt,
+      updatedAt: row.sourceUpdatedAt,
       syncedAt: row.receivedAt,
+    };
+  });
+  const productSales = productRows.map((sale) => {
+    grossSalesCents += Math.round(sale.totalAmount.mul(100).toNumber());
+    return {
+      id: sale.id,
+      cashierName: sale.cashierName,
+      totalAmount: sale.totalAmount.toNumber(),
+      note: sale.note,
+      createdAt: sale.sourceCreatedAt,
+      syncedAt: sale.receivedAt,
+      items: sale.items.map((item) => ({
+        id: item.id,
+        productId: item.productId,
+        productName: item.productName,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice.toNumber(),
+        lineTotal: item.lineTotal.toNumber(),
+      })),
+      payments: sale.payments.map((payment) => ({
+        id: payment.id,
+        saleId: sale.id,
+        paymentType: payment.paymentType,
+        amount: payment.amount.toNumber(),
+        createdAt: payment.createdAt,
+      })),
     };
   });
   return {
     installationId: installation.installationId,
     transactions,
+    productSales,
     summary: {
-      transactionCount: rows.length,
+      transactionCount: rows.length + productRows.length,
       grossSales: grossSalesCents / 100,
       openBillCount,
       openBillAmount: openBillAmountCents / 100,

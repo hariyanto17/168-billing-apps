@@ -21,6 +21,28 @@ interface SalesReportEnvelope {
         }>
       }
     >
+    productSales: Array<{
+      id: string
+      cashierName: string
+      totalAmount: number | string
+      note: string | null
+      createdAt: string
+      items: Array<{
+        id: string
+        productId: string
+        productName: string
+        quantity: number
+        unitPrice: number | string
+        lineTotal: number | string
+      }>
+      payments: Array<{
+        id: string
+        saleId: string
+        paymentType: 'tunai' | 'qris'
+        amount: number | string
+        createdAt: string
+      }>
+    }>
   }
 }
 
@@ -62,6 +84,7 @@ const buildReportUrl = (
     ? toIsoBoundary(queryParams.endDate, true)
     : fallback.endDate
   const searchParams = new URLSearchParams({ from, to })
+  if (queryParams.branchId) searchParams.set('branchId', queryParams.branchId)
   return `/reports/sales?${searchParams.toString()}`
 }
 
@@ -71,7 +94,7 @@ const transformTransactions = (
   openBillsOnly = false
 ): ApiResponseSuccess<Transaction[]> => {
   const params = query || {}
-  const transactions = response.data.transactions
+  const tableTransactions = response.data.transactions
     .map(
       (transaction): Transaction => ({
         ...transaction,
@@ -88,6 +111,50 @@ const transformTransactions = (
         })),
       })
     )
+  const productTransactions: Transaction[] = (response.data.productSales ?? []).map(
+    (sale) => {
+      const createdAt = new Date(sale.createdAt)
+      const payments = sale.payments.map((payment) => ({
+        id: payment.id,
+        transactionId: sale.id,
+        paymentType: payment.paymentType,
+        amount: Number(payment.amount),
+        createdAt: new Date(payment.createdAt),
+      }))
+      return {
+        id: sale.id,
+        cashierName: sale.cashierName,
+        customerName: '-',
+        switch: 0,
+        startTime: createdAt,
+        endTime: createdAt,
+        durationSeconds: 0,
+        paymentType: payments[0]?.paymentType ?? 'tunai',
+        paymentOption: 'now',
+        paymentStatus: 'paid',
+        pricingType: 'product',
+        location: 'ps',
+        tableId: 'product',
+        totalAmount: Number(sale.totalAmount),
+        note: sale.note ?? undefined,
+        createdAt,
+        updatedAt: createdAt,
+        payments,
+        transactionKind: 'product',
+        items: sale.items.map((item) => ({
+          productId: item.productId,
+          productName: item.productName,
+          quantity: item.quantity,
+          unitPrice: Number(item.unitPrice),
+          lineTotal: Number(item.lineTotal),
+        })),
+      }
+    }
+  )
+  const transactions = [...tableTransactions, ...productTransactions].sort(
+    (left, right) => right.endTime.getTime() - left.endTime.getTime()
+  )
+  const filteredTransactions = transactions
     .filter(
       (transaction) =>
         !openBillsOnly ||
@@ -97,7 +164,7 @@ const transformTransactions = (
   return {
     status: 'success',
     message: response.message,
-    data: transactions,
+    data: filteredTransactions,
   }
 }
 

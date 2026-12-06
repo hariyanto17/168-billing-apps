@@ -127,6 +127,9 @@ export default function ProductCategoryPage() {
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider">
                 Deskripsi
               </th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider">
+                Status
+              </th>
               <th className="px-6 py-3 text-right text-xs font-medium text-gray-300 uppercase tracking-wider">
                 Aksi
               </th>
@@ -135,13 +138,13 @@ export default function ProductCategoryPage() {
           <tbody className="divide-y divide-gray-700">
             {isLoading ? (
               <tr>
-                <td colSpan={3} className="px-6 py-4 text-center text-gray-400">
+                <td colSpan={4} className="px-6 py-4 text-center text-gray-400">
                   Memuat...
                 </td>
               </tr>
             ) : categories.length === 0 ? (
               <tr>
-                <td colSpan={3} className="px-6 py-4 text-center text-gray-400">
+                <td colSpan={4} className="px-6 py-4 text-center text-gray-400">
                   Tidak ada kategori
                 </td>
               </tr>
@@ -156,19 +159,46 @@ export default function ProductCategoryPage() {
                       {category.description || '-'}
                     </span>
                   </td>
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    <span className={category.isActive ? 'text-emerald-300' : 'text-gray-500'}>
+                      {category.isActive ? 'Aktif' : 'Diarsipkan'}
+                    </span>
+                  </td>
                   <td className="px-6 py-4 whitespace-nowrap text-right">
-                    <button
-                      onClick={() => handleOpenModal(category)}
-                      className="text-blue-400 hover:text-blue-300 mr-3"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      onClick={() => handleDelete(category.id)}
-                      className="text-red-400 hover:text-red-300"
-                    >
-                      Hapus
-                    </button>
+                    {category.isActive ? (
+                      <>
+                        <button
+                          onClick={() => handleOpenModal(category)}
+                          className="text-blue-400 hover:text-blue-300 mr-3"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          onClick={() => handleDelete(category.id)}
+                          className="text-red-400 hover:text-red-300"
+                        >
+                          Hapus
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        onClick={async () => {
+                          try {
+                            await updateCategory({
+                              id: category.id,
+                              data: { isActive: true },
+                            }).unwrap()
+                            refetch()
+                          } catch (error) {
+                            console.error('Failed to reactivate category:', error)
+                            alert('Gagal mengaktifkan kategori')
+                          }
+                        }}
+                        className="text-emerald-400 hover:text-emerald-300"
+                      >
+                        Aktifkan
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))

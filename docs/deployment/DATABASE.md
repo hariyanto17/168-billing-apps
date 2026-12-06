@@ -99,6 +99,31 @@ Expected: schema validation succeeds; migration status identifies the intended
 Cloud database and reports it up to date after deployment. If the identity,
 pending migration list, or environment is unexpected, stop.
 
+The `20261205210000_single_installation_upgrade` migration converts the legacy
+single-branch Cloud schema to one installation. It carries the branch UUID
+forward as the installation ID and preserves users, configuration, device
+enrollment, sync events, and transactions before removing organization/branch
+tables. It aborts if multiple organizations or branches exist, or if sync
+sequences, aggregate versions, or configuration acknowledgements would collide.
+Take and verify a backup first; inspect the target's migration history and
+schema before deploying. The migration skips legacy conversion only when the
+expected single-installation tables already exist; an incomplete or unknown
+schema aborts. For a staging database whose recorded initial migration differs
+from the repository and whose live schema is already single-installation, use
+the guarded staging reset below to rebuild migration history from the current
+files. This deletes all staging data. Do not mark migrations applied or edit
+`_prisma_migrations` manually. After a legacy upgrade, run the approved Cloud
+bootstrap flow once so it publishes a new installation-scoped signature for
+the preserved configuration before Local sync resumes.
+
+The `20261205223000_product_catalog_inventory_sales` migrations add the Cloud
+product catalog, price history, inventory movements, and synchronized sales;
+the Local migration adds the cached catalog, offline sales, and inventory sync
+cursor. Deploy the Cloud migration before relying on Local catalog sync. Back
+up both databases and verify their migration histories before applying these
+changes. Local offline sales and Cloud stock adjustments can overlap; reconcile
+the recorded movement history after reconnecting.
+
 `npm run migrate:dev` is for Development only. Never run
 `prisma migrate reset` or `prisma db push` against a deployed database.
 
@@ -165,12 +190,12 @@ raw SQL remains in narrowly scoped transactional operations:
 - `pg_advisory_xact_lock` in
   [`syncService.ts`](../../cloud-be/src/services/syncService.ts) serializes
   idempotent event/transaction ingestion.
-- `bootstrapOrganization.ts` uses a row lock to prevent concurrent bootstrap
-  remapping.
 
 Device enrollment tables and Local private-key columns are retained for
 compatibility with existing development data, but Local-to-Cloud sync no longer
-uses them. No destructive schema migration is included in this change.
+uses them. The single-installation migration removes legacy organization and
+branch tables only after copying their single-branch data into installation
+records.
 
 These operations are parameterized and part of application transaction
 semantics. Do not remove or replace them as a deployment task. See the source

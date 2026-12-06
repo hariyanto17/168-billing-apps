@@ -515,7 +515,28 @@ export const seedInstallationTables = async (
     select: { installationId: true },
   });
   const current = await getLatestConfigurationRelease();
-  const tables = createSeededTables(installation.installationId);
+  const existingTables = new Map(
+    current?.configuration.tables?.map((table) => [table.id, table]) ?? []
+  );
+  const tables = createSeededTables(installation.installationId).map(
+    (table) => {
+      const existing = existingTables.get(table.id);
+      return existing?.pricingTiers === undefined
+        ? table
+        : { ...table, pricingTiers: existing.pricingTiers };
+    }
+  );
+  const signatureMatchesCurrentFormat =
+    current !== null &&
+    current.signature ===
+      signedRelease(
+        current.releaseId,
+        current.installationId,
+        current.version,
+        current.publishedAt,
+        current.payloadSha256,
+        current.schemaVersion
+      ).toString("base64url");
   const alreadySeeded =
     current?.configuration.tables?.length === tables.length &&
     current.configuration.tables.every(
@@ -524,7 +545,8 @@ export const seedInstallationTables = async (
         table.name === tables[index].name &&
         table.switch === tables[index].switch
     );
-  if (alreadySeeded && current) {
+  // Legacy branch-scoped signatures must be replaced with installation-scoped releases.
+  if (alreadySeeded && current && signatureMatchesCurrentFormat) {
     return { release: current, changed: false };
   }
   const release = await publishConfigurationRelease(principal, {

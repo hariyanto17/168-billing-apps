@@ -1,15 +1,17 @@
-import { createApi } from '@reduxjs/toolkit/query/react'
-import { disabledRemoteBaseQuery } from './disabledRemoteBaseQuery'
+import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
+import { CLOUD_API_BASE_URL } from './baseUrl'
 
 // Types
 export interface Product {
     id: string
     name: string
-    description?: string
+    description?: string | null
     price: number
-    imageUrl?: string
+    imageUrl?: string | null
     categoryId: string
     isAvailable: boolean
+    stockOnHand: number
+    priceRevision: number
     createdAt: string
     updatedAt: string
     category?: ProductCategory
@@ -18,18 +20,20 @@ export interface Product {
 export interface ProductCategory {
     id: string
     name: string
-    description?: string
+    description?: string | null
+    isActive: boolean
     createdAt: string
     updatedAt: string
 }
 
 export interface CreateProductPayload {
     name: string
-    description?: string
+    description?: string | null
     price: number
     imageUrl?: string
     categoryId: string
     isAvailable?: boolean
+    initialStock?: number
 }
 
 export interface UpdateProductPayload {
@@ -39,6 +43,7 @@ export interface UpdateProductPayload {
     imageUrl?: string
     categoryId?: string
     isAvailable?: boolean
+    priceChangeReason?: string
 }
 
 export interface CreateCategoryPayload {
@@ -49,6 +54,7 @@ export interface CreateCategoryPayload {
 export interface UpdateCategoryPayload {
     name?: string
     description?: string
+    isActive?: boolean
 }
 
 interface ApiResponse<T> {
@@ -57,34 +63,54 @@ interface ApiResponse<T> {
     message?: string
 }
 
+export interface ProductPriceHistory {
+    id: string
+    previousPrice: number | null
+    newPrice: number
+    actorGlobalId: string | null
+    actorName: string
+    reason: string | null
+    changedAt: string
+}
+
+export interface ProductStockHistory {
+    id: string
+    quantityDelta: number
+    movementType: string
+    actorGlobalId: string | null
+    actorName: string
+    note: string | null
+    occurredAt: string
+}
+
 // Product API
 export const productApi = createApi({
     reducerPath: 'productApi',
-    baseQuery: disabledRemoteBaseQuery,
-    tagTypes: ['Product'],
+    baseQuery: fetchBaseQuery({ baseUrl: CLOUD_API_BASE_URL, credentials: 'include' }),
+    tagTypes: ['Product', 'ProductPriceHistory', 'ProductStockHistory'],
     endpoints: (builder) => ({
         // Get all products
         getProducts: builder.query<ApiResponse<Product[]>, void>({
-            query: () => '/api/products',
+            query: () => '/products',
             providesTags: ['Product'],
         }),
 
         // Get products by category
         getProductsByCategory: builder.query<ApiResponse<Product[]>, string>({
-            query: (categoryId) => `/api/products?categoryId=${categoryId}`,
+            query: (categoryId) => `/products?categoryId=${categoryId}`,
             providesTags: ['Product'],
         }),
 
         // Get single product
-        getProduct: builder.query<Product, string>({
-            query: (id) => `/api/products/${id}`,
+        getProduct: builder.query<ApiResponse<Product>, string>({
+            query: (id) => `/products/${id}`,
             providesTags: (result, error, id) => [{ type: 'Product', id }],
         }),
 
         // Create product
-        createProduct: builder.mutation<Product, CreateProductPayload>({
+        createProduct: builder.mutation<ApiResponse<Product>, CreateProductPayload>({
             query: (payload) => ({
-                url: '/api/products',
+                url: '/products',
                 method: 'POST',
                 body: payload,
             }),
@@ -92,9 +118,9 @@ export const productApi = createApi({
         }),
 
         // Update product
-        updateProduct: builder.mutation<Product, { id: string; data: UpdateProductPayload }>({
+        updateProduct: builder.mutation<ApiResponse<Product>, { id: string; data: UpdateProductPayload }>({
             query: ({ id, data }) => ({
-                url: `/api/products/${id}`,
+                url: `/products/${id}`,
                 method: 'PATCH',
                 body: data,
             }),
@@ -102,12 +128,34 @@ export const productApi = createApi({
         }),
 
         // Delete product
-        deleteProduct: builder.mutation<void, string>({
+        deleteProduct: builder.mutation<ApiResponse<null>, string>({
             query: (id) => ({
-                url: `/api/products/${id}`,
+                url: `/products/${id}`,
                 method: 'DELETE',
             }),
             invalidatesTags: ['Product'],
+        }),
+        adjustProductStock: builder.mutation<
+            ApiResponse<{ stockOnHand: number }>,
+            { id: string; quantityDelta: number; note: string }
+        >({
+            query: ({ id, ...body }) => ({
+                url: `/products/${id}/stock-adjustments`,
+                method: 'POST',
+                body,
+            }),
+            invalidatesTags: (result, error, { id }) => [
+                'Product',
+                { type: 'ProductStockHistory', id },
+            ],
+        }),
+        getProductPriceHistory: builder.query<ApiResponse<ProductPriceHistory[]>, string>({
+            query: (id) => `/products/${id}/price-history`,
+            providesTags: (result, error, id) => [{ type: 'ProductPriceHistory', id }],
+        }),
+        getProductStockHistory: builder.query<ApiResponse<ProductStockHistory[]>, string>({
+            query: (id) => `/products/${id}/stock-history`,
+            providesTags: (result, error, id) => [{ type: 'ProductStockHistory', id }],
         }),
     }),
 })
@@ -115,25 +163,25 @@ export const productApi = createApi({
 // Product Category API
 export const productCategoryApi = createApi({
     reducerPath: 'productCategoryApi',
-    baseQuery: disabledRemoteBaseQuery,
+    baseQuery: fetchBaseQuery({ baseUrl: CLOUD_API_BASE_URL, credentials: 'include' }),
     tagTypes: ['ProductCategory'],
     endpoints: (builder) => ({
         // Get all categories
         getCategories: builder.query<ApiResponse<ProductCategory[]>, void>({
-            query: () => '/api/product-categories',
+            query: () => '/product-categories',
             providesTags: ['ProductCategory'],
         }),
 
         // Get single category
-        getCategory: builder.query<ProductCategory, string>({
-            query: (id) => `/api/product-categories/${id}`,
+        getCategory: builder.query<ApiResponse<ProductCategory>, string>({
+            query: (id) => `/product-categories/${id}`,
             providesTags: (result, error, id) => [{ type: 'ProductCategory', id }],
         }),
 
         // Create category
-        createCategory: builder.mutation<ProductCategory, CreateCategoryPayload>({
+        createCategory: builder.mutation<ApiResponse<ProductCategory>, CreateCategoryPayload>({
             query: (payload) => ({
-                url: '/api/product-categories',
+                url: '/product-categories',
                 method: 'POST',
                 body: payload,
             }),
@@ -141,9 +189,9 @@ export const productCategoryApi = createApi({
         }),
 
         // Update category
-        updateCategory: builder.mutation<ProductCategory, { id: string; data: UpdateCategoryPayload }>({
+        updateCategory: builder.mutation<ApiResponse<ProductCategory>, { id: string; data: UpdateCategoryPayload }>({
             query: ({ id, data }) => ({
-                url: `/api/product-categories/${id}`,
+                url: `/product-categories/${id}`,
                 method: 'PATCH',
                 body: data,
             }),
@@ -151,9 +199,9 @@ export const productCategoryApi = createApi({
         }),
 
         // Delete category
-        deleteCategory: builder.mutation<void, string>({
+        deleteCategory: builder.mutation<ApiResponse<null>, string>({
             query: (id) => ({
-                url: `/api/product-categories/${id}`,
+                url: `/product-categories/${id}`,
                 method: 'DELETE',
             }),
             invalidatesTags: ['ProductCategory'],
@@ -169,6 +217,9 @@ export const {
     useCreateProductMutation,
     useUpdateProductMutation,
     useDeleteProductMutation,
+    useAdjustProductStockMutation,
+    useGetProductPriceHistoryQuery,
+    useGetProductStockHistoryQuery,
 } = productApi
 
 export const {

@@ -22,6 +22,30 @@ The additive migration backfills existing sessions from their currently stored
 snapshot; it does not reconstruct pricing revisions that were never persisted.
 Existing transactions are left unchanged.
 
+The Prisma upgrade migration `20261205210000_single_installation_upgrade`
+converts the legacy one-branch Local database to a single installation. It
+preserves local transaction and authorization data, maps the legacy branch UUID
+to the installation ID, then removes organization/branch tables. It aborts
+before migration if multiple organizations or branches are present. Back up
+the database and check its Prisma migration history before running
+`npm run migrate:deploy` from `local-be/`; this Prisma migration is separate
+from the Local backend's runtime SQL migration runner.
+
+## Product sales and stock synchronization
+
+The Prisma migration `20261205223000_product_catalog_inventory_sales` adds a
+Local cache for the Cloud product catalog and stock movements, plus separate
+product sales, sale items, payments, and a product-sync cursor. Employees can
+sell products while Cloud is unavailable; Local checks and decrements cached
+stock in the same transaction that records the sale and its outbox event.
+Pending events are synchronized when Cloud becomes available. Cloud manages
+product prices and inventory adjustments, with price history recording the
+admin account and stock movements retained for audit.
+
+Cloud stock adjustments made while Local is offline can conflict with unsynced
+Local sales. Review movement history after reconnecting; stock reconciliation
+may require an explicit adjustment.
+
 ## Development authentication
 
 Local development settings and secrets belong in the ignored `local-be/.env`

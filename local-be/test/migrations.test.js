@@ -10,7 +10,30 @@ const expectedTables = [
   "transactions",
   "transaction_outbox",
   "local_installation",
+  "configuration_releases",
+  "active_configuration",
   "local_authorization_state",
+  "local_user_authorizations",
+  "payments",
+  "local_product_categories",
+  "local_products",
+  "local_product_inventory_movements",
+  "local_product_sales",
+  "local_product_sale_items",
+  "local_product_payments",
+  "local_product_sync_state",
+];
+const expectedConstraints = [
+  "local_product_inventory_movements_nonzero_delta_check",
+  "local_product_payments_type_check",
+  "local_product_payments_amount_check",
+];
+const removedTables = [
+  "organizations",
+  "branches",
+  "cashier_devices",
+  "sync_nodes",
+  "user_branch_grants",
 ];
 const migrationDirectory = path.join(__dirname, "../prisma/migrations");
 const migrations = readdirSync(migrationDirectory, { withFileTypes: true })
@@ -62,13 +85,25 @@ test("Local Prisma schema tables and constraints are present", async () => {
   for (const tableName of expectedTables) {
     assert.ok(tableNames.has(tableName), `Missing Local table ${tableName}`);
   }
+  for (const tableName of removedTables) {
+    assert.ok(
+      !tableNames.has(tableName),
+      `Unexpected legacy Local table ${tableName}`
+    );
+  }
 
   const constraints = await prisma.$queryRaw`
-    SELECT COUNT(*)::integer AS count
+    SELECT conname
     FROM pg_constraint
     WHERE connamespace = ${schema.name}::regnamespace
   `;
-  assert.ok(constraints[0].count > 0);
+  const constraintNames = new Set(constraints.map((row) => row.conname));
+  for (const constraintName of expectedConstraints) {
+    assert.ok(
+      constraintNames.has(constraintName),
+      `Missing Local constraint ${constraintName}`
+    );
+  }
 });
 
 after(async () => prisma.$disconnect());
