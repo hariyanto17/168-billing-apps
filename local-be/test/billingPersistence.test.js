@@ -29,7 +29,7 @@ test("migrations, pricing revisions, transfers, and finalization are durable", {
     billingSessionId: sessionId,
     cashierName: "persistence-test",
     customerName: "persistence-test",
-    endTime: null,
+    endTime: new Date(startedAt.getTime() + 60 * 60 * 1000),
     location: "vip2",
     on: true,
     paymentOption: "now",
@@ -56,6 +56,23 @@ test("migrations, pricing revisions, transfers, and finalization are durable", {
       ...relay,
       pricingTiers: [{ from: "00:00", to: "23:59", price: 99000 }],
     });
+    const prepaidTransaction = await pool.query(
+      `SELECT total_amount, payment_status
+       FROM transactions WHERE billing_session_id = $1`,
+      [sessionId]
+    );
+    const prepaidPayment = await pool.query(
+      `SELECT amount FROM payments
+       WHERE transaction_id = (
+         SELECT id FROM transactions WHERE billing_session_id = $1
+       )`,
+      [sessionId]
+    );
+    assert.equal(prepaidTransaction.rowCount, 1);
+    assert.equal(Number(prepaidTransaction.rows[0].total_amount), 12000);
+    assert.equal(prepaidTransaction.rows[0].payment_status, "paid");
+    assert.equal(prepaidPayment.rowCount, 1);
+    assert.equal(Number(prepaidPayment.rows[0].amount), 12000);
     const extendedRelay = {
       ...relay,
       pricingTiers: [{ from: "00:00", to: "23:59", price: 18000 }],
@@ -104,13 +121,13 @@ test("migrations, pricing revisions, transfers, and finalization are durable", {
     );
 
     assert.equal(transaction.rowCount, 1);
-    assert.equal(Number(transaction.rows[0].total_amount), 6000);
+    assert.equal(Number(transaction.rows[0].total_amount), 18000);
     assert.equal(transaction.rows[0].payment_status, "paid");
     assert.equal(transaction.rows[0].table_id, destinationTableId);
     assert.equal(transaction.rows[0].relay_number, 7);
     assert.equal(payments.rowCount, 1);
     assert.equal(payments.rows[0].payment_type, "tunai");
-    assert.equal(Number(payments.rows[0].amount), 6000);
+    assert.equal(Number(payments.rows[0].amount), 18000);
     assert.equal(pricingRevisions.rowCount, 2);
     assert.equal(pricingRevisions.rows[0].reason, "session_start");
     assert.equal(

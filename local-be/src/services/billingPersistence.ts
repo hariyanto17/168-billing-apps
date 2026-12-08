@@ -7,6 +7,7 @@ import { prisma } from "../db/prisma";
 import { calculateFinalPayment } from "./priceCalculator";
 import { enqueueTransactionSnapshot } from "./transactionOutbox";
 import { getRelayState, updateRelayState } from "./relayState";
+import { printBillingReceipt } from "./billingReceipt";
 
 type RelayRecord = Omit<RelayData, "timer">;
 
@@ -309,6 +310,9 @@ export const activateBillingSession = async (
         pricingSnapshot: true,
         billingRuleSnapshot: true,
         startedAt: true,
+        deviceId: true,
+        globalUserId: true,
+        configurationReleaseId: true,
       },
     });
     if (!current) {
@@ -342,6 +346,33 @@ export const activateBillingSession = async (
       activePricingSnapshot = toPaymentSnapshotJson(paymentSnapshot);
     }
 
+    const prepaidSeconds = relay.endTime
+      ? Math.max(
+          0,
+          Math.floor(
+            (relay.endTime.getTime() - current.startedAt.getTime()) / 1000
+          )
+        )
+      : null;
+    const isPaidNow =
+      relay.paymentOption === "now" &&
+      (relay.paymentType === "tunai" || relay.paymentType === "qris");
+    if (relay.paymentOption === "now" && prepaidSeconds === null) {
+      throw new Error("Pay-now billing requires a fixed session duration.");
+    }
+    const prepaidAmount = isPaidNow
+      ? calculateFinalPayment(
+          {
+            startTime: current.startedAt,
+            pricingTiers: paymentSnapshot.pricingTiers,
+            promos: paymentSnapshot.promos,
+            selectedPromoId: paymentSnapshot.selectedPromoId,
+            billingRuleSnapshot: activeBillingRuleSnapshot,
+          },
+          prepaidSeconds!
+        )
+      : null;
+
     await client.billingSession.update({
       where: { id: relay.billingSessionId },
       data: {
@@ -358,11 +389,85 @@ export const activateBillingSession = async (
         billingRuleSnapshot: activeBillingRuleSnapshot,
         scheduledEndAt: relay.endTime,
         startedAt: recordPricingRevision ? current.startedAt : relay.startTime,
+        ...(prepaidAmount ? { totalAmount: prepaidAmount.amount } : {}),
         updatedAt: new Date(),
       },
     });
 
     await writeRelayState(client, relay, relay.billingSessionId, "occupied");
+
+    if (prepaidAmount) {
+      const transactionData = {
+        tableId: relay.tableId,
+        relayNumber: relay.relay,
+        location: relay.location,
+        cashierName: relay.cashierName,
+        customerName: relay.customerName ?? "org",
+        startTime: current.startedAt,
+        endTime: relay.endTime!,
+        durationSeconds: prepaidSeconds!,
+        paymentType: relay.paymentType,
+        paymentOption: relay.paymentOption,
+        paymentStatus: "paid",
+        pricingType: prepaidAmount.pricingType,
+        promoId: paymentSnapshot.selectedPromoId,
+        totalAmount: prepaidAmount.amount,
+        pricingSnapshot: activePricingSnapshot,
+        billingRuleSnapshot: activeBillingRuleSnapshot,
+        deviceId: current.deviceId,
+        globalUserId: current.globalUserId,
+        configurationReleaseId: current.configurationReleaseId,
+        updatedAt: new Date(),
+      };
+      const existingTransaction = await client.transaction.findUnique({
+        where: { billingSessionId: relay.billingSessionId },
+        select: { id: true },
+      });
+
+      if (existingTransaction) {
+        await client.transaction.update({
+          where: { id: existingTransaction.id },
+          data: transactionData,
+        });
+        const existingPayments = await client.payment.findMany({
+          where: { transactionId: existingTransaction.id },
+          select: { id: true },
+        });
+        if (existingPayments.length > 0) {
+          await client.payment.updateMany({
+            where: { transactionId: existingTransaction.id },
+            data: {
+              paymentType: relay.paymentType,
+              amount: prepaidAmount.amount,
+            },
+          });
+        } else {
+          await client.payment.create({
+            data: {
+              id: randomUUID(),
+              transactionId: existingTransaction.id,
+              paymentType: relay.paymentType,
+              amount: prepaidAmount.amount,
+            },
+          });
+        }
+      } else {
+        await client.transaction.create({
+          data: {
+            id: randomUUID(),
+            billingSessionId: relay.billingSessionId,
+            ...transactionData,
+            payments: {
+              create: {
+                id: randomUUID(),
+                paymentType: relay.paymentType,
+                amount: prepaidAmount.amount,
+              },
+            },
+          },
+        });
+      }
+    }
   });
 };
 
@@ -430,6 +535,7 @@ export const completeBillingSession = async (
   }
 
   const transactionId = randomUUID();
+  let deferredReceipt: Parameters<typeof printBillingReceipt>[0] | null = null;
 
   await withTransaction(async (client) => {
     await lockBillingSession(client, relay.billingSessionId);
@@ -485,6 +591,18 @@ export const completeBillingSession = async (
       0,
       Math.floor((endedAt.getTime() - session.started_at.getTime()) / 1000)
     );
+    const scheduledSeconds = storedSession.scheduledEndAt
+      ? Math.max(
+          0,
+          Math.floor(
+            (storedSession.scheduledEndAt.getTime() -
+              session.started_at.getTime()) /
+              1000
+          )
+        )
+      : seconds;
+    const billedSeconds =
+      session.payment_option === "now" ? scheduledSeconds : seconds;
     const payment = calculateFinalPayment(
       {
         startTime: session.started_at,
@@ -496,7 +614,7 @@ export const completeBillingSession = async (
           "billing rule snapshot"
         ),
       },
-      seconds
+      billedSeconds
     );
     const isPaid =
       session.payment_option === "now" &&
@@ -521,48 +639,111 @@ export const completeBillingSession = async (
       customerName: session.customer_name,
     };
 
-    const inserted = await client.transaction.createMany({
-      data: [
-        {
-          id: transactionId,
-          billingSessionId: session.id,
-          tableId: session.table_id,
-          relayNumber: session.relay_number,
-          location: session.location,
-          cashierName: session.cashier_name,
-          customerName: session.customer_name,
-          startTime: session.started_at,
-          endTime: endedAt,
-          durationSeconds: seconds,
-          paymentType: session.payment_type,
-          paymentOption: session.payment_option,
-          paymentStatus: isPaid ? "paid" : "unpaid",
-          pricingType: payment.pricingType,
-          promoId: snapshot.selectedPromoId,
-          totalAmount: payment.amount,
-          pricingSnapshot: toPaymentSnapshotJson(snapshot),
-          billingRuleSnapshot: session.billing_rule_snapshot,
-          deviceId: session.device_id,
-          globalUserId: session.global_user_id,
-          configurationReleaseId: session.configuration_release_id,
-        },
-      ],
-      skipDuplicates: true,
+    const transaction = await client.transaction.findUnique({
+      where: { billingSessionId: session.id },
+      select: { id: true },
     });
+    const transactionData = {
+      tableId: session.table_id,
+      relayNumber: session.relay_number,
+      location: session.location,
+      cashierName: session.cashier_name,
+      customerName: session.customer_name,
+      endTime: endedAt,
+      durationSeconds: seconds,
+      paymentType: session.payment_type,
+      paymentOption: session.payment_option,
+      paymentStatus: isPaid ? "paid" : "unpaid",
+      pricingType: payment.pricingType,
+      promoId: snapshot.selectedPromoId,
+      totalAmount: payment.amount,
+      pricingSnapshot: toPaymentSnapshotJson(snapshot),
+      billingRuleSnapshot: session.billing_rule_snapshot,
+      deviceId: session.device_id,
+      globalUserId: session.global_user_id,
+      configurationReleaseId: session.configuration_release_id,
+      updatedAt: endedAt,
+    };
+    const finalizedTransaction = transaction
+      ? await client.transaction.update({
+          where: { id: transaction.id },
+          data: transactionData,
+          select: { id: true },
+        })
+      : await client.transaction.create({
+          data: {
+            id: transactionId,
+            billingSessionId: session.id,
+            tableId: session.table_id,
+            relayNumber: session.relay_number,
+            location: session.location,
+            cashierName: session.cashier_name,
+            customerName: session.customer_name,
+            startTime: session.started_at,
+            endTime: endedAt,
+            durationSeconds: seconds,
+            paymentType: session.payment_type,
+            paymentOption: session.payment_option,
+            paymentStatus: isPaid ? "paid" : "unpaid",
+            pricingType: payment.pricingType,
+            promoId: snapshot.selectedPromoId,
+            totalAmount: payment.amount,
+            pricingSnapshot: toPaymentSnapshotJson(snapshot),
+            billingRuleSnapshot: session.billing_rule_snapshot,
+            deviceId: session.device_id,
+            globalUserId: session.global_user_id,
+            configurationReleaseId: session.configuration_release_id,
+            ...(isPaid
+              ? {
+                  payments: {
+                    create: {
+                      id: randomUUID(),
+                      paymentType: session.payment_type,
+                      amount: payment.amount,
+                    },
+                  },
+                }
+              : {}),
+          },
+          select: { id: true },
+        });
 
-    if (inserted.count === 1 && isPaid) {
-      await client.payment.create({
+    if (transaction && isPaid) {
+      const updatedPayments = await client.payment.updateMany({
+        where: { transactionId: transaction.id },
         data: {
-          id: randomUUID(),
-          transactionId,
           paymentType: session.payment_type,
           amount: payment.amount,
         },
       });
+      if (updatedPayments.count === 0) {
+        await client.payment.create({
+          data: {
+            id: randomUUID(),
+            transactionId: transaction.id,
+            paymentType: session.payment_type,
+            amount: payment.amount,
+          },
+        });
+      }
     }
 
-    if (inserted.count === 1) {
-      await enqueueTransactionSnapshot(client, transactionId, endedAt);
+    await enqueueTransactionSnapshot(client, finalizedTransaction.id, endedAt);
+    if (!isPaid) {
+      deferredReceipt = {
+        cashierName: session.cashier_name,
+        customerName: session.customer_name,
+        relayNumber: session.relay_number,
+        startTime: session.started_at,
+        durationSeconds: seconds,
+        pricingTiers: snapshot.pricingTiers,
+        promos: snapshot.promos,
+        selectedPromoId: snapshot.selectedPromoId,
+        billingTimezone:
+          typeof session.billing_rule_snapshot.businessTimezone === "string"
+            ? session.billing_rule_snapshot.businessTimezone
+            : BUSINESS_TIMEZONE,
+      };
     }
 
     await client.billingSession.update({
@@ -582,6 +763,9 @@ export const completeBillingSession = async (
       "vacant"
     );
   });
+  if (deferredReceipt) {
+    printBillingReceipt(deferredReceipt);
+  }
 };
 
 export const transferBillingSession = async (

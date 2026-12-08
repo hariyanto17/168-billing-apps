@@ -147,6 +147,10 @@ const RelayCard = ({
       return showErrorAlert('Durasi sewa harus dipilih.')
     }
 
+    if (paymentOption === 'now' && selectedDuration === 'open') {
+      return showErrorAlert('Untuk durasi Open, pilih Bayar Nanti.')
+    }
+
     // add validation here: if PaymentOption is "now", paymentType should not be "bb"
     if (paymentOption === 'now' && paymentType === 'bb') {
       return showErrorAlert('Metode pembayaran harus dipilih untuk Pay Now.')

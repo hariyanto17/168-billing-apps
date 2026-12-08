@@ -64,6 +64,21 @@ const deferRows = async (
   );
 };
 
+export const requeueMissingProductEvents = async (): Promise<void> => {
+  await prisma.transactionOutbox.updateMany({
+    where: {
+      eventType: "product_sale.completed",
+      syncStatus: "blocked",
+      lastErrorCode: "PRODUCT_NOT_FOUND",
+    },
+    data: {
+      syncStatus: "pending",
+      nextAttemptAt: new Date(),
+      lastErrorCode: null,
+    },
+  });
+};
+
 const sendPendingEvents = async (rows: OutboxRow[]): Promise<void> => {
   const identified = rows.filter(hasInstallationIdentity);
   const missingIdentity = rows.filter((row) => !hasInstallationIdentity(row));
@@ -158,6 +173,7 @@ export const runSyncWorkerOnce = async (): Promise<void> => {
         );
       }
     }
+    await requeueMissingProductEvents();
     const pending = await prisma.transactionOutbox.findMany({
       where: {
         syncStatus: "pending",

@@ -19,6 +19,7 @@ import {
 } from "../services/relayState";
 import { handleRelayOff } from "../services/transactionHelper";
 import { getPublicStateWithPayment } from "../utils/stateHelpers";
+import { printBillingReceipt } from "../services/billingReceipt";
 import {
   activateBillingSession,
   cancelBillingSession,
@@ -119,6 +120,31 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
 
     if (!tableId) {
       logger.error("[Socket] 'control_relay' event missing 'tableId'. Aborting.");
+      return;
+    }
+
+    if (
+      on &&
+      data.paymentOption === "now" &&
+      (!Number.isFinite(finalDuration) || finalDuration <= 0)
+    ) {
+      requestingSocket?.emit("relay_error", {
+        tableId,
+        error: "Pembayaran sekarang memerlukan durasi tetap. Untuk Open, pilih Bayar Nanti.",
+      });
+      return;
+    }
+
+    if (
+      on &&
+      data.paymentOption === "now" &&
+      data.paymentType !== "tunai" &&
+      data.paymentType !== "qris"
+    ) {
+      requestingSocket?.emit("relay_error", {
+        tableId,
+        error: "Metode pembayaran harus dipilih untuk Bayar Sekarang.",
+      });
       return;
     }
 
@@ -278,16 +304,20 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       updateRelayState(key, { on });
 
       if (on) {
+        const sessionToActivate = preparedSession;
+        if (!sessionToActivate) {
+          throw new Error("Billing session was not prepared before relay activation.");
+        }
         updateRelayState(key, {
           ...data,
           startTime: newStartTime,
           endTime: targetEndTime,
           billingSessionId: billingSessionId!,
           selectedPromoId,
-          billingTimezone: preparedSession!.billingTimezone,
+          billingTimezone: sessionToActivate.billingTimezone,
         });
         await activateBillingSession({
-          ...preparedSession!,
+          ...sessionToActivate,
           ...getRelayState()[key],
           billingSessionId: billingSessionId!,
           on: true,
@@ -297,6 +327,21 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
           relay,
           location: "vip2",
         }, isExistingSession);
+        if (!isExistingSession && sessionToActivate.paymentOption === "now") {
+          const durationSeconds = Math.floor(finalDuration / 1000);
+          printBillingReceipt({
+            cashierName: sessionToActivate.cashierName || "Kasir",
+            customerName: sessionToActivate.customerName || "org",
+            relayNumber: sessionToActivate.relay,
+            startTime: newStartTime,
+            durationSeconds,
+            pricingTiers: sessionToActivate.pricingTiers,
+            promos: sessionToActivate.promos,
+            selectedPromoId: sessionToActivate.selectedPromoId ?? null,
+            billingTimezone:
+              sessionToActivate.billingTimezone ?? BUSINESS_TIMEZONE,
+          });
+        }
       } else {
         // Relay dimatikan manual - use helper to calculate and save transaction
         await handleRelayOff(key, relay, location || 'vip2', () => {
