@@ -3,6 +3,7 @@ import { canonicalJson } from "../../../shared/utils/canonicalJson";
 import type { Prisma } from "../generated/prisma/client";
 import { prisma } from "../db/prisma";
 import { getCloudSharedSecret } from "./authService";
+import { ConfigurationSyncError } from "./configurationSyncDiagnostics";
 
 interface BillingConfiguration {
   pricingTiers: Array<{ from: string; to: string; price: number }>;
@@ -24,8 +25,21 @@ interface BillingConfiguration {
 
 const cloudApiBase = (): string => {
   const configured = process.env.CLOUD_API_URL?.trim();
-  if (!configured) throw new Error("CLOUD_API_URL is not configured.");
-  const url = new URL(configured);
+  if (!configured) {
+    throw new ConfigurationSyncError(
+      "CLOUD_URL_MISSING",
+      "CLOUD_API_URL belum diatur pada konfigurasi komputer ini. Salin alamat Cloud yang benar dari konfigurasi komputer kasir sebelumnya."
+    );
+  }
+  let url: URL;
+  try {
+    url = new URL(configured);
+  } catch {
+    throw new ConfigurationSyncError(
+      "CLOUD_URL_INVALID",
+      "CLOUD_API_URL bukan alamat yang valid. Periksa konfigurasi Cloud pada komputer ini."
+    );
+  }
   const loopback = ["localhost", "127.0.0.1", "::1"].includes(url.hostname);
   if (
     (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) ||
@@ -34,9 +48,31 @@ const cloudApiBase = (): string => {
     url.search ||
     url.hash
   ) {
-    throw new Error("CLOUD_API_URL is invalid.");
+    throw new ConfigurationSyncError(
+      "CLOUD_URL_INVALID",
+      "CLOUD_API_URL harus menggunakan HTTPS (kecuali alamat loopback lokal) dan tidak boleh berisi kredensial atau parameter."
+    );
   }
   return `${url.origin}${url.pathname.replace(/\/$/, "")}`;
+};
+
+const getLocalCloudSecret = (): string => {
+  try {
+    return getCloudSharedSecret();
+  } catch (error) {
+    if (
+      error &&
+      typeof error === "object" &&
+      "code" in error &&
+      error.code === "AUTH_CONFIGURATION_MISSING"
+    ) {
+      throw new ConfigurationSyncError(
+        "LOCAL_CLOUD_SECRET_MISSING",
+        "Secret koneksi Local-Cloud belum terpasang atau tidak valid di komputer ini. Minta administrator menyalin konfigurasi Local yang benar; jangan kirim nilai secret melalui chat."
+      );
+    }
+    throw error;
+  }
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -159,24 +195,54 @@ export const getActiveConfiguration = async () => {
 };
 
 export const synchronizeConfiguration = async (): Promise<void> => {
-  const response = await fetch(
-    `${cloudApiBase()}/api/sync/configuration`,
-    {
-      headers: {
-        "x-local-cloud-secret": getCloudSharedSecret(),
-      },
-      signal: AbortSignal.timeout(10_000),
-    }
-  );
-  const body = await response.json().catch(() => ({})) as {
+  const apiBase = cloudApiBase();
+  const secret = getLocalCloudSecret();
+  const response = await fetch(`${apiBase}/api/sync/configuration`, {
+    headers: { "x-local-cloud-secret": secret },
+    signal: AbortSignal.timeout(10_000),
+  });
+  const parsedBody: unknown = await response.json().catch(() => null);
+  if (!isRecord(parsedBody)) {
+    throw new ConfigurationSyncError(
+      "CLOUD_CONFIGURATION_RESPONSE_INVALID",
+      `Cloud mengirim respons yang tidak dapat dibaca (HTTP ${response.status}). Pastikan alamat Cloud benar dan versi Local dan Cloud sesuai.`
+    );
+  }
+  const body = parsedBody as {
     status?: string;
     code?: string;
     data?: { release?: unknown };
   };
   if (!response.ok || body.status !== "success" || !body.data?.release) {
     if (body.status === "success" && body.data?.release === null) return;
-    throw new Error(
-      `Cloud configuration request failed (${body.code || response.status}).`
+    const responseCode =
+      typeof body.code === "string" && /^[A-Z0-9_]{1,64}$/.test(body.code)
+        ? body.code
+        : undefined;
+    if (
+      response.status === 401 ||
+      responseCode === "LOCAL_CLOUD_SECRET_INVALID"
+    ) {
+      throw new ConfigurationSyncError(
+        "LOCAL_CLOUD_SECRET_INVALID",
+        "Cloud menolak secret koneksi dari komputer ini. Pastikan konfigurasi Local berasal dari instalasi yang benar dan secret Local cocok dengan Cloud."
+      );
+    }
+    if (response.status === 404) {
+      throw new ConfigurationSyncError(
+        "CLOUD_ENDPOINT_NOT_FOUND",
+        "Endpoint sinkronisasi tidak ditemukan di Cloud. Periksa CLOUD_API_URL dan pastikan versi Local dan Cloud sesuai."
+      );
+    }
+    if (response.status >= 500) {
+      throw new ConfigurationSyncError(
+        "CLOUD_SERVICE_ERROR",
+        `Cloud gagal memproses konfigurasi (HTTP ${response.status}${responseCode ? `, ${responseCode}` : ""}). Pastikan Cloud sehat; coba lagi nanti.`
+      );
+    }
+    throw new ConfigurationSyncError(
+      "CLOUD_CONFIGURATION_REJECTED",
+      `Cloud menolak permintaan konfigurasi (HTTP ${response.status}${responseCode ? `, ${responseCode}` : ""}). Periksa konfigurasi Cloud pada komputer ini.`
     );
   }
   const release = body.data.release;
@@ -190,14 +256,28 @@ export const synchronizeConfiguration = async (): Promise<void> => {
     typeof release.signature !== "string" ||
     typeof release.publishedAt !== "string"
   ) {
-    throw new Error("Cloud configuration release metadata is invalid.");
+    throw new ConfigurationSyncError(
+      "CLOUD_CONFIGURATION_INVALID",
+      "Cloud mengirim metadata konfigurasi yang tidak lengkap atau tidak valid. Pastikan versi Local dan Cloud sesuai."
+    );
   }
-  const configuration = parseConfiguration(release.configuration);
+  let configuration: BillingConfiguration;
+  try {
+    configuration = parseConfiguration(release.configuration);
+  } catch {
+    throw new ConfigurationSyncError(
+      "CLOUD_CONFIGURATION_INVALID",
+      "Cloud mengirim format konfigurasi yang tidak valid. Pastikan versi Local dan Cloud sesuai."
+    );
+  }
   const hashHex = createHash("sha256")
     .update(canonicalJson(configuration))
     .digest("hex");
   if (hashHex !== String(release.payloadSha256).toLowerCase()) {
-    throw new Error("Cloud configuration payload digest does not match.");
+    throw new ConfigurationSyncError(
+      "CLOUD_CONFIGURATION_DIGEST_INVALID",
+      "Pemeriksaan integritas konfigurasi Cloud gagal. Jangan gunakan konfigurasi ini; hubungi administrator."
+    );
   }
   const signedMetadata = canonicalJson({
     releaseId: release.releaseId,
@@ -208,10 +288,23 @@ export const synchronizeConfiguration = async (): Promise<void> => {
     payloadSha256: hashHex,
   });
   const encodedKey = process.env.CLOUD_AUTH_SIGNING_PUBLIC_KEY_BASE64;
-  if (!encodedKey) throw new Error("Cloud signing key is not configured.");
-  const publicKey = createPublicKey(
-    Buffer.from(encodedKey, "base64").toString("utf8")
-  );
+  if (!encodedKey) {
+    throw new ConfigurationSyncError(
+      "LOCAL_SIGNING_KEY_MISSING",
+      "Kunci verifikasi konfigurasi Cloud belum terpasang di komputer ini. Lengkapi konfigurasi Local dari administrator."
+    );
+  }
+  let publicKey;
+  try {
+    publicKey = createPublicKey(
+      Buffer.from(encodedKey, "base64").toString("utf8")
+    );
+  } catch {
+    throw new ConfigurationSyncError(
+      "LOCAL_SIGNING_KEY_INVALID",
+      "Kunci verifikasi konfigurasi Cloud pada komputer ini tidak valid. Minta administrator memasang konfigurasi Local yang benar."
+    );
+  }
   const validSignature = verifyBytes(
     "RSA-SHA256",
     Buffer.from(signedMetadata, "utf8"),
@@ -219,7 +312,10 @@ export const synchronizeConfiguration = async (): Promise<void> => {
     Buffer.from(String(release.signature), "base64url")
   );
   if (!validSignature) {
-    throw new Error("Cloud configuration release signature is invalid.");
+    throw new ConfigurationSyncError(
+      "CLOUD_CONFIGURATION_SIGNATURE_INVALID",
+      "Tanda tangan konfigurasi Cloud tidak valid. Hubungi administrator sebelum melanjutkan."
+    );
   }
   const releaseId = String(release.releaseId);
   const installationId = String(release.installationId);
@@ -239,8 +335,9 @@ export const synchronizeConfiguration = async (): Promise<void> => {
       !installation ||
       installation.installationId !== release.installationId
     ) {
-      throw new Error(
-        "Configuration release does not match this Local installation."
+      throw new ConfigurationSyncError(
+        "LOCAL_INSTALLATION_MISMATCH",
+        "Identitas instalasi pada database Local komputer ini tidak cocok dengan Cloud. Jika aplikasi baru dipindahkan, pulihkan database Local dan file konfigurasi dari komputer lama atau minta administrator menautkan ulang instalasi. Jangan reset database sebelum penjualan antrean dicadangkan."
       );
     }
     await tx.$queryRaw<Array<{ id: number }>>`
@@ -254,7 +351,10 @@ export const synchronizeConfiguration = async (): Promise<void> => {
       active &&
       Number(active.release.version) > Number(release.version)
     ) {
-      throw new Error("A newer Local configuration release is active.");
+      throw new ConfigurationSyncError(
+        "LOCAL_CONFIGURATION_NEWER",
+        "Database Local memiliki konfigurasi yang lebih baru daripada Cloud. Periksa apakah database dan alamat Cloud berasal dari instalasi yang sama."
+      );
     }
     if (
       active &&
@@ -264,8 +364,9 @@ export const synchronizeConfiguration = async (): Promise<void> => {
         active.releaseId !== releaseId ||
         Buffer.from(active.release.payloadSha256).toString("hex") !== hashHex
       ) {
-        throw new Error(
-          "Configuration release version conflicts with active data."
+        throw new ConfigurationSyncError(
+          "LOCAL_CONFIGURATION_CONFLICT",
+          "Versi konfigurasi Cloud bertentangan dengan data aktif di Local. Jangan reset database; minta administrator memeriksa pemindahan instalasi."
         );
       }
       return;
@@ -293,14 +394,20 @@ export const synchronizeConfiguration = async (): Promise<void> => {
       },
       update: { releaseId, activatedAt: new Date() },
     });
+  }).catch((error: unknown) => {
+    if (error instanceof ConfigurationSyncError) throw error;
+    throw new ConfigurationSyncError(
+      "LOCAL_CONFIGURATION_SAVE_FAILED",
+      "Konfigurasi diterima tetapi gagal disimpan ke database Local. Periksa koneksi database dan status migrasi Local."
+    );
   });
   const acknowledgment = await fetch(
-    `${cloudApiBase()}/api/sync/configuration/ack`,
+    `${apiBase}/api/sync/configuration/ack`,
     {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        "x-local-cloud-secret": getCloudSharedSecret(),
+        "x-local-cloud-secret": secret,
       },
       body: JSON.stringify({
         releaseId: release.releaseId,
@@ -310,6 +417,13 @@ export const synchronizeConfiguration = async (): Promise<void> => {
     }
   );
   if (!acknowledgment.ok) {
-    throw new Error("Cloud configuration acknowledgment failed.");
+    throw new ConfigurationSyncError(
+      acknowledgment.status === 401
+        ? "LOCAL_CLOUD_SECRET_INVALID"
+        : "CLOUD_ACKNOWLEDGMENT_FAILED",
+      acknowledgment.status === 401
+        ? "Cloud menolak secret koneksi saat konfirmasi konfigurasi. Pastikan secret Local cocok dengan Cloud."
+        : `Konfigurasi Local sudah tersimpan, tetapi Cloud belum menerima konfirmasi (HTTP ${acknowledgment.status}). Periksa koneksi Cloud; sinkronisasi akan mencoba lagi.`
+    );
   }
 };
