@@ -5,7 +5,12 @@ import { resolveRelayCount } from "../../../shared/utils/relayCount";
 
 env.config();
 
-export const RELAY_COUNT = resolveRelayCount(process.env.RELAY_COUNT);
+export const CONFIGURED_RELAY_COUNT = resolveRelayCount(process.env.RELAY_COUNT);
+export const ARDUINO_RELAY_COUNT = 15;
+export const RELAY_COUNT = Math.min(
+  CONFIGURED_RELAY_COUNT,
+  ARDUINO_RELAY_COUNT
+);
 const stateFileCandidates = [
   path.resolve(process.cwd(), "data", "relay-state.json"),
   path.resolve(__dirname, "..", "..", "data", "relay-state.json"),

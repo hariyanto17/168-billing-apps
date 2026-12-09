@@ -56,6 +56,28 @@ Linux is not supported. Explicit sleep, hibernation, or closing a laptop lid may
 still suspend the computer, so keep the cashier computer open and powered
 during operation.
 
+## Arduino relay controller
+
+The Local backend controls the Arduino Nano over USB Serial at 115200 baud.
+Set `DEFAULT_PORT` to the device path for this host (for example
+`/dev/ttyRelay` on Linux or `/dev/cu.usbserial-10` on macOS), and set
+`SERIAL_BAUD_RATE=115200`. The backend opens one persistent connection, waits
+for the board's startup interval, and requires a successful `PING`/`PONG`
+before sending relay commands. Commands are serialized and considered
+successful only after the matching Arduino acknowledgement is received.
+
+Only Arduino channels 1 through 15 are supported. The Local backend caps
+`RELAY_COUNT` at 15; if a higher value is configured, it logs a warning and
+exposes only the supported channels. Channel 16 and D13 are not relay outputs.
+`STATUS` reports the last commanded in-memory state, not sensed relay-contact
+feedback. A timeout or disconnect invalidates the serial connection; the
+backend reconnects with bounded backoff and repeats the PING handshake before
+accepting more commands.
+
+In development, set `DISABLE_HARDWARE=true` to mock relay commands without
+opening the serial port. For initial hardware commissioning, verify relay
+indicators only; do not connect mains voltage or other electrical loads.
+
 ## Development authentication
 
 Local development settings and secrets belong in the ignored `local-be/.env`

@@ -6,12 +6,14 @@ import { Server } from "socket.io";
 
 // Config imports
 import {
+  ARDUINO_RELAY_COUNT,
   BROADCAST_INTERVAL,
+  CONFIGURED_RELAY_COUNT,
   SERVER_HOST,
   SERVER_PORT,
 } from "./config/constants";
 import { isHardwareDisabled } from "./config/hardwareMode";
-import { initializeSerialPort } from "./config/serial";
+import { closeSerialPort, initializeSerialPort } from "./config/serial";
 
 // Service imports
 import { checkPrinterAvailable, initializePrinter } from "./services/printer";
@@ -84,6 +86,11 @@ const io = new Server(httpServer, {
   console.log("\n=== Starting Server Initialization ===\n");
 
   validateAuthConfig();
+  if (CONFIGURED_RELAY_COUNT > ARDUINO_RELAY_COUNT) {
+    console.warn(
+      `[Hardware] RELAY_COUNT=${CONFIGURED_RELAY_COUNT} exceeds Arduino's ${ARDUINO_RELAY_COUNT}-channel limit; exposing only ${ARDUINO_RELAY_COUNT} relays.`
+    );
+  }
   await initializeDatabase();
   const importedRelayCount = await importLegacyRelayState();
   if (importedRelayCount > 0) {
@@ -159,23 +166,22 @@ const io = new Server(httpServer, {
   });
 
   // ===== GRACEFUL SHUTDOWN =====
-  process.on("SIGINT", () => {
+  const shutdown = async () => {
     console.log("\n=> Server shutting down...");
     clearInterval(authorizationSyncTimer);
     stopSyncWorker();
     sleepPrevention.stop();
     saveStateToFile();
+    try {
+      await closeSerialPort();
+    } catch (error) {
+      console.error("[Shutdown] Failed to close Arduino serial port:", error);
+    }
     process.exit(0);
-  });
+  };
 
-  process.on("SIGTERM", () => {
-    console.log("\n=> Server shutting down...");
-    clearInterval(authorizationSyncTimer);
-    stopSyncWorker();
-    sleepPrevention.stop();
-    saveStateToFile();
-    process.exit(0);
-  });
+  process.on("SIGINT", () => void shutdown());
+  process.on("SIGTERM", () => void shutdown());
 })().catch((error) => {
   console.error("[Startup] Application startup failed:", error);
   process.exit(1);
