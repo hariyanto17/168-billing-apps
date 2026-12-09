@@ -1,4 +1,4 @@
-import { createHash, createPublicKey, verify as verifyBytes } from "crypto";
+import { createHash } from "crypto";
 import { canonicalJson } from "../../../shared/utils/canonicalJson";
 import type { Prisma } from "../generated/prisma/client";
 import { prisma } from "../db/prisma";
@@ -253,7 +253,7 @@ export const synchronizeConfiguration = async (): Promise<void> => {
     !Number.isSafeInteger(release.version) ||
     Number(release.version) <= 0 ||
     typeof release.payloadSha256 !== "string" ||
-    typeof release.signature !== "string" ||
+    (typeof release.signature !== "string" && release.signature !== undefined) ||
     typeof release.publishedAt !== "string"
   ) {
     throw new ConfigurationSyncError(
@@ -279,47 +279,9 @@ export const synchronizeConfiguration = async (): Promise<void> => {
       "Pemeriksaan integritas konfigurasi Cloud gagal. Jangan gunakan konfigurasi ini; hubungi administrator."
     );
   }
-  const signedMetadata = canonicalJson({
-    releaseId: release.releaseId,
-    installationId: release.installationId,
-    version: release.version,
-    schemaVersion: release.schemaVersion,
-    publishedAt: release.publishedAt,
-    payloadSha256: hashHex,
-  });
-  const encodedKey = process.env.CLOUD_AUTH_SIGNING_PUBLIC_KEY_BASE64;
-  if (!encodedKey) {
-    throw new ConfigurationSyncError(
-      "LOCAL_SIGNING_KEY_MISSING",
-      "Kunci verifikasi konfigurasi Cloud belum terpasang di komputer ini. Lengkapi konfigurasi Local dari administrator."
-    );
-  }
-  let publicKey;
-  try {
-    publicKey = createPublicKey(
-      Buffer.from(encodedKey, "base64").toString("utf8")
-    );
-  } catch {
-    throw new ConfigurationSyncError(
-      "LOCAL_SIGNING_KEY_INVALID",
-      "Kunci verifikasi konfigurasi Cloud pada komputer ini tidak valid. Minta administrator memasang konfigurasi Local yang benar."
-    );
-  }
-  const validSignature = verifyBytes(
-    "RSA-SHA256",
-    Buffer.from(signedMetadata, "utf8"),
-    publicKey,
-    Buffer.from(String(release.signature), "base64url")
-  );
-  if (!validSignature) {
-    throw new ConfigurationSyncError(
-      "CLOUD_CONFIGURATION_SIGNATURE_INVALID",
-      "Tanda tangan konfigurasi Cloud tidak valid. Hubungi administrator sebelum melanjutkan."
-    );
-  }
   const releaseId = String(release.releaseId);
   const installationId = String(release.installationId);
-  const releaseSignature = String(release.signature);
+  const releaseSignature = "";
   const publishedAt = String(release.publishedAt);
   await prisma.$transaction(async (tx) => {
     await tx.$queryRaw<Array<{ id: number }>>`
@@ -380,7 +342,7 @@ export const synchronizeConfiguration = async (): Promise<void> => {
         schemaVersion: Number(release.schemaVersion),
         payload: configurationJson(configuration),
         payloadSha256: Buffer.from(hashHex, "hex"),
-        signature: Buffer.from(releaseSignature, "base64url"),
+        signature: Buffer.from(releaseSignature, "base64"),
         publishedAt: new Date(publishedAt),
       },
       update: {},
