@@ -1,8 +1,6 @@
 import {
   createHash,
-  createPrivateKey,
   randomUUID,
-  sign as signBytes,
 } from "crypto";
 import { canonicalJson } from "../../../shared/utils/canonicalJson";
 import type { BillingTable } from "../../../shared/types/sync";
@@ -68,33 +66,6 @@ const parsePricingTiers = (
     }
     return { from: tier.from, to: tier.to, price: tier.price };
   });
-};
-
-const getSigningKey = () => {
-  const encoded = process.env.CLOUD_AUTH_SIGNING_PRIVATE_KEY_BASE64;
-  if (!encoded) {
-    throw new ConfigurationError(
-      "AUTH_CONFIGURATION_MISSING",
-      "Configuration signing is unavailable.",
-      503
-    );
-  }
-  try {
-    const key = createPrivateKey(Buffer.from(encoded, "base64").toString("utf8"));
-    if (
-      key.asymmetricKeyType !== "rsa" ||
-      Number(key.asymmetricKeyDetails?.modulusLength) < 2048
-    ) {
-      throw new Error("Unsupported key type.");
-    }
-    return key;
-  } catch {
-    throw new ConfigurationError(
-      "AUTH_CONFIGURATION_INVALID",
-      "Configuration signing is unavailable.",
-      503
-    );
-  }
 };
 
 const validateConfiguration = (value: unknown): ConfigurationPayload => {
@@ -320,29 +291,6 @@ const parseStoredConfiguration = (
   return { pricingTiers, promos, ...(tables === undefined ? {} : { tables }) };
 };
 
-const signedRelease = (
-  releaseId: string,
-  installationId: string,
-  version: number,
-  publishedAt: string,
-  payloadSha256: string,
-  schemaVersion: number
-): Buffer => {
-  const signedMetadata = canonicalJson({
-    releaseId,
-    installationId,
-    version,
-    schemaVersion,
-    publishedAt,
-    payloadSha256,
-  });
-  return signBytes(
-    "RSA-SHA256",
-    Buffer.from(signedMetadata, "utf8"),
-    getSigningKey()
-  );
-};
-
 export const publishConfigurationRelease = async (
   principal: CloudPrincipal,
   input: unknown
@@ -417,14 +365,6 @@ export const publishConfigurationRelease = async (
         409
       );
     }
-    const signature = signedRelease(
-      releaseId,
-      installation.installation_id,
-      version,
-      publishedAt.toISOString(),
-      payloadHashHex,
-      schemaVersion
-    );
     await client.configurationRelease.create({
       data: {
         releaseId,
@@ -433,7 +373,7 @@ export const publishConfigurationRelease = async (
         schemaVersion,
         payload: configurationJson(configuration),
         payloadSha256: Uint8Array.from(payloadSha256),
-        signature: Uint8Array.from(signature),
+        signature: Buffer.alloc(0),
         publishedBy: principal.globalUserId,
         publishedAt,
       },
@@ -452,7 +392,7 @@ export const publishConfigurationRelease = async (
       version,
       schemaVersion,
       payloadSha256: payloadHashHex,
-      signature: signature.toString("base64url"),
+      signature: "",
       publishedAt: publishedAt.toISOString(),
       configuration,
     };
@@ -476,7 +416,7 @@ export const getLatestConfigurationRelease = async (
     version: Number(row.version),
     schemaVersion: row.schemaVersion,
     payloadSha256: Buffer.from(row.payloadSha256).toString("hex"),
-    signature: Buffer.from(row.signature).toString("base64url"),
+    signature: "",
     publishedAt: row.publishedAt.toISOString(),
     configuration: parseStoredConfiguration(row.payload),
   };
@@ -526,17 +466,6 @@ export const seedInstallationTables = async (
         : { ...table, pricingTiers: existing.pricingTiers };
     }
   );
-  const signatureMatchesCurrentFormat =
-    current !== null &&
-    current.signature ===
-      signedRelease(
-        current.releaseId,
-        current.installationId,
-        current.version,
-        current.publishedAt,
-        current.payloadSha256,
-        current.schemaVersion
-      ).toString("base64url");
   const alreadySeeded =
     current?.configuration.tables?.length === tables.length &&
     current.configuration.tables.every(
@@ -545,8 +474,7 @@ export const seedInstallationTables = async (
         table.name === tables[index].name &&
         table.switch === tables[index].switch
     );
-  // Legacy branch-scoped signatures must be replaced with installation-scoped releases.
-  if (alreadySeeded && current && signatureMatchesCurrentFormat) {
+  if (alreadySeeded && current) {
     return { release: current, changed: false };
   }
   const release = await publishConfigurationRelease(principal, {
@@ -586,7 +514,7 @@ export const getConfigurationForLocalInstallation = async () => {
           version: Number(release.version),
           schemaVersion: release.schemaVersion,
           payloadSha256: Buffer.from(release.payloadSha256).toString("hex"),
-          signature: Buffer.from(release.signature).toString("base64url"),
+          signature: "",
           publishedAt: release.publishedAt.toISOString(),
           configuration: parseStoredConfiguration(release.payload),
         }

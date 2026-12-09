@@ -2,6 +2,7 @@ import type { Prisma } from "../generated/prisma/client";
 import { prisma } from "../db/prisma";
 import { getCloudSharedSecret } from "./authService";
 import { synchronizeConfiguration } from "./configurationSync";
+import { getConfigurationSyncDiagnostic } from "./configurationSyncDiagnostics";
 import { synchronizeProductCatalog } from "./productCatalogSync";
 import { getCloudApiBase } from "./cloudApi";
 
@@ -158,8 +159,9 @@ export const runSyncWorkerOnce = async (): Promise<void> => {
       try {
         await synchronizeConfiguration();
       } catch (error) {
+        const diagnostic = getConfigurationSyncDiagnostic(error);
         console.warn(
-          `[Sync] Configuration attempt failed (${error instanceof Error ? error.name : "unknown"}).`
+          `[Sync] Configuration attempt failed [${diagnostic.code}]: ${diagnostic.message}${diagnostic.detailCode ? ` (detail: ${diagnostic.detailCode})` : ""}`
         );
       }
     }
