@@ -13,43 +13,66 @@ router.post(
   "/print",
   requireLocalAuth,
   requireLocalPermission("printer:manage"),
-  (req: Request, res: Response) => {
+  async (req: Request, res: Response) => {
     try {
-        const { cashierName, customerName, peiceHour, runningTimeSeconds, totalAmount, roomName, table } = req.body;
-
-        // Validasi input
-        if (!cashierName || !customerName || peiceHour === undefined || runningTimeSeconds === undefined || totalAmount === undefined) {
-            return res.status(400).json({
-                success: false,
-                message: "Missing required fields: cashierName, customerName, peiceHour, runningTimeSeconds, totalAmount"
-              }
-            );
-        }
-
-        // // Print receipt (will auto-initialize if needed)
-        // printerService({
-        //     cashierName,
-        //     customerName,
-        //     peiceHour: Number(peiceHour),
-        //     runningTimeSeconds: Number(runningTimeSeconds),
-        //     totalAmount: Number(totalAmount),
-        //     roomName,
-        //     table: table
-        // });
-
-        res.json({
-            success: true,
-            message: "Receipt berhasil dikirim ke printer"
+      const {
+        cashierName,
+        customerName,
+        peiceHour,
+        runningTimeSeconds,
+        totalAmount,
+        roomName,
+        table,
+      } = req.body ?? {};
+      const numericValues = [
+        Number(peiceHour),
+        Number(runningTimeSeconds),
+        Number(totalAmount),
+      ];
+      if (
+        typeof cashierName !== "string" ||
+        !cashierName.trim() ||
+        typeof customerName !== "string" ||
+        !customerName.trim() ||
+        typeof roomName !== "string" ||
+        !roomName.trim() ||
+        typeof table !== "string" ||
+        !table.trim() ||
+        [peiceHour, runningTimeSeconds, totalAmount].some(
+          (value) => value === undefined || value === null || value === ""
+        ) ||
+        numericValues.some((value) => !Number.isFinite(value) || value < 0)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "Valid cashier, customer, room, table, price, duration, and total are required.",
         });
-    } catch (error: any) {
-        console.error("[API] Error printing receipt:", error);
-        res.status(500).json({
-            success: false,
-            message: "Gagal mencetak receipt",
-            error: error.message
-        });
+      }
+
+      await printerService({
+        cashierName: cashierName.trim(),
+        customerName: customerName.trim(),
+        peiceHour: numericValues[0],
+        runningTimeSeconds: numericValues[1],
+        totalAmount: numericValues[2],
+        roomName: roomName.trim(),
+        table: table.trim(),
+      });
+      res.json({
+        success: true,
+        message: "Receipt berhasil dikirim ke antrean printer.",
+      });
+    } catch (error) {
+      console.error("[API] Error printing receipt:", error);
+      res.status(500).json({
+        success: false,
+        message: "Gagal mencetak receipt",
+        error: error instanceof Error ? error.message : "Unknown printer error",
+      });
     }
-});
+  }
+);
 
 /**
  * GET /api/printer/status
@@ -109,7 +132,7 @@ router.post(
   "/cafe",
   requireLocalAuth,
   requireLocalPermission("printer:manage"),
-  (req: Request, res: Response) => {
+  async (req: Request, res: Response) => {
     try {
         const orderData: CafeOrderData = req.body;
 
@@ -122,8 +145,7 @@ router.post(
             );
         }
 
-        // Print struk cafe (will auto-initialize if needed)
-        printerCafeService(orderData);
+        await printerCafeService(orderData);
 
         res.json({
             success: true,

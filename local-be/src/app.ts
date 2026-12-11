@@ -101,12 +101,12 @@ const io = new Server(httpServer, {
     console.info("[Hardware] Initialization disabled by Development configuration.");
   } else {
     await initializeSerialPort();
-    initializePrinter();
-    if (checkPrinterAvailable()) {
-      console.log("✅ Printer siap digunakan untuk transaksi.");
-    } else {
-      console.log("⚠️  Printer tidak tersedia - transaksi akan tetap diproses tanpa print.");
-    }
+  }
+  initializePrinter();
+  if (checkPrinterAvailable()) {
+    console.log("✅ Printer siap digunakan untuk transaksi.");
+  } else {
+    console.log("⚠️  Printer tidak tersedia - transaksi akan tetap diproses tanpa print.");
   }
 
   // Initialize Relay State
