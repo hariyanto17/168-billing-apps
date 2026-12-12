@@ -294,7 +294,6 @@ export const createCloudDeviceAuthorization = async (): Promise<string> => {
       503
     );
   }
-  const now = Math.floor(Date.now() / 1000);
   return `Bearer ${jwt.sign(
     {
       installationId: installation.installationId,
@@ -308,7 +307,6 @@ export const createCloudDeviceAuthorization = async (): Promise<string> => {
       audience: "api-relay-cloud-device",
       expiresIn: "60s",
       jwtid: randomUUID(),
-      notBefore: now,
     }
   )}`;
 };
@@ -1267,9 +1265,17 @@ export const synchronizeAuthorization = async (): Promise<void> => {
     );
   }
   const payload: unknown = await response.json().catch(() => null);
+  const cloudErrorCode =
+    payload &&
+    typeof payload === "object" &&
+    "code" in payload &&
+    typeof payload.code === "string" &&
+    /^[A-Z][A-Z0-9_]{0,63}$/.test(payload.code)
+      ? payload.code
+      : "CLOUD_REJECTED";
   if (!response.ok || !payload || typeof payload !== "object") {
     throw new AuthError(
-      "CLOUD_REJECTED",
+      cloudErrorCode,
       "Cloud authorization sync failed.",
       503
     );
@@ -1283,7 +1289,7 @@ export const synchronizeAuthorization = async (): Promise<void> => {
     !envelope.data?.signedSnapshot
   ) {
     throw new AuthError(
-      "CLOUD_REJECTED",
+      cloudErrorCode,
       "Cloud authorization sync failed.",
       503
     );
