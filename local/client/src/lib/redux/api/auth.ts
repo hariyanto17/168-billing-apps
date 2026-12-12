@@ -31,6 +31,7 @@ export interface LocalAuthResponse {
 
 export interface LocalInstallationStatus {
   enrolled: boolean
+  automaticProvisioningEnabled: boolean
 }
 
 const api = createApi({

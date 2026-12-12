@@ -9,6 +9,7 @@ import {
   getLocalProductSales,
   getLocalProducts,
 } from "../services/productSales";
+import { printProductSaleReceipt } from "../services/productSaleReceipt";
 
 const router = Router();
 
@@ -75,10 +76,12 @@ router.post(
       if (!principal) {
         throw new ProductSaleError("UNAUTHORIZED", "A Local session is required.", 401);
       }
-      response.status(201).json({
+      const result = await createLocalProductSale(principal, request.body);
+      if (result.created) printProductSaleReceipt(result.sale);
+      response.status(result.created ? 201 : 200).json({
         status: "success",
         message: "Product sale completed.",
-        data: await createLocalProductSale(principal, request.body),
+        data: result.sale,
         meta: {},
       });
     } catch (error) {

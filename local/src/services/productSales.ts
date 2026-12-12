@@ -174,7 +174,9 @@ export const createLocalProductSale = async (
       payments: true,
     },
   });
-  if (existingSale) return serializeSale(existingSale);
+  if (existingSale) {
+    return { sale: serializeSale(existingSale), created: false };
+  }
 
   const sortedProductIds = request.items
     .map((item) => item.productId)
@@ -188,7 +190,7 @@ export const createLocalProductSale = async (
         where: { id: request.saleId },
         include: { items: true, payments: true },
       });
-      if (replay) return serializeSale(replay);
+      if (replay) return { sale: serializeSale(replay), created: false };
 
       for (const productId of sortedProductIds) {
         await client.$queryRaw<Array<{ id: string }>>`
@@ -348,7 +350,7 @@ export const createLocalProductSale = async (
           syncStatus: "pending",
         },
       });
-      return serializeSale(sale);
+      return { sale: serializeSale(sale), created: true };
     },
     { maxWait: 10_000, timeout: 30_000 }
   );

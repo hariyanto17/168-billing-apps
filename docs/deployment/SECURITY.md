@@ -37,14 +37,21 @@ corresponding public key on Local through
 `CLOUD_AUTH_SIGNING_PUBLIC_KEY_BASE64`; never put the private key in Cloud FE
 variables or distribute it to cashier computers.
 
-An administrator issues a short-lived, single-use enrollment code from the
-Cloud user-management page. Local generates an RSA-2048 device key pair,
-registers its public key with Cloud, and stores the private key encrypted using
-a key derived from `LOCAL_JWT_SECRET`. Cloud accepts Local-to-Cloud requests
-only when signed by the active enrolled device key. Re-enrolling a device
-revokes the previous device key. Keep the enrollment code private and use it
-only on the intended Local installation. Changing `LOCAL_JWT_SECRET` makes the
-stored device private key undecryptable and requires device re-enrollment.
+Local generates an RSA-2048 device key pair and stores its private key encrypted
+using a key derived from `LOCAL_JWT_SECRET`. Cloud accepts normal
+Local-to-Cloud requests only when signed by the active enrolled device key.
+Re-enrolling a device revokes the previous device key.
+
+Automatic provisioning is optional and uses `LOCAL_DEVICE_PROVISIONING_SECRET`
+as a bootstrap credential shared by the protected Cloud BE and Local BE
+environments. It must contain at least 32 bytes and must never be placed in
+Cloud FE variables, source control, or logs. It is used only to register or
+replace a Local device key; normal requests continue to use that device's
+short-lived signed assertions. Anyone who obtains the bootstrap secret can
+replace the active Local device, so restrict access to both server environments
+and rotate the secret if exposed. Without it, use the existing short-lived,
+single-use enrollment-code flow. Changing `LOCAL_JWT_SECRET` makes the stored
+device private key undecryptable and requires provisioning again.
 
 `CLOUD_AUTH_SIGNING_PUBLIC_KEY_BASE64` remains required on Local to verify
 Cloud-signed authorization snapshots and activation grants.

@@ -5,11 +5,12 @@ import {
   Promo,
 } from "./priceCalculator";
 import { printerService } from "./printer";
-import { PrinterData } from "../utils/interface";
+import { PaymentMethodEnum, PrinterData } from "../utils/interface";
 import { logger } from "./logger";
 
 export interface BillingReceiptInput {
   cashierName: string;
+  paymentType: PaymentMethodEnum;
   customerName: string;
   relayNumber: number;
   startTime: Date;
@@ -36,6 +37,7 @@ export const buildBillingReceipt = (
 
   return {
     cashierName: input.cashierName,
+    paymentType: input.paymentType,
     customerName: input.customerName,
     peiceHour: calculateHourlyRate(
       input.pricingTiers,
@@ -50,9 +52,15 @@ export const buildBillingReceipt = (
 };
 
 export const printBillingReceipt = (input: BillingReceiptInput): void => {
+  let receipt: PrinterData;
   try {
-    printerService(buildBillingReceipt(input));
+    receipt = buildBillingReceipt(input);
   } catch (error) {
     logger.error("[Printer] Could not prepare the billing receipt:", error);
+    return;
   }
+
+  void printerService(receipt).catch((error) =>
+    logger.error("[Printer] Could not print the billing receipt:", error)
+  );
 };

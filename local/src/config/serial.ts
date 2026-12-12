@@ -9,7 +9,7 @@ type PendingResponse = {
   reject: (error: Error) => void;
 };
 
-const STARTUP_GRACE_MS = 1500;
+const STARTUP_GRACE_MS = 2500;
 const RESPONSE_TIMEOUT_MS = 1500;
 const MAX_RECONNECT_DELAY_MS = 30000;
 const MAX_RESPONSE_LENGTH = 256;

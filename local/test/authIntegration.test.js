@@ -72,8 +72,6 @@ test(
   "Local activation, password, offline lease, device revocation, and Socket.IO authorization",
   integrationOptions,
   async (t) => {
-    const sharedSecret = "test-only-sync-secret-with-at-least-32-bytes";
-    process.env.LOCAL_CLOUD_SHARED_SECRET = sharedSecret;
     t.mock.timers.enable({
       apis: ["Date"],
       now: new Date(),
@@ -193,7 +191,7 @@ test(
     global.fetch = async (input, init = {}) => {
       const url = String(input);
       if (!url.includes("/api/auth/")) return originalFetch(input, init);
-      assert.equal(init.headers?.["x-local-cloud-secret"], sharedSecret);
+      assert.equal(init.headers?.["x-local-cloud-secret"], undefined);
       if (!cloudOnline && url.endsWith("/auth/authorization-sync")) {
         throw new Error("Simulated Cloud outage.");
       }
@@ -767,11 +765,13 @@ test(
         ).length >= 1
       );
 
+      cloudOnline = false;
       t.mock.timers.tick(24 * 60 * 60 * 1000 + 1);
       await errorCode(
         authenticateUser(cashierEmail, changedPassword),
-        "OFFLINE_LEASE_EXPIRED"
+        "CLOUD_UNAVAILABLE"
       );
+      cloudOnline = true;
       assert.equal(
         await authorizeLocalAction(cashierPrincipal, "relay:control"),
         false

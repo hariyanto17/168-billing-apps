@@ -83,19 +83,48 @@ const mockSalePersistence = (t, stockOnHand = 5) => {
 
 test("Local product sales atomically decrement stock and queue an offline sync event", async (t) => {
   const writes = mockSalePersistence(t);
-  const sale = await createLocalProductSale(principal, {
+  const result = await createLocalProductSale(principal, {
     saleId,
     items: [{ productId, quantity: 2 }],
     payments: [{ paymentType: "qris", amount: 25_000 }],
   });
 
-  assert.equal(sale.totalAmount, 25_000);
+  assert.equal(result.sale.totalAmount, 25_000);
+  assert.equal(result.created, true);
   assert.equal(writes.productUpdates.length, 1);
   assert.equal(writes.productUpdates[0].data.stockOnHand.decrement, 2);
   assert.equal(writes.movements[0].quantityDelta, -2);
   assert.equal(writes.outbox.length, 1);
   assert.equal(writes.outbox[0].syncStatus, "pending");
   assert.equal(writes.outbox[0].payload.eventType, "product_sale.completed");
+});
+
+test("replayed product sales are marked as existing", async (t) => {
+  const descriptor = Object.getOwnPropertyDescriptor(
+    prisma.localProductSale,
+    "findUnique"
+  );
+  prisma.localProductSale.findUnique = async () => ({
+    id: saleId,
+    cashierName: principal.name,
+    totalAmount: decimal(25_000),
+    note: null,
+    createdAt: new Date("2026-01-01T00:00:00.000Z"),
+    items: [],
+    payments: [],
+  });
+  t.after(() => {
+    Object.defineProperty(prisma.localProductSale, "findUnique", descriptor);
+  });
+
+  const result = await createLocalProductSale(principal, {
+    saleId,
+    items: [{ productId, quantity: 2 }],
+    payments: [{ paymentType: "qris", amount: 25_000 }],
+  });
+
+  assert.equal(result.created, false);
+  assert.equal(result.sale.id, saleId);
 });
 
 test("Local product sales reject insufficient stock before writing any sale data", async (t) => {

@@ -42,8 +42,26 @@ export interface PrinterData {
   peiceHour: number;
   runningTimeSeconds: number;
   cashierName: string;
+  paymentType: PaymentMethodEnum;
   customerName: string;
   totalAmount: number;
   roomName: string;
   table: string;
+}
+
+export interface ProductSaleReceiptData {
+  id: string;
+  cashierName: string;
+  totalAmount: number;
+  note: string | null;
+  createdAt: Date | string;
+  items: Array<{
+    productName: string;
+    quantity: number;
+    lineTotal: number;
+  }>;
+  payments: Array<{
+    paymentType: string;
+    amount: number;
+  }>;
 }

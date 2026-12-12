@@ -1,11 +1,13 @@
 import argon2 from "argon2";
 import bcrypt from "bcryptjs";
 import {
+  createHmac,
   createHash,
   createPrivateKey,
   createPublicKey,
   randomBytes,
   randomUUID,
+  timingSafeEqual,
 } from "crypto";
 import jwt, { JwtPayload } from "jsonwebtoken";
 import { Prisma } from "../generated/prisma/client";
@@ -106,6 +108,20 @@ const getSigningPrivateKey = (): string => {
 export const validateAuthConfig = (): void => {
   getSessionSecret();
   getSigningPrivateKey();
+  getDeviceProvisioningSecret();
+};
+
+const getDeviceProvisioningSecret = (): string | null => {
+  const secret = process.env.LOCAL_DEVICE_PROVISIONING_SECRET;
+  if (!secret) return null;
+  if (Buffer.byteLength(secret, "utf8") < 32) {
+    throw new AuthError(
+      "AUTH_CONFIGURATION_INVALID",
+      "LOCAL_DEVICE_PROVISIONING_SECRET must be at least 32 bytes.",
+      503
+    );
+  }
+  return secret;
 };
 
 const verifyPassword = (
@@ -340,6 +356,51 @@ const validateDevicePublicKey = (pem: string): string => {
   }
 };
 
+const activateDevice = async (
+  tx: Prisma.TransactionClient,
+  installation: { installationId: string; activeDeviceId: string | null },
+  publicKey: string,
+  label: string,
+  now: Date
+): Promise<{ installationId: string; deviceId: string }> => {
+  await tx.deviceEnrollment.updateMany({
+    where: { installationId: installation.installationId, consumedAt: null },
+    data: { consumedAt: now },
+  });
+  if (installation.activeDeviceId) {
+    await tx.installationDevice.updateMany({
+      where: { id: installation.activeDeviceId, status: "active" },
+      data: { status: "revoked" },
+    });
+    await tx.installationDeviceKey.updateMany({
+      where: { deviceId: installation.activeDeviceId, status: "active" },
+      data: { status: "revoked", revokedAt: now },
+    });
+  }
+  const deviceId = randomUUID();
+  await tx.installationDevice.create({
+    data: {
+      id: deviceId,
+      installationId: installation.installationId,
+      label: label.trim().slice(0, 100) || "Local installation",
+      status: "active",
+    },
+  });
+  await tx.installationDeviceKey.create({
+    data: {
+      id: randomUUID(),
+      deviceId,
+      publicKeyPem: publicKey,
+      status: "active",
+    },
+  });
+  await tx.cloudInstallation.update({
+    where: { id: 1 },
+    data: { status: "active", activeDeviceId: deviceId, lastSeenAt: now },
+  });
+  return { installationId: installation.installationId, deviceId };
+};
+
 export const claimDeviceEnrollment = async (
   code: string,
   requestId: string,
@@ -431,48 +492,130 @@ export const claimDeviceEnrollment = async (
       );
     }
 
-    const activeDeviceId = installation.activeDeviceId;
-    if (activeDeviceId) {
-      await tx.installationDevice.updateMany({
-        where: { id: activeDeviceId, status: "active" },
-        data: { status: "revoked" },
-      });
-      await tx.installationDeviceKey.updateMany({
-        where: { deviceId: activeDeviceId, status: "active" },
-        data: { status: "revoked", revokedAt: now },
-      });
-    }
-    const deviceId = randomUUID();
-    await tx.installationDevice.create({
-      data: {
-        id: deviceId,
-        installationId: installation.installationId,
-        label: label.trim().slice(0, 100) || "Local installation",
-        status: "active",
-      },
-    });
-    await tx.installationDeviceKey.create({
-      data: {
-        id: randomUUID(),
-        deviceId,
-        publicKeyPem: publicKey,
-        status: "active",
-      },
-    });
+    const result = await activateDevice(tx, installation, publicKey, label, now);
     await tx.deviceEnrollment.update({
       where: { id: lockedEnrollment.id },
       data: {
         consumedAt: now,
         enrollmentRequestId: requestId,
-        deviceId,
+        deviceId: result.deviceId,
         publicKeySha256: publicKeyDigest,
       },
     });
-    await tx.cloudInstallation.update({
+    return result;
+  });
+};
+
+export const provisionDeviceWithSecret = async (
+  suppliedSecret: string,
+  requestId: string,
+  publicKeyPem: string,
+  label: string
+): Promise<{ installationId: string; deviceId: string }> => {
+  const configuredSecret = getDeviceProvisioningSecret();
+  if (!configuredSecret) {
+    throw new AuthError(
+      "DEVICE_PROVISIONING_DISABLED",
+      "Automatic Local device provisioning is not configured.",
+      503
+    );
+  }
+  const expectedDigest = createHash("sha256").update(configuredSecret).digest();
+  const suppliedDigest = createHash("sha256").update(suppliedSecret).digest();
+  if (!timingSafeEqual(expectedDigest, suppliedDigest)) {
+    throw new AuthError(
+      "DEVICE_PROVISIONING_UNAUTHORIZED",
+      "Local device provisioning is not authorized.",
+      401
+    );
+  }
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      requestId
+    )
+  ) {
+    throw new AuthError(
+      "INVALID_DEVICE_ENROLLMENT",
+      "A valid device request ID is required.",
+      400
+    );
+  }
+
+  const publicKey = validateDevicePublicKey(publicKeyPem);
+  const publicKeyDigest = createHash("sha256").update(publicKey).digest();
+  const codeDigest = createHmac("sha256", configuredSecret)
+    .update(`local-device-provisioning:${requestId}`)
+    .digest();
+  const now = new Date();
+
+  return prisma.$transaction(async (tx) => {
+    if (!(await tx.cloudInstallation.findUnique({ where: { id: 1 } }))) {
+      await ensureInstallation(tx);
+    }
+    await tx.$queryRaw<Array<{ id: number }>>`
+      SELECT id FROM cloud_installation WHERE id = 1 FOR UPDATE
+    `;
+    const lockedInstallation = await tx.cloudInstallation.findUnique({
       where: { id: 1 },
-      data: { status: "active", activeDeviceId: deviceId, lastSeenAt: now },
     });
-    return { installationId: installation.installationId, deviceId };
+    if (!lockedInstallation) {
+      throw new AuthError(
+        "INSTALLATION_NOT_CONFIGURED",
+        "Cloud installation is unavailable.",
+        503
+      );
+    }
+
+    const existingRequest = await tx.deviceEnrollment.findUnique({
+      where: { enrollmentRequestId: requestId },
+    });
+    if (existingRequest) {
+      const samePublicKey =
+        existingRequest.publicKeySha256 &&
+        Buffer.from(existingRequest.publicKeySha256).equals(publicKeyDigest);
+      const existingDevice = existingRequest.deviceId
+        ? await tx.installationDevice.findUnique({
+            where: { id: existingRequest.deviceId },
+            select: { installationId: true, status: true },
+          })
+        : null;
+      if (
+        samePublicKey &&
+        existingDevice?.status === "active" &&
+        lockedInstallation.activeDeviceId === existingRequest.deviceId
+      ) {
+        return {
+          installationId: existingDevice.installationId,
+          deviceId: existingRequest.deviceId!,
+        };
+      }
+      throw new AuthError(
+        "DEVICE_PROVISIONING_REQUEST_REUSED",
+        "The device provisioning request cannot be reused.",
+        409
+      );
+    }
+
+    const result = await activateDevice(
+      tx,
+      lockedInstallation,
+      publicKey,
+      label,
+      now
+    );
+    await tx.deviceEnrollment.create({
+      data: {
+        id: randomUUID(),
+        installationId: result.installationId,
+        codeDigest,
+        expiresAt: new Date(now.getTime() + DEVICE_ENROLLMENT_TTL_MS),
+        consumedAt: now,
+        enrollmentRequestId: requestId,
+        deviceId: result.deviceId,
+        publicKeySha256: publicKeyDigest,
+      },
+    });
+    return result;
   });
 };
 

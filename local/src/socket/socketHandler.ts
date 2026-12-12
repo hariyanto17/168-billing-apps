@@ -327,6 +327,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
           const durationSeconds = Math.floor(finalDuration / 1000);
           printBillingReceipt({
             cashierName: sessionToActivate.cashierName || "Kasir",
+            paymentType: sessionToActivate.paymentType,
             customerName: sessionToActivate.customerName || "org",
             relayNumber: sessionToActivate.relay,
             startTime: newStartTime,

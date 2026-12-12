@@ -14,7 +14,9 @@ from the repository's `../shared` directory; they are not duplicated here.
 ## Configure and run
 
 1. Copy `.env.example` to `.env` and set the database connection and required
-   Local authentication secrets.
+   Local authentication secrets. On Windows, set `WINDOWS_PRINTER_NAME` to the
+   exact printer queue name shown by `Get-Printer`; the default is
+   `EPSON TM-T82 Receipt`.
 2. Install dependencies. On macOS/Linux, run `CXXFLAGS=-std=c++20 npm install`.
    On Windows, install the Visual Studio C++ Build Tools first, then run
    `npm install` in PowerShell.

@@ -721,6 +721,7 @@ export const completeBillingSession = async (
     if (!isPaid) {
       deferredReceipt = {
         cashierName: session.cashier_name,
+        paymentType: session.payment_type,
         customerName: session.customer_name,
         relayNumber: session.relay_number,
         startTime: session.started_at,

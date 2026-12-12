@@ -102,6 +102,19 @@ const localJwtSecret = (): string => {
   return secret;
 };
 
+const getDeviceProvisioningSecret = (): string | null => {
+  const secret = process.env.LOCAL_DEVICE_PROVISIONING_SECRET;
+  if (!secret) return null;
+  if (Buffer.byteLength(secret, "utf8") < 32) {
+    throw new AuthError(
+      "AUTH_CONFIGURATION_INVALID",
+      "LOCAL_DEVICE_PROVISIONING_SECRET must be at least 32 bytes.",
+      503
+    );
+  }
+  return secret;
+};
+
 const readBase64Setting = (name: string): string => {
   const value = process.env[name];
   if (!value) {
@@ -143,6 +156,7 @@ const cloudApi = (): string => {
 
 export const validateAuthConfig = (): void => {
   localJwtSecret();
+  getDeviceProvisioningSecret();
   const publicKey = createPublicKey(
     readBase64Setting("CLOUD_AUTH_SIGNING_PUBLIC_KEY_BASE64")
   );
@@ -255,6 +269,7 @@ export const isDeviceEnrolled = async (): Promise<boolean> => {
 
 export const getInstallationEnrollmentStatus = async () => ({
   enrolled: await isDeviceEnrolled(),
+  automaticProvisioningEnabled: Boolean(getDeviceProvisioningSecret()),
 });
 
 export const createCloudDeviceAuthorization = async (): Promise<string> => {
@@ -315,39 +330,7 @@ export const enrollDevice = async (
     return;
   }
 
-  let installation = await prisma.localInstallation.findUnique({
-    where: { id: 1 },
-  });
-  if (!installation) {
-    throw new AuthError(
-      "INSTALLATION_NOT_CONFIGURED",
-      "The Local installation record is unavailable.",
-      503
-    );
-  }
-  if (
-    !installation.pendingEnrollmentRequestId ||
-    !installation.pendingDevicePrivateKeyCiphertext ||
-    !installation.pendingDevicePublicKey
-  ) {
-    const pair = generateKeyPairSync("rsa", {
-      modulusLength: 2048,
-      publicKeyEncoding: { type: "spki", format: "pem" },
-      privateKeyEncoding: { type: "pkcs8", format: "pem" },
-    });
-    installation = await prisma.localInstallation.update({
-      where: { id: 1 },
-      data: {
-        enrollmentStatus: "pending",
-        pendingEnrollmentRequestId: randomUUID(),
-        pendingDevicePrivateKeyCiphertext: Uint8Array.from(
-          encryptDevicePrivateKey(pair.privateKey)
-        ),
-        pendingDevicePublicKey: pair.publicKey,
-      },
-    });
-  }
-
+  const installation = await getOrCreatePendingDeviceEnrollment();
   let response: Response;
   try {
     response = await fetch(`${cloudApi()}/api/auth/devices/claim`, {
@@ -397,21 +380,71 @@ export const enrollDevice = async (
       response.status >= 400 && response.status < 500 ? response.status : 503
     );
   }
+  await saveEnrolledDevice(
+    installation,
+    data.installationId,
+    data.deviceId
+  );
+  await synchronizeAuthorization();
+};
+
+const getOrCreatePendingDeviceEnrollment = async () => {
+  let installation = await prisma.localInstallation.findUnique({
+    where: { id: 1 },
+  });
+  if (!installation) {
+    throw new AuthError(
+      "INSTALLATION_NOT_CONFIGURED",
+      "The Local installation record is unavailable.",
+      503
+    );
+  }
+  if (
+    !installation.pendingEnrollmentRequestId ||
+    !installation.pendingDevicePrivateKeyCiphertext ||
+    !installation.pendingDevicePublicKey
+  ) {
+    const pair = generateKeyPairSync("rsa", {
+      modulusLength: 2048,
+      publicKeyEncoding: { type: "spki", format: "pem" },
+      privateKeyEncoding: { type: "pkcs8", format: "pem" },
+    });
+    installation = await prisma.localInstallation.update({
+      where: { id: 1 },
+      data: {
+        enrollmentStatus: "pending",
+        pendingEnrollmentRequestId: randomUUID(),
+        pendingDevicePrivateKeyCiphertext: Uint8Array.from(
+          encryptDevicePrivateKey(pair.privateKey)
+        ),
+        pendingDevicePublicKey: pair.publicKey,
+      },
+    });
+  }
+  return installation;
+};
+
+const saveEnrolledDevice = async (
+  installation: NonNullable<
+    Awaited<ReturnType<typeof prisma.localInstallation.findUnique>>
+  >,
+  installationId: string,
+  deviceId: string
+): Promise<void> => {
   const uuidPattern =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-  if (!uuidPattern.test(data.installationId) || !uuidPattern.test(data.deviceId)) {
+  if (!uuidPattern.test(installationId) || !uuidPattern.test(deviceId)) {
     throw new AuthError(
       "CLOUD_ASSERTION_INVALID",
       "Cloud returned an invalid device identity.",
       502
     );
   }
-
   await prisma.localInstallation.update({
     where: { id: 1 },
     data: {
-      installationId: data.installationId,
-      deviceId: data.deviceId,
+      installationId,
+      deviceId,
       enrollmentStatus: "active",
       enrolledAt: new Date(),
       enrollmentRequestId: installation.pendingEnrollmentRequestId,
@@ -422,7 +455,68 @@ export const enrollDevice = async (
       pendingDevicePublicKey: null,
     },
   });
-  await synchronizeAuthorization();
+};
+
+const automaticallyEnrollDevice = async (): Promise<void> => {
+  const secret = getDeviceProvisioningSecret();
+  if (!secret) return;
+  const installation = await getOrCreatePendingDeviceEnrollment();
+  let response: Response;
+  try {
+    response = await fetch(`${cloudApi()}/api/auth/devices/provision`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-local-device-provisioning-secret": secret,
+      },
+      body: JSON.stringify({
+        requestId: installation.pendingEnrollmentRequestId,
+        publicKey: installation.pendingDevicePublicKey,
+        label: "Local installation",
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    throw new AuthError(
+      "CLOUD_UNAVAILABLE",
+      "Automatic Cloud device provisioning is unavailable.",
+      503
+    );
+  }
+  const payload: unknown = await response.json().catch(() => null);
+  const data =
+    payload && typeof payload === "object" && "data" in payload
+      ? payload.data
+      : null;
+  if (
+    !response.ok ||
+    !payload ||
+    typeof payload !== "object" ||
+    !("status" in payload) ||
+    payload.status !== "success" ||
+    !data ||
+    typeof data !== "object" ||
+    !("installationId" in data) ||
+    typeof data.installationId !== "string" ||
+    !("deviceId" in data) ||
+    typeof data.deviceId !== "string"
+  ) {
+    const errorCode =
+      payload && typeof payload === "object" && "code" in payload &&
+      typeof payload.code === "string"
+        ? payload.code
+        : "CLOUD_REJECTED";
+    throw new AuthError(
+      errorCode,
+      "Cloud rejected automatic device provisioning.",
+      response.status >= 400 && response.status < 500 ? response.status : 503
+    );
+  }
+  await saveEnrolledDevice(
+    installation,
+    data.installationId,
+    data.deviceId
+  );
 };
 
 const cloudRequest = async <T>(path: string, body: unknown): Promise<T> => {
@@ -530,22 +624,42 @@ export const authenticateUser = async (email: string, password: string) => {
       403
     );
   }
-  const [installation, authState] = await Promise.all([
-    getInstallation(),
-    prisma.localAuthorizationState.findUnique({
-      where: { id: 1 },
-      select: {
-        offlineLeaseExpiresAt: true,
-        clockRollbackDetected: true,
-      },
-    }),
-  ]);
+  let authState = await prisma.localAuthorizationState.findUnique({
+    where: { id: 1 },
+    select: {
+      offlineLeaseExpiresAt: true,
+      clockRollbackDetected: true,
+    },
+  });
   if (
     !authState ||
     authState.clockRollbackDetected ||
     !authState.offlineLeaseExpiresAt ||
     now >= authState.offlineLeaseExpiresAt
   ) {
+    await synchronizeAuthorization();
+    authState = await prisma.localAuthorizationState.findUnique({
+      where: { id: 1 },
+      select: {
+        offlineLeaseExpiresAt: true,
+        clockRollbackDetected: true,
+      },
+    });
+  }
+  const installation = await getInstallation();
+  if (
+    !authState ||
+    authState.clockRollbackDetected ||
+    !authState.offlineLeaseExpiresAt ||
+    now >= authState.offlineLeaseExpiresAt
+  ) {
+    if (!(await isDeviceEnrolled())) {
+      throw new AuthError(
+        "DEVICE_NOT_ENROLLED",
+        "This Local device is not connected to Cloud authorization.",
+        403
+      );
+    }
     throw new AuthError(
       "OFFLINE_LEASE_EXPIRED",
       "Local authorization has expired. Connect to Cloud before signing in.",
@@ -1130,10 +1244,13 @@ export const getAuthorizationStatus = async (
 };
 
 export const synchronizeAuthorization = async (): Promise<void> => {
-  if (!(await isDeviceEnrolled())) return;
-  const response = await fetch(
-    `${cloudApi()}/api/auth/authorization-sync`,
-    {
+  if (!(await isDeviceEnrolled())) {
+    await automaticallyEnrollDevice();
+    if (!(await isDeviceEnrolled())) return;
+  }
+  let response: Response;
+  try {
+    response = await fetch(`${cloudApi()}/api/auth/authorization-sync`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -1141,8 +1258,14 @@ export const synchronizeAuthorization = async (): Promise<void> => {
       },
       body: "{}",
       signal: AbortSignal.timeout(10_000),
-    }
-  );
+    });
+  } catch {
+    throw new AuthError(
+      "CLOUD_UNAVAILABLE",
+      "Cloud authorization is unavailable.",
+      503
+    );
+  }
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok || !payload || typeof payload !== "object") {
     throw new AuthError(

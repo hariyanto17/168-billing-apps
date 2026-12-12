@@ -32,7 +32,11 @@ const Signup = () => {
     event.preventDefault()
     setErrorMessage('')
     if (isInstallationStatusLoading || installationStatus?.enrolled !== true) {
-      setErrorMessage('Daftarkan perangkat Local dengan kode Cloud sebelum mengatur password.')
+      setErrorMessage(
+        installationStatus?.automaticProvisioningEnabled
+          ? 'Perangkat Local sedang disiapkan otomatis. Pastikan Cloud dapat diakses, lalu coba lagi.'
+          : 'Daftarkan perangkat Local dengan kode Cloud sebelum mengatur password.'
+      )
       return
     }
     if (password.length < 6 || password.length > 128) {
@@ -99,7 +103,15 @@ const Signup = () => {
         </p>
       </header>
 
-      {installationStatus?.enrolled === true ? (
+      {installationStatus?.automaticProvisioningEnabled &&
+        installationStatus.enrolled !== true && (
+          <p className="rounded-lg border border-cyan-700/60 bg-cyan-950/30 p-3 text-sm text-cyan-100">
+            Perangkat Local didaftarkan otomatis saat Cloud tersedia.
+          </p>
+        )}
+
+      {!installationStatus?.automaticProvisioningEnabled &&
+        installationStatus?.enrolled === true && (
         <button
           type="button"
           className="w-full text-sm text-gray-300 underline"
@@ -107,33 +119,38 @@ const Signup = () => {
         >
           Daftarkan ulang perangkat Local
         </button>
-      ) : (
+        )}
+
+      {!isInstallationStatusLoading &&
+        !installationStatus?.automaticProvisioningEnabled &&
+        installationStatus?.enrolled !== true && (
         <p className="rounded-lg border border-amber-700/60 bg-amber-950/30 p-3 text-sm text-amber-100">
           Perangkat ini belum terdaftar. Minta administrator Cloud menerbitkan
           kode enrollment sebelum mengatur password pegawai.
         </p>
-      )}
+        )}
 
-      {(installationStatus?.enrolled !== true || showDeviceEnrollment) && (
-        <form className="flex flex-col gap-3" onSubmit={onEnrollDevice}>
-          <Input
-            label="Kode enrollment perangkat"
-            value={enrollmentCode}
-            name="enrollmentCode"
-            onChange={(event) => setEnrollmentCode(event.target.value)}
-            id="device-enrollment-code"
-            required
-          />
-          {installationStatus?.enrolled === true && (
-            <p className="text-xs text-amber-200">
-              Enrollment ulang akan mencabut akses perangkat yang terdaftar saat ini.
-            </p>
-          )}
-          <Button type="submit" disabled={isEnrolling || isInstallationStatusLoading}>
-            {isEnrolling ? 'Mendaftarkan perangkat...' : 'Daftarkan perangkat'}
-          </Button>
-        </form>
-      )}
+      {!installationStatus?.automaticProvisioningEnabled &&
+        (installationStatus?.enrolled !== true || showDeviceEnrollment) && (
+          <form className="flex flex-col gap-3" onSubmit={onEnrollDevice}>
+            <Input
+              label="Kode enrollment perangkat"
+              value={enrollmentCode}
+              name="enrollmentCode"
+              onChange={(event) => setEnrollmentCode(event.target.value)}
+              id="device-enrollment-code"
+              required
+            />
+            {installationStatus?.enrolled === true && (
+              <p className="text-xs text-amber-200">
+                Enrollment ulang akan mencabut akses perangkat yang terdaftar saat ini.
+              </p>
+            )}
+            <Button type="submit" disabled={isEnrolling || isInstallationStatusLoading}>
+              {isEnrolling ? 'Mendaftarkan perangkat...' : 'Daftarkan perangkat'}
+            </Button>
+          </form>
+        )}
 
       <form className="flex flex-col gap-5" onSubmit={onResetPassword}>
         <h2 className="text-xl font-semibold text-white">Reset password</h2>

@@ -107,9 +107,12 @@ Local environment when testing Cloud synchronization. The Local services append
 `/api/...` paths. Production Local deployments must use the separately approved
 production Cloud API hostname. Local also requires
 `CLOUD_AUTH_SIGNING_PUBLIC_KEY_BASE64`, containing the Cloud signing public
-key. An administrator issues a one-time device enrollment code in Cloud; Local
-uses it to register its public key, then signs requests with short-lived device
-assertions. No shared Local–Cloud secret is configured. See
+key. To enable automatic device provisioning, configure the same
+`LOCAL_DEVICE_PROVISIONING_SECRET` (at least 32 bytes) in the protected Cloud BE
+and Local BE environments. Local uses it only to register its public device key;
+all subsequent requests use short-lived assertions signed by that device key.
+Keep this bootstrap secret out of Cloud FE, source control, and logs. Without
+the secret, the existing one-time enrollment-code flow remains available. See
 [`local/.env.example`](../../local/.env.example).
 
 ## Environment-file handling

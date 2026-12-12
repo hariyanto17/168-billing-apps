@@ -13,6 +13,7 @@ import {
   listUsers,
   resetUserPassword,
   updateUser,
+  provisionDeviceWithSecret,
 } from "../services/authService";
 import {
   clearCloudSessionCookie,
@@ -392,6 +393,45 @@ router.post(
       });
     } catch (error) {
       sendError(response, error, "Local device enrollment failed.");
+    }
+  }
+);
+
+router.post(
+  "/auth/devices/provision",
+  async (request: Request, response: Response) => {
+    const { requestId, publicKey, label } = request.body ?? {};
+    if (
+      typeof requestId !== "string" ||
+      !uuidPattern.test(requestId) ||
+      typeof publicKey !== "string" ||
+      publicKey.length > 8_000 ||
+      typeof label !== "string" ||
+      label.length > 100
+    ) {
+      response.status(400).json({
+        status: "error",
+        code: "INVALID_DEVICE_ENROLLMENT",
+        message: "Request ID, public key, and device label are required.",
+        data: null,
+        meta: {},
+      });
+      return;
+    }
+    try {
+      response.status(201).json({
+        status: "success",
+        message: "Local device provisioned.",
+        data: await provisionDeviceWithSecret(
+          request.header("x-local-device-provisioning-secret") ?? "",
+          requestId,
+          publicKey,
+          label
+        ),
+        meta: {},
+      });
+    } catch (error) {
+      sendError(response, error, "Local device provisioning failed.");
     }
   }
 );

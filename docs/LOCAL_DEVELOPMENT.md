@@ -126,6 +126,7 @@ PGPASSWORD=<password role PostgreSQL lokal>
 LOCAL_JWT_SECRET=<secret Local yang dibuat di atas>
 CLOUD_API_URL=http://localhost:4040
 CLOUD_AUTH_SIGNING_PUBLIC_KEY_BASE64=<Base64 public key>
+LOCAL_DEVICE_PROVISIONING_SECRET=<same protected 32+ byte secret in Local and Cloud BE>
 ```
 
 Edit `cloud-be/.env`. **Jangan pertahankan nilai staging dari contoh**:
@@ -142,6 +143,7 @@ PGUSER=api_relay_app
 PGPASSWORD=<password role PostgreSQL lokal>
 JWT_SECRET=<secret Cloud yang berbeda dari LOCAL_JWT_SECRET>
 CLOUD_AUTH_SIGNING_PRIVATE_KEY_BASE64=<Base64 private key>
+LOCAL_DEVICE_PROVISIONING_SECRET=<same protected 32+ byte secret in Local and Cloud BE>
 CLOUD_BOOTSTRAP_ADMIN_EMAIL=admin@local.test
 CLOUD_BOOTSTRAP_ADMIN_PASSWORD=<password admin development, 6-128 karakter>
 ```
@@ -151,10 +153,10 @@ pasangan `CLOUD_AUTH_SIGNING_PRIVATE_KEY_BASE64` di Cloud. Lengkapi environment
 tambahan pada `.env.example` bila dibutuhkan, misalnya `RELAY_COUNT` atau
 `BUSINESS_TIMEZONE`.
 
-Setelah Cloud berjalan, buka Manajemen Pengguna dan terbitkan kode enrollment
-perangkat Local. Masukkan kode tersebut pada halaman pengaturan password Local
-sebelum mengatur password. Kode berlaku 15 menit dan hanya dapat digunakan
-sekali; setelah enrollment, Local memakai kredensial perangkat otomatis untuk
+Dengan `LOCAL_DEVICE_PROVISIONING_SECRET` yang sama pada kedua backend, Local
+mendaftarkan kunci perangkat otomatis saat Cloud tersedia. Tanpa secret itu,
+administrator Cloud tetap dapat menerbitkan kode enrollment sekali pakai dari
+Manajemen Pengguna. Setelah terdaftar, Local memakai kunci perangkat untuk
 aktivasi akun dan sinkronisasi. `CLOUD_API_URL` pada Local harus menunjuk ke
 Cloud API development, bukan URL staging.
 
