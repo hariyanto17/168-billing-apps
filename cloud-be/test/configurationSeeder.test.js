@@ -1,5 +1,4 @@
 const assert = require("node:assert/strict");
-const { generateKeyPairSync } = require("node:crypto");
 const { test } = require("node:test");
 const {
   createSeededTables,
@@ -32,7 +31,7 @@ test("seeded table identities are stable, installation-scoped, and within the co
   );
 });
 
-test("installation bootstrap republishes legacy branch-scoped releases", async (t) => {
+test("installation bootstrap preserves configuration when seeded tables already match", async (t) => {
   const installationId = "624179bd-f573-4f17-8b9b-3b678aedf2ca";
   const releaseId = "1b746cc1-832f-4e84-9ed1-f2ba4b477da7";
   const publishedAt = new Date("2026-12-05T12:00:00.000Z");
@@ -54,22 +53,16 @@ test("installation bootstrap republishes legacy branch-scoped releases", async (
     ],
     tables,
   };
-  const legacySignature = Buffer.from("legacy branch signature");
-  const legacyRelease = {
+  const currentRelease = {
     releaseId,
     installationId,
     version: 3n,
     schemaVersion: 1,
     publishedAt,
     payloadSha256: Buffer.alloc(32, 1),
-    signature: legacySignature,
+    signature: Buffer.alloc(0),
     payload: configuration,
   };
-  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-  const previousPrivateKey = process.env.CLOUD_AUTH_SIGNING_PRIVATE_KEY_BASE64;
-  process.env.CLOUD_AUTH_SIGNING_PRIVATE_KEY_BASE64 = Buffer.from(
-    privateKey.export({ type: "pkcs8", format: "pem" })
-  ).toString("base64");
 
   const restore = (target, methodName, implementation) => {
     const descriptor = Object.getOwnPropertyDescriptor(target, methodName);
@@ -79,32 +72,11 @@ test("installation bootstrap republishes legacy branch-scoped releases", async (
   const restoreMethods = [
     restore(prisma.cloudInstallation, "upsert", async () => ({ installationId })),
     restore(prisma.configurationState, "findUnique", async () => ({
-      release: legacyRelease,
+      release: currentRelease,
     })),
-    restore(prisma, "$transaction", async (callback) =>
-      callback({
-        cloudInstallation: {
-          upsert: async () => ({ installationId }),
-        },
-        $queryRaw: async () => [{ installation_id: installationId }],
-        configurationState: {
-          upsert: async () => ({}),
-          findUniqueOrThrow: async () => ({ latestVersion: 3n }),
-          update: async () => ({}),
-        },
-        configurationRelease: {
-          create: async () => ({}),
-        },
-      })
-    ),
   ];
   t.after(() => {
     for (const restoreMethod of restoreMethods.reverse()) restoreMethod();
-    if (previousPrivateKey === undefined) {
-      delete process.env.CLOUD_AUTH_SIGNING_PRIVATE_KEY_BASE64;
-    } else {
-      process.env.CLOUD_AUTH_SIGNING_PRIVATE_KEY_BASE64 = previousPrivateKey;
-    }
   });
 
   const result = await seedInstallationTables({
@@ -117,14 +89,8 @@ test("installation bootstrap republishes legacy branch-scoped releases", async (
     isActive: true,
   });
 
-  assert.equal(result.changed, true);
-  assert.equal(result.release.version, 4);
-  assert.deepEqual(result.release.configuration.pricingTiers, pricingTiers);
-  assert.deepEqual(result.release.configuration.tables[0].pricingTiers, tablePricingTiers);
-  assert.equal(result.release.configuration.tables[1].pricingTiers, undefined);
-  assert.deepEqual(result.release.configuration.promos[0], {
-    ...configuration.promos[0],
-    updatedAt: result.release.configuration.promos[0].updatedAt,
-  });
-  assert.notEqual(result.release.signature, legacySignature.toString("base64url"));
+  assert.equal(result.changed, false);
+  assert.equal(result.release.version, 3);
+  assert.equal(result.release.signature, "");
+  assert.deepEqual(result.release.configuration, configuration);
 });

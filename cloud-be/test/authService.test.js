@@ -1,10 +1,12 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const jwt = require("jsonwebtoken");
+const bcrypt = require("bcryptjs");
+const { prisma } = require("../dist/cloud-be/src/db/prisma");
 
 const {
   createUser,
-  issueCloudSession,
+  authenticateUser,
 } = require("../dist/cloud-be/src/services/authService");
 
 test("Cloud account creation accepts employee and admin roles but requires a valid initial password", async () => {
@@ -41,25 +43,29 @@ test("Cloud account creation accepts employee and admin roles but requires a val
   );
 });
 
-test("Cloud sessions are signed for the Cloud frontend with a bounded lifetime", () => {
+test("Cloud login returns a signed session for the Cloud frontend with a bounded lifetime", async () => {
   const previousSecret = process.env.JWT_SECRET;
   const secret = "test-only-cloud-session-secret-with-at-least-32-bytes";
+  const descriptor = Object.getOwnPropertyDescriptor(prisma.appUser, "findFirst");
+  const password = "test-password";
+  const passwordHash = await bcrypt.hash(password, 4);
   process.env.JWT_SECRET = secret;
+  prisma.appUser.findFirst = async () => ({
+    id: 42n,
+    globalUserId: "2a5a58e0-7a41-4b6f-9fbe-06b625830b0e",
+    name: "Test Administrator",
+    email: "admin@example.invalid",
+    passwordHash,
+    role: "admin",
+    isActive: true,
+    authEpoch: 7n,
+    sessionEpoch: 3n,
+  });
 
   try {
-    const token = issueCloudSession({
-      id: 42n,
-      globalUserId: "2a5a58e0-7a41-4b6f-9fbe-06b625830b0e",
-      organizationId: "9ee8d285-feb5-4a2d-b1ab-f49fb957a66a",
-      name: "Test Administrator",
-      email: "admin@example.invalid",
-      passwordHash: null,
-      role: "admin",
-      isActive: true,
-      authEpoch: 7n,
-      sessionEpoch: 3n,
-    });
-    const claims = jwt.verify(token, secret, {
+    const result = await authenticateUser("admin@example.invalid", password);
+    assert.ok(result);
+    const claims = jwt.verify(result.token, secret, {
       algorithms: ["HS256"],
       issuer: "api-relay-cloud",
       audience: "cloud-fe",
@@ -75,5 +81,6 @@ test("Cloud sessions are signed for the Cloud frontend with a bounded lifetime",
     } else {
       process.env.JWT_SECRET = previousSecret;
     }
+    Object.defineProperty(prisma.appUser, "findFirst", descriptor);
   }
 });

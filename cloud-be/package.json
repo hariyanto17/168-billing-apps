@@ -9,7 +9,7 @@
     "start": "node dist/cloud-be/src/app.js",
     "predev": "npm run prisma:generate",
     "dev": "ts-node src/app.ts",
-    "test": "npm run build && node --test test/*.test.js",
+    "test": "npm run build && node -r dotenv/config --test test/*.test.js",
     "seed:accounts": "ts-node src/scripts/createInitialAccounts.ts",
     "bootstrap:installation": "ts-node src/scripts/bootstrapInstallation.ts",
     "bootstrap:staging": "ts-node src/scripts/bootstrapStaging.ts",

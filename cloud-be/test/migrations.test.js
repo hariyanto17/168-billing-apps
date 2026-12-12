@@ -37,6 +37,28 @@ const migrations = readdirSync(migrationDirectory, { withFileTypes: true })
   .map((entry) => entry.name)
   .sort();
 
+const runDatabaseTests = process.env.RUN_CLOUD_MIGRATION_TESTS === "1";
+if (
+  runDatabaseTests &&
+  (
+    process.env.NODE_ENV !== "development" ||
+    process.env.PGHOST !== "127.0.0.1" ||
+    !["api_relay_cloud_test", "api_relay_cloud_auth_test"].includes(
+      process.env.PGDATABASE
+    )
+  )
+) {
+  throw new Error(
+    "Cloud migration tests require an approved local Development or isolated test database."
+  );
+}
+const databaseTestOptions = runDatabaseTests
+  ? {}
+  : {
+      skip:
+        "Set RUN_CLOUD_MIGRATION_TESTS=1 with an approved local Cloud test database.",
+    };
+
 const requireDevelopmentDatabase = () => {
   assert.equal(process.env.NODE_ENV, "development");
   assert.equal(process.env.PGHOST, "127.0.0.1");
@@ -46,7 +68,7 @@ const requireDevelopmentDatabase = () => {
   );
 };
 
-test("Cloud Prisma migration history matches checked-in migration checksums", async () => {
+test("Cloud Prisma migration history matches checked-in migration checksums", databaseTestOptions, async () => {
   requireDevelopmentDatabase();
   const rows = await prisma.$queryRaw`
     SELECT migration_name, checksum, finished_at, rolled_back_at
@@ -69,7 +91,7 @@ test("Cloud Prisma migration history matches checked-in migration checksums", as
   }
 });
 
-test("Cloud Prisma schema tables and constraints are present", async () => {
+test("Cloud Prisma schema tables and constraints are present", databaseTestOptions, async () => {
   requireDevelopmentDatabase();
   const [schema] = await prisma.$queryRaw`SELECT current_schema() AS name`;
   const tables = await prisma.$queryRaw`
