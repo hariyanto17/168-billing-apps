@@ -68,14 +68,14 @@ Buat RSA key pair untuk tanda tangan Cloud. Simpan file sementara dengan
 permission terbatas:
 
 ```bash
-mkdir -p ~/.config/168-billing-dev
-chmod 700 ~/.config/168-billing-dev
+mkdir -p ~/.config/alvaro-billing-dev
+chmod 700 ~/.config/alvaro-billing-dev
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 \
-  -out ~/.config/168-billing-dev/cloud-private.pem
-openssl pkey -in ~/.config/168-billing-dev/cloud-private.pem -pubout \
-  -out ~/.config/168-billing-dev/cloud-public.pem
-chmod 600 ~/.config/168-billing-dev/cloud-private.pem \
-  ~/.config/168-billing-dev/cloud-public.pem
+  -out ~/.config/alvaro-billing-dev/cloud-private.pem
+openssl pkey -in ~/.config/alvaro-billing-dev/cloud-private.pem -pubout \
+  -out ~/.config/alvaro-billing-dev/cloud-public.pem
+chmod 600 ~/.config/alvaro-billing-dev/cloud-private.pem \
+  ~/.config/alvaro-billing-dev/cloud-public.pem
 ```
 
 Isi environment Cloud dengan private key yang di-encode Base64, dan Local
@@ -84,8 +84,8 @@ terminal untuk disalin ke environment lokal; jangan bagikan atau simpan
 private key di luar komputer ini:
 
 ```bash
-base64 < ~/.config/168-billing-dev/cloud-private.pem | tr -d '\n'; echo
-base64 < ~/.config/168-billing-dev/cloud-public.pem | tr -d '\n'; echo
+base64 < ~/.config/alvaro-billing-dev/cloud-private.pem | tr -d '\n'; echo
+base64 < ~/.config/alvaro-billing-dev/cloud-public.pem | tr -d '\n'; echo
 ```
 
 Buat dua secret acak yang berbeda. Gunakan hasil pertama sebagai `JWT_SECRET`
