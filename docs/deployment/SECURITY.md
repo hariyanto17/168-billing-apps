@@ -37,19 +37,17 @@ corresponding public key on Local through
 `CLOUD_AUTH_SIGNING_PUBLIC_KEY_BASE64`; never put the private key in Cloud FE
 variables or distribute it to cashier computers.
 
-Set `LOCAL_CLOUD_SHARED_SECRET` to the same value in Cloud and Local
-environments. It must contain at least 32 bytes and is sent only in the
-`X-Local-Cloud-Secret` header for Local-to-Cloud activation and synchronization
-requests. It is the sole Local-to-Cloud request credential; enrollment and
-per-device request signing are not used. Anyone who obtains this value can
-make requests as the Local installation, so keep it out of the frontend and
-rotate it in both environments together. Cloud signatures still protect
-authorization and configuration data received by Local.
+An administrator issues a short-lived, single-use enrollment code from the
+Cloud user-management page. Local generates an RSA-2048 device key pair,
+registers its public key with Cloud, and stores the private key encrypted using
+a key derived from `LOCAL_JWT_SECRET`. Cloud accepts Local-to-Cloud requests
+only when signed by the active enrolled device key. Re-enrolling a device
+revokes the previous device key. Keep the enrollment code private and use it
+only on the intended Local installation. Changing `LOCAL_JWT_SECRET` makes the
+stored device private key undecryptable and requires device re-enrollment.
 
-Device enrollment tables and device-ID columns remain in the current Prisma
-schemas for compatibility with existing development data. They are not used
-to authenticate Local requests and should only be removed in a separately
-reviewed Prisma migration if data-retention requirements are confirmed.
+`CLOUD_AUTH_SIGNING_PUBLIC_KEY_BASE64` remains required on Local to verify
+Cloud-signed authorization snapshots and activation grants.
 
 `JWT_SECRET`, the Cloud RSA key, Local signing secrets, database credentials,
 Cloudflare account certificates, and tunnel credential files must be unique,

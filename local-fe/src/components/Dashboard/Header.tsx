@@ -46,7 +46,7 @@ const Header = () => {
           href="#"
           className="text-gradient rounded-md p-2 text-3xl font-bold"
         >
-          Rental PS
+          Rental Billiard
         </Link>
         <div className="hidden space-x-8 md:flex">
           {headerlists.map((headerlist) => (

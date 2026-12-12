@@ -1,17 +1,13 @@
 'use client'
 
-import { TransactionDoc, getSafeDate } from '@/utils/interface'
+import { TransactionDoc } from '@/utils/interface'
 import React, { useEffect, useRef, useState } from 'react'
 import * as d3 from 'd3'
 
-interface TransactionDetail extends TransactionDoc {
-  id: string
-  items?: any[]
-}
+type TransactionDetail = TransactionDoc
 
 interface PopularTableBarChartProps {
   transactions: TransactionDetail[]
-  transactionType?: 'PS' | 'vip1' | 'vip2'
 }
 
 interface TableData {
@@ -20,37 +16,20 @@ interface TableData {
   count: number
 }
 
-const PopularTableBarChart = ({
-  transactions,
-  transactionType,
-}: PopularTableBarChartProps) => {
+const PopularTableBarChart = ({ transactions }: PopularTableBarChartProps) => {
   const svgRef = useRef<SVGSVGElement | null>(null)
   const containerRef = useRef<HTMLDivElement | null>(null)
   const tooltipRef = useRef<HTMLDivElement | null>(null)
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 })
 
-  // Tentukan title berdasarkan transaction type
-  const getTitleAndLabel = () => {
-    switch (transactionType) {
-      case 'PS':
-        return { title: 'PlayStation Paling Laris', label: 'PS' }
-      case 'vip1':
-        return { title: 'Meja Billiard VIP 1 Paling Laris', label: 'Meja' }
-      case 'vip2':
-        return { title: 'Meja Billiard VIP 2 Paling Laris', label: 'Meja' }
-      default:
-        return { title: 'Meja/Mesin Paling Laris', label: 'Meja' }
-    }
-  }
-
-  const { title, label } = getTitleAndLabel()
+  const title = 'Meja Paling Sering Digunakan'
+  const label = 'Meja'
 
   // Helper function untuk ekstrak nomor dari tableNumber
-  const extractTableNumber = (table: any) => {
+  const extractTableNumber = (table: string | number) => {
     if (typeof table === 'number') return table.toString()
     if (typeof table === 'string') {
-      // Format: "vip-1-3" atau "PS 3"
-      // Ambil nomor terakhir
+      // Take the final number from legacy table identifiers.
       const match = table.match(/\d+$/)
       return match ? match[0] : table
     }
@@ -71,19 +50,6 @@ const PopularTableBarChart = ({
     return () => resizeObserver.disconnect()
   }, [])
 
-  // Helper to get Date from transaction (handles both Firebase Timestamp and regular Date)
-  const getTrxDate = (dateValue: Date | string | undefined): Date => {
-    if (!dateValue) return new Date()
-    // If it's a Firebase Timestamp (has toDate method)
-    if (typeof dateValue === 'object' && 'toDate' in dateValue) {
-      return (dateValue as any).toDate()
-    }
-    // If it's already a Date object
-    if (dateValue instanceof Date) return dateValue
-    // If it's a string or number
-    return new Date(dateValue)
-  }
-
   useEffect(() => {
     if (
       !transactions ||
@@ -95,14 +61,9 @@ const PopularTableBarChart = ({
       return
 
     // 1. Proses Data: Agregasi jumlah transaksi per meja/mesin
-    let filteredTransactions = transactions
-
-    // Filter berdasarkan transaction type jika ada
-    if (transactionType) {
-      filteredTransactions = transactions.filter(
-        (trx) => (trx.transactionType || trx.location) === transactionType
-      )
-    }
+    const filteredTransactions = transactions.filter(
+      (trx) => trx.transactionKind !== 'product'
+    )
 
     // Jika tidak ada data yang terfilter, tampilkan pesan
     if (filteredTransactions.length === 0) {
@@ -114,7 +75,7 @@ const PopularTableBarChart = ({
         .attr('y', 50)
         .style('fill', '#9ca3af')
         .style('font-size', '14px')
-        .text('Tidak ada data untuk tipe transaksi ini')
+        .text('Belum ada data meja')
       return
     }
 
@@ -212,7 +173,7 @@ const PopularTableBarChart = ({
       .delay((d, i) => i * 50) // Jeda agar bar muncul berurutan
       .attr('y', (d) => y(d.count))
       .attr('height', (d) => height - y(d.count))
-  }, [transactions, dimensions, transactionType])
+  }, [transactions, dimensions])
 
   return (
     <div

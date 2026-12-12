@@ -21,7 +21,6 @@ test("retries billing finalization after the relay has already stopped", async (
     startTime: new Date(0),
     tableId,
     relay: 1,
-    location: "vip2",
   });
 
   const handleRelayOff = createRelayOffHandler(
@@ -36,7 +35,7 @@ test("retries billing finalization after the relay has already stopped", async (
     }
   );
 
-  await assert.rejects(handleRelayOff(tableId, 1, "vip2"));
+  await assert.rejects(handleRelayOff(tableId, 1));
   assert.equal(getRelayState()[tableId].billingSessionId, "00000000-0000-4000-8000-000000000001");
   assert.equal(pendingRetries.length, 1);
 

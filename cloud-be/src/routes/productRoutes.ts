@@ -2,7 +2,7 @@ import { Request, Response, Router } from "express";
 import {
   requireCloudAuth,
   requireCloudPermission,
-  requireLocalCloudSharedSecret,
+  requireLocalDeviceAuth,
 } from "../middleware/auth";
 import {
   ProductError,
@@ -232,7 +232,7 @@ router.get("/products/:id/stock-history", ...admin, async (request, response) =>
   }
 });
 
-router.get("/sync/products", requireLocalCloudSharedSecret, async (request, response) => {
+router.get("/sync/products", requireLocalDeviceAuth, async (request, response) => {
   const rawCursor = request.query.after;
   if (typeof rawCursor !== "string" || !/^\d{1,20}$/.test(rawCursor)) {
     response.status(400).json({

@@ -22,7 +22,7 @@ test("builds a pay-now receipt using the selected fixed duration", () => {
     peiceHour: 12000,
     runningTimeSeconds: 3600,
     totalAmount: 12000,
-    roomName: "VIP 2",
+    roomName: "Meja Billiard",
     table: "Meja 2",
   });
 });

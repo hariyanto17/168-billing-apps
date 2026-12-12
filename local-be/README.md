@@ -59,9 +59,12 @@ during operation.
 ## Arduino relay controller
 
 The Local backend controls the Arduino Nano over USB Serial at 115200 baud.
-Set `DEFAULT_PORT` to the device path for this host (for example
-`/dev/ttyRelay` on Linux or `/dev/cu.usbserial-10` on macOS), and set
-`SERIAL_BAUD_RATE=115200`. The backend opens one persistent connection, waits
+Set `DEFAULT_PORT=auto` to discover the Arduino on Windows, macOS, or Linux;
+the backend scans USB serial ports and accepts only a device that completes
+the Arduino `PING`/`PONG` handshake. Set `DEFAULT_PORT` to a specific COM port
+or device path only when automatic discovery is unsuitable. Automatic mode
+re-scans after disconnects, so the Arduino can be moved to another USB socket
+without changing its COM/device path in configuration. The backend opens one persistent connection, waits
 for the board's startup interval, and requires a successful `PING`/`PONG`
 before sending relay commands. Commands are serialized and considered
 successful only after the matching Arduino acknowledgement is received.
@@ -87,7 +90,8 @@ these settings are missing or invalid. Local-to-Cloud requests use only the
 shared secret; Cloud-signed authorization/configuration artifacts are still
 verified locally. Never copy generated values into `.env.example`.
 
-The development frontends use `http://localhost:3000` and
+The Local development frontend uses `http://127.0.0.1:3000` (matching the
+Local API host for its strict session cookie); Cloud development uses
 `http://localhost:3030`; Local and Cloud APIs use ports 4000 and 4040. Local
 HTTP development still uses HttpOnly and SameSite cookies. Production
 deployment will require HTTPS and secure cookies.

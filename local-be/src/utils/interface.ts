@@ -7,7 +7,6 @@ declare module "escpos" {
 }
 
 export type PaymentMethodEnum = "tunai" | "qris" | "bb";
-export type TransactionType = "vip2";
 export type PaymentOptionType = "now" | "later";
 
 export interface PriceTier {
@@ -30,7 +29,6 @@ export interface ControlRelay {
   relay: number;
   duration: number;
   paymentType: PaymentMethodEnum;
-  location?: TransactionType; // Location for routing (vip1, vip2, PS)
   paymentOption: PaymentOptionType;
   pricingTiers: PriceTier[];
   promos: Promo[];

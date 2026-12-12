@@ -140,7 +140,7 @@ const OpenBillCard = ({
         },
       }).unwrap()
       showSuccessAlert('Nama customer berhasil diperbarui')
-    } catch (error) {
+    } catch {
       showErrorAlert('Gagal memperbarui nama customer')
     }
   }
@@ -194,8 +194,8 @@ const OpenBillCard = ({
         </h3>
         <div className="mb-4 space-y-1 text-sm text-gray-300">
           <p>
-            Meja/Relay:{' '}
-            <span className="font-medium">{transaction.location}/{transaction.switch}</span>
+            Meja:{' '}
+            <span className="font-medium">{transaction.switch}</span>
           </p>
           <p>
             Tanggal :{' '}
@@ -281,7 +281,6 @@ const OpenBillCard = ({
                     setPaymentType={(val: PaymentMethodEnum) =>
                       updateSplitRow(idx, 'method', val)
                     }
-                    type={transaction.location}
                   />
                   {splitPayments.length > 1 && (
                     <button
@@ -324,7 +323,6 @@ const OpenBillCard = ({
             <PaymentOption
               paymentType={paymentMethod}
               setPaymentType={setPaymentMethod}
-              type={transaction.location}
             />
           )}
           <Button
@@ -352,7 +350,7 @@ const OpenBills = () => {
   const transactions: OpenBillTransaction[] =
     transactionsData && 'data' in transactionsData ? transactionsData.data : []
 
-  const handlePaymentSuccess = (_transactionId: string) => {
+  const handlePaymentSuccess = () => {
     // Refetch the open bills after successful payment.
     refetch()
   }

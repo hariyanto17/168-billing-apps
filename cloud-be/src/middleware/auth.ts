@@ -1,13 +1,16 @@
 import { NextFunction, Request, Response } from "express";
-import { timingSafeEqual } from "crypto";
 import jwt from "jsonwebtoken";
 import { prisma } from "../db/prisma";
 import {
   AuthError,
   CloudPrincipal,
-  getLocalCloudSharedSecret,
   revokeCloudSession as revokeSessionToken,
 } from "../services/authService";
+
+interface LocalDevicePrincipal {
+  installationId: string;
+  deviceId: string;
+}
 
 const SESSION_COOKIE = "cloud_session";
 const CLOUD_ISSUER = "api-relay-cloud";
@@ -18,6 +21,7 @@ declare global {
   namespace Express {
     interface Request {
       cloudPrincipal?: CloudPrincipal;
+      localDevicePrincipal?: LocalDevicePrincipal;
     }
   }
 }
@@ -160,47 +164,163 @@ export const requireCloudPermission = (permission: string) => (
   next();
 };
 
-const validateLocalCloudSharedSecret = (request: Request): void => {
-  const received = Buffer.from(
-    request.header("x-local-cloud-secret") || "",
-    "utf8"
-  );
-  const expected = Buffer.from(getLocalCloudSharedSecret(), "utf8");
-  if (
-    received.length !== expected.length ||
-    !timingSafeEqual(received, expected)
-  ) {
-    throw new AuthError(
-      "LOCAL_CLOUD_SECRET_INVALID",
-      "Local-to-Cloud shared secret is invalid.",
-      401
-    );
-  }
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const rejectDeviceRequest = (
+  response: Response,
+  code: string,
+  message: string,
+  status: number
+): void => {
+  response.status(status).json({
+    status: "error",
+    code,
+    message,
+    data: null,
+    meta: {},
+  });
 };
 
-export const requireLocalCloudSharedSecret = (
+export const requireLocalDeviceAuth = (
   request: Request,
   response: Response,
   next: NextFunction
 ): void => {
-  try {
-    validateLocalCloudSharedSecret(request);
-    next();
-  } catch (error) {
-    const authError =
-      error instanceof AuthError
-        ? error
-        : new AuthError(
-            "LOCAL_CLOUD_SECRET_INVALID",
-            "Local-to-Cloud shared secret is invalid.",
-            401
-          );
-    response.status(authError.httpStatus).json({
-      status: "error",
-      code: authError.code,
-      message: authError.message,
-      data: null,
-      meta: {},
-    });
-  }
+  void (async () => {
+    try {
+      const authorization = request.header("authorization") || "";
+      const match = /^Bearer ([^\s]+)$/.exec(authorization);
+      if (!match) {
+        rejectDeviceRequest(
+          response,
+          "DEVICE_AUTH_REQUIRED",
+          "A registered Local device credential is required.",
+          401
+        );
+        return;
+      }
+      const decoded = jwt.decode(match[1]);
+      if (
+        !decoded ||
+        typeof decoded === "string" ||
+        typeof decoded.sub !== "string" ||
+        !uuidPattern.test(decoded.sub) ||
+        typeof decoded.installationId !== "string" ||
+        !uuidPattern.test(decoded.installationId) ||
+        decoded.deviceId !== decoded.sub
+      ) {
+        rejectDeviceRequest(
+          response,
+          "DEVICE_AUTH_INVALID",
+          "Local device credential is invalid.",
+          401
+        );
+        return;
+      }
+
+      const [device, installation] = await Promise.all([
+        prisma.installationDevice.findUnique({
+          where: { id: decoded.sub },
+          include: {
+            keys: {
+              where: {
+                status: "active",
+                revokedAt: null,
+                OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+              },
+              orderBy: { createdAt: "desc" },
+            },
+          },
+        }),
+        prisma.cloudInstallation.findUnique({
+          where: { id: 1 },
+          select: { installationId: true, status: true, activeDeviceId: true },
+        }),
+      ]);
+      if (
+        !device ||
+        device.status !== "active" ||
+        device.installationId !== decoded.installationId ||
+        installation?.installationId !== decoded.installationId ||
+        installation.status !== "active" ||
+        installation.activeDeviceId !== device.id
+      ) {
+        rejectDeviceRequest(
+          response,
+          "DEVICE_REVOKED",
+          "Local device is not active for this Cloud installation.",
+          401
+        );
+        return;
+      }
+
+      let verified: jwt.JwtPayload | null = null;
+      for (const key of device.keys) {
+        try {
+          const candidate = jwt.verify(match[1], key.publicKeyPem, {
+            algorithms: ["RS256"],
+            issuer: `api-relay-local-device:${device.id}`,
+            audience: "api-relay-cloud-device",
+            maxAge: "90s",
+            clockTolerance: 10,
+          });
+          if (candidate && typeof candidate !== "string") {
+            verified = candidate;
+            break;
+          }
+        } catch {
+          continue;
+        }
+      }
+      if (
+        !verified ||
+        verified.sub !== device.id ||
+        verified.deviceId !== device.id ||
+        verified.installationId !== device.installationId ||
+        typeof verified.jti !== "string" ||
+        typeof verified.iat !== "number"
+      ) {
+        rejectDeviceRequest(
+          response,
+          "DEVICE_AUTH_INVALID",
+          "Local device credential is invalid or expired.",
+          401
+        );
+        return;
+      }
+
+      request.localDevicePrincipal = {
+        installationId: device.installationId,
+        deviceId: device.id,
+      };
+      await Promise.all([
+        prisma.installationDevice.update({
+          where: { id: device.id },
+          data: { lastSeenAt: new Date() },
+        }),
+        prisma.cloudInstallation.update({
+          where: { id: 1 },
+          data: { lastSeenAt: new Date() },
+        }),
+      ]);
+      next();
+    } catch (error) {
+      if (response.headersSent) return;
+      const authError =
+        error instanceof AuthError
+          ? error
+          : new AuthError(
+              "DEVICE_AUTH_UNAVAILABLE",
+              "Local device authentication is temporarily unavailable.",
+              503
+            );
+      rejectDeviceRequest(
+        response,
+        authError.code,
+        authError.message,
+        authError.httpStatus
+      );
+    }
+  })();
 };

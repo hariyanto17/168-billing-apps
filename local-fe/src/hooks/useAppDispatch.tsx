@@ -1,5 +1,6 @@
 'use client'
 
+import { useCallback } from 'react'
 import { showAlert } from '@/lib/redux/slice/alertSlice'
 import { clearUser } from '@/lib/redux/slice/userSlice'
 import { useDispatch as useDispatchOrig, useSelector, TypedUseSelectorHook } from 'react-redux'
@@ -12,25 +13,25 @@ export const useAppDispatch = () => {
   const dispatch = useDispatchOrig<AppDispatch>()
 
   // Return dispatch with typed actions + helper methods
-  const showSuccessAlert = (title: string, description?: string) => {
+  const showSuccessAlert = useCallback((title: string, description?: string) => {
     dispatch(showAlert({ title, description, type: 'success' }))
-  }
+  }, [dispatch])
 
-  const showErrorAlert = (title: string, description?: string) => {
+  const showErrorAlert = useCallback((title: string, description?: string) => {
     dispatch(showAlert({ title, description, type: 'error' }))
-  }
+  }, [dispatch])
 
-  const showInfoAlert = (title: string, description?: string) => {
+  const showInfoAlert = useCallback((title: string, description?: string) => {
     dispatch(showAlert({ title, description, type: 'info' }))
-  }
+  }, [dispatch])
 
-  const showWarningAlert = (title: string, description?: string) => {
+  const showWarningAlert = useCallback((title: string, description?: string) => {
     dispatch(showAlert({ title, description, type: 'warning' }))
-  }
+  }, [dispatch])
 
-  const clearcurrentUserData = () => {
+  const clearcurrentUserData = useCallback(() => {
     dispatch(clearUser())
-  }
+  }, [dispatch])
 
   return {
     dispatch,

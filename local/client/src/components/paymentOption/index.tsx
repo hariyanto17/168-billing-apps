@@ -1,0 +1,32 @@
+import { PaymentMethodEnum } from '@/utils/interface'
+import React from 'react'
+
+const PaymentOption = ({
+  paymentType,
+  setPaymentType,
+}: {
+  paymentType: PaymentMethodEnum
+  setPaymentType: (value: PaymentMethodEnum) => void
+}) => {
+  return (
+    <>
+      <p className="text-accent-silver text-sm">bayar pake :</p>
+      <div className="flex gap-2">
+        <div
+          className={`border-accent-silver text-accent-silver cursor-pointer rounded-xl border px-2 py-1 ${paymentType === 'tunai' ? 'bg-purple-500 text-white' : ''}`}
+          onClick={() => setPaymentType('tunai')}
+        >
+          <span className="text-xs font-semibold">Tunai</span>
+        </div>
+        <div
+          className={`border-accent-silver text-accent-silver cursor-pointer rounded-xl border px-2 py-1 ${paymentType === 'qris' ? 'bg-purple-500 text-white' : ''}`}
+          onClick={() => setPaymentType('qris')}
+        >
+          <span className="text-xs font-semibold">QRIS</span>
+        </div>
+      </div>
+    </>
+  )
+}
+
+export default PaymentOption

@@ -93,7 +93,7 @@ export const createRelayTimeoutHandler = (
       } else {
         updateRelayState(key, { on: false });
         try {
-          await deps.handleRelayOff(key, relay.relay, relay.location, () => {
+          await deps.handleRelayOff(key, relay.relay, () => {
             deps.saveStateToFile();
             broadcastFn();
           });

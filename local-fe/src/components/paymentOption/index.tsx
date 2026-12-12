@@ -1,15 +1,12 @@
 import { PaymentMethodEnum } from '@/utils/interface'
-import { PlayInLocation } from '@shared-types/index'
 import React from 'react'
 
 const PaymentOption = ({
   paymentType,
   setPaymentType,
-  type,
 }: {
   paymentType: PaymentMethodEnum
   setPaymentType: React.Dispatch<React.SetStateAction<PaymentMethodEnum>>
-  type: PlayInLocation
 }) => {
   return (
     <>

@@ -37,7 +37,7 @@ const Analysis = () => {
       (trx): TransactionDoc => ({
         ...trx,
         // Map PostgreSQL fields to Firebase-compatible fields for charts
-        transactionType: trx.location,
+        transactionKind: trx.transactionKind ?? 'table',
         createBy: trx.cashierName,
         tableNumber: trx.switch,
         // Ensure dates are Date objects

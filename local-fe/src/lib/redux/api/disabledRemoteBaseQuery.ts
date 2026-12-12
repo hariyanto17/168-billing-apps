@@ -5,5 +5,5 @@ export const disabledRemoteBaseQuery: BaseQueryFn<
   unknown,
   { message: string }
 > = async () => ({
-  error: { message: 'VIP-1 and PS API integrations have been removed.' },
+  error: { message: 'Remote API integrations are disabled for this application.' },
 })

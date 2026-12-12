@@ -9,8 +9,7 @@ const Contact = () => {
           Siap Bermain? Hubungi Kami!
         </h2>
         <p className="mx-auto mb-8 max-w-2xl text-xl text-gray-300">
-          Jangan lewatkan keseruan bermain PlayStation 4 atau 5. Hubungi kami
-          sekarang untuk reservasi atau informasi lebih lanjut.
+          Hubungi kami untuk reservasi meja billiard atau informasi lebih lanjut.
         </p>
         <div className="flex flex-col items-center justify-center gap-6 md:flex-row">
           <Link

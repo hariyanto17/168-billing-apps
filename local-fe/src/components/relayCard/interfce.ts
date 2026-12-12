@@ -28,11 +28,9 @@ export interface ActionButtonsProps {
   setTargetTableId: (id: string | '') => void
   validTransferTargets: Table[]
   handleTransfer: () => void
-  relayNumber: number
   paymentOption: PaymentOption
   paymentType: PaymentType
   setPaymentType: React.Dispatch<React.SetStateAction<PaymentType>>
-  type: Table['type']
   handleTurnOff: () => void
 }
 

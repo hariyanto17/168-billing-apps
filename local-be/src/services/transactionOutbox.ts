@@ -66,7 +66,6 @@ export const enqueueTransactionSnapshot = async (
         id: transaction.id,
         tableId: transaction.tableId,
         relayNumber: transaction.relayNumber,
-        location: oneOf(transaction.location, ["vip2"], "location"),
         cashierName: transaction.cashierName,
         customerName: transaction.customerName,
         startTime: transaction.startTime.toISOString(),

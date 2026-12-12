@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const { test } = require("node:test");
+const { afterEach, test } = require("node:test");
 
 const {
   getBillingRecoveryAction,
@@ -13,12 +13,17 @@ const {
   resetRelay,
 } = require("../dist/local-be/src/services/relayState");
 
+afterEach(() => {
+  for (const tableId of Object.keys(getRelayState())) {
+    resetRelay(tableId);
+  }
+});
+
 const nowMs = Date.UTC(2026, 0, 1, 0);
 const makeSession = (overrides = {}) => ({
   id: "00000000-0000-4000-8000-000000000003",
   table_id: "restart-recovery-test",
   relay_number: 3,
-  location: "vip2",
   status: "active",
   cashier_name: "test",
   customer_name: "test",

@@ -114,9 +114,8 @@ test("Cloud sales reports include table and product sales with payment history",
     return [
       {
         transactionId: "00000000-0000-4000-8000-000000000002",
-        tableId: "PS-1",
+        tableId: "table-1",
         relayNumber: 1,
-        location: "ps",
         cashierName: "Cashier",
         customerName: "Customer",
         startTime: new Date("2026-12-05T11:00:00.000Z"),
@@ -180,9 +179,9 @@ test("Cloud sales reports include table and product sales with payment history",
     new Date("2026-12-06T00:00:00.000Z")
   );
 
-  assert.equal(transactionQuery.select.location, true);
+  assert.equal("location" in transactionQuery.select, false);
   assert.equal(transactionQuery.select.sourceUpdatedAt, true);
-  assert.equal(report.transactions[0].location, "ps");
+  assert.equal("location" in report.transactions[0], false);
   assert.equal(report.transactions[0].updatedAt, updatedAt);
   assert.equal(report.productSales[0].payments[0].paymentType, "qris");
   assert.equal(report.summary.transactionCount, 2);

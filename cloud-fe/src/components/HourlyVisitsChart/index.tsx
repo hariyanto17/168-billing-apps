@@ -85,8 +85,7 @@ const HourlyVisitsChart = ({ transactions }: HourlyVisitsChartProps) => {
     transactions.forEach((trx) => {
       const startHour = getTrxDate(trx.startTime).getHours()
       const endHour = getTrxDate(trx.endTime).getHours()
-      const location = (trx.transactionType || trx.location || '').toLowerCase()
-      const type = location === 'ps' ? 'Produk' : 'Meja'
+      const type = trx.transactionKind === 'product' ? 'Produk' : 'Meja'
 
       for (let hour = startHour; hour <= endHour; hour++) {
         if (hourCounts[type] && hourCounts[type].hasOwnProperty(hour)) {

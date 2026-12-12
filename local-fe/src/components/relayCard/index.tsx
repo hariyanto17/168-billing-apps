@@ -23,7 +23,7 @@ const RelayCard = ({
   promos,
   allTables,
 }: RelayCardProps) => {
-  const { name, pricingTiers, type, id, switch: relaySwitch } = tableData
+  const { name, pricingTiers, id, switch: relaySwitch } = tableData
   const { currentUser: user } = useSelector((state: RootState) => state.user)
   const { showErrorAlert, showWarningAlert } = useAppDispatch()
 
@@ -46,19 +46,6 @@ const RelayCard = ({
     if (!socket) {
       return
     }
-
-    // Add universal wildcard listener for debugging
-    const handleAllEvents = (event: any, ...args: any[]) => {
-      if (
-        typeof event === 'string' &&
-        event.includes('relay') &&
-        event.includes('Update')
-      ) {
-        // wildcard listener ready
-      }
-    }
-
-    socket.onAny(handleAllEvents)
 
     const handleSocketData = (data: RelaySocketData) => {
       setStatus(data.on ? 'on' : 'off')
@@ -91,9 +78,8 @@ const RelayCard = ({
       socket.off(id, handleSocketData)
       socket.off('initial_state', handleInitialState)
       socket.off('relay_error', handleRelayError)
-      socket.offAny(handleAllEvents)
     }
-  }, [socket, id, type])
+  }, [socket, id, showErrorAlert])
 
   // Request a full snapshot on each connection or reconnect.
   useEffect(() => {
@@ -127,7 +113,6 @@ const RelayCard = ({
       relay: relaySwitch,
       duration: duration,
       paymentType,
-      location: type,
       paymentOption,
       selectedPromoId,
       tableId: id,
@@ -156,11 +141,8 @@ const RelayCard = ({
       return showErrorAlert('Metode pembayaran harus dipilih untuk Pay Now.')
     }
 
-    const BOOT_TIME_MS = 8 * 60 * 1000 // 8 menit untuk booting PlayStation
     const durationInMs =
-      selectedDuration === 'open'
-        ? Infinity
-        : selectedDuration * 3600 * 1000 + (type === 'ps' ? BOOT_TIME_MS : 0)
+      selectedDuration === 'open' ? Infinity : selectedDuration * 3600 * 1000
 
     setShowPaymentForm(false)
     emitSocketEvent(true, durationInMs)
@@ -251,7 +233,6 @@ const RelayCard = ({
               setPaymentType={setPaymentType}
               promos={promos}
               handleTurnOn={handleStartPayNow}
-              type={type}
             />
           ) : (
             <button
@@ -282,11 +263,9 @@ const RelayCard = ({
                 allTables
               )}
               handleTransfer={handleTransfer}
-              relayNumber={relaySwitch}
               paymentOption={paymentOption}
               paymentType={paymentType}
               setPaymentType={setPaymentType}
-              type={type}
               handleTurnOff={handleTurnOff}
             />
           </>

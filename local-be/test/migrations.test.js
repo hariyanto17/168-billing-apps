@@ -113,6 +113,15 @@ test("Local Prisma schema tables and constraints are present", async () => {
   `;
   assert.match(outboxEventTypeCheck.definition, /transaction\.completed/);
   assert.match(outboxEventTypeCheck.definition, /product_sale\.completed/);
+
+  const removedLocationColumns = await prisma.$queryRaw`
+    SELECT table_name
+    FROM information_schema.columns
+    WHERE table_schema = ${schema.name}
+      AND column_name = 'location'
+      AND table_name IN ('billing_sessions', 'relay_states', 'transactions')
+  `;
+  assert.deepEqual(removedLocationColumns, []);
 });
 
 test("Local transaction outbox accepts product-sale events", async () => {

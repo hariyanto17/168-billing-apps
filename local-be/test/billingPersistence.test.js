@@ -30,7 +30,6 @@ test("migrations, pricing revisions, transfers, and finalization are durable", {
     cashierName: "persistence-test",
     customerName: "persistence-test",
     endTime: new Date(startedAt.getTime() + 60 * 60 * 1000),
-    location: "vip2",
     on: true,
     paymentOption: "now",
     paymentType: "tunai",

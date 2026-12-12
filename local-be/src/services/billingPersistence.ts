@@ -26,7 +26,6 @@ interface BillingSessionForFinalization {
   id: string;
   table_id: string;
   relay_number: number;
-  location: "vip2";
   cashier_name: string;
   customer_name: string;
   payment_type: PaymentType;
@@ -43,7 +42,6 @@ export interface RecoverableBillingSession {
   id: string;
   table_id: string;
   relay_number: number;
-  location: "vip2";
   status: "starting" | "active" | "stopping";
   cashier_name: string;
   customer_name: string;
@@ -65,7 +63,6 @@ interface LegacyRelayRecord {
   customerName?: unknown;
   tableId?: unknown;
   relay?: unknown;
-  location?: unknown;
   promoId?: unknown;
   selectedPromoId?: unknown;
   paymentType?: unknown;
@@ -197,7 +194,6 @@ const writeRelayState = async (
   const occupied = sessionId !== null;
   const data = {
     relayNumber: relay.relay,
-    location: relay.location,
     relayOn: relay.on,
     isOccupied: occupied,
     occupancyStatus: status,
@@ -259,7 +255,6 @@ export const prepareBillingSession = async (
         id: relay.billingSessionId,
         tableId: relay.tableId,
         relayNumber: relay.relay,
-        location: relay.location,
         status: "starting",
         cashierName: relay.cashierName,
         customerName: relay.customerName ?? "org",
@@ -378,7 +373,6 @@ export const activateBillingSession = async (
       data: {
         tableId: relay.tableId,
         relayNumber: relay.relay,
-        location: relay.location,
         status: "active",
         cashierName: relay.cashierName,
         customerName: relay.customerName ?? "org",
@@ -400,7 +394,6 @@ export const activateBillingSession = async (
       const transactionData = {
         tableId: relay.tableId,
         relayNumber: relay.relay,
-        location: relay.location,
         cashierName: relay.cashierName,
         customerName: relay.customerName ?? "org",
         startTime: current.startedAt,
@@ -561,7 +554,6 @@ export const completeBillingSession = async (
       id: storedSession.id,
       table_id: storedSession.tableId,
       relay_number: storedSession.relayNumber,
-      location: "vip2",
       cashier_name: storedSession.cashierName,
       customer_name: storedSession.customerName,
       payment_type: storedSession.paymentType as PaymentType,
@@ -624,7 +616,6 @@ export const completeBillingSession = async (
       ...relay,
       tableId: session.table_id,
       relay: session.relay_number,
-      location: session.location,
       startTime: session.started_at,
       pricingTiers: snapshot.pricingTiers,
       promos: snapshot.promos,
@@ -646,7 +637,6 @@ export const completeBillingSession = async (
     const transactionData = {
       tableId: session.table_id,
       relayNumber: session.relay_number,
-      location: session.location,
       cashierName: session.cashier_name,
       customerName: session.customer_name,
       endTime: endedAt,
@@ -676,7 +666,6 @@ export const completeBillingSession = async (
             billingSessionId: session.id,
             tableId: session.table_id,
             relayNumber: session.relay_number,
-            location: session.location,
             cashierName: session.cashier_name,
             customerName: session.customer_name,
             startTime: session.started_at,
@@ -804,7 +793,6 @@ export const transferBillingSession = async (
       where: { tableId: toRelay.tableId },
       data: {
         relayNumber: toRelay.relay,
-        location: toRelay.location,
         relayOn: true,
         isOccupied: true,
         occupancyStatus: "occupied",
@@ -859,10 +847,6 @@ export const importLegacyRelayState = async (): Promise<number> => {
         throw new Error(`Invalid legacy relay record for ${key}.`);
       }
       const record = value as LegacyRelayRecord;
-      if (record.location !== "vip2") {
-        continue;
-      }
-
       const relayNumber = Number(record.relay);
       if (!Number.isInteger(relayNumber) || relayNumber <= 0) {
         throw new Error(`Invalid relay number in legacy relay record ${key}.`);
@@ -946,7 +930,6 @@ export const importLegacyRelayState = async (): Promise<number> => {
             id: sessionId,
             tableId,
             relayNumber,
-            location: "vip2",
             status: "active",
             cashierName:
               typeof record.cashierName === "string"
@@ -973,7 +956,6 @@ export const importLegacyRelayState = async (): Promise<number> => {
           {
             tableId,
             relayNumber,
-            location: "vip2",
             relayOn: active,
             isOccupied: active,
             occupancyStatus: active ? "occupied" : "vacant",
@@ -1026,7 +1008,6 @@ export const getRecoverableBillingSessions =
       id: session.id,
       table_id: session.tableId,
       relay_number: session.relayNumber,
-      location: "vip2",
       status: session.status as RecoverableBillingSession["status"],
       cashier_name: session.cashierName,
       customer_name: session.customerName,

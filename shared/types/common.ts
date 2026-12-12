@@ -6,7 +6,6 @@ import { Promo } from "./promo";
 
 // Prisma enums as TypeScript types
 export type Role = 'admin' | 'employee';
-export type PlayInLocation = 'ps' | 'vip1' | 'vip2';
 export type PaymentType = 'tunai' | 'qris' | 'bb';
 export type PaymentOption = 'now' | 'later';
 export type PricingType = 'hourly' | 'promo';
@@ -23,7 +22,6 @@ export interface RelayData {
     customerName: string | null;
     tableId: string;
     relay: number;
-    location: PlayInLocation;
     promoId?: string
     selectedPromoId?: string | null
     previousTransactionId?: string | null;
@@ -42,7 +40,6 @@ export interface ControlRelay {
     relay: number;
     duration: number;
     paymentType: PaymentType;
-    location?: PlayInLocation; // Location for routing (vip1, vip2, PS)
     paymentOption: PaymentOption;
     pricingTiers: PricingTier[];
     promos: Promo[];

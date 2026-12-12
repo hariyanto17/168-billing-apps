@@ -62,7 +62,6 @@ const toRelayData = (
     customerName: session.customer_name,
     tableId: session.table_id,
     relay: session.relay_number,
-    location: session.location,
     promoId: snapshot.selectedPromoId ?? undefined,
     selectedPromoId: snapshot.selectedPromoId,
     paymentType: session.payment_type,

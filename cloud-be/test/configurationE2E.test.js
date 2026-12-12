@@ -272,12 +272,12 @@ test(
       const activeSessionId = randomUUID();
       await localPool.query(
         `INSERT INTO billing_sessions (
-           id, table_id, relay_number, location, status, cashier_name,
+           id, table_id, relay_number, status, cashier_name,
            customer_name, payment_type, payment_option, pricing_snapshot,
            billing_rule_snapshot, started_at, organization_id, branch_id,
            device_id
          ) VALUES (
-           $1, 'configuration-e2e-active-session', 1, 'vip2', 'active',
+           $1, 'configuration-e2e-active-session', 1, 'active',
            'E2E cashier', 'E2E customer', 'tunai', 'now', $2, '{}',
            NOW(), $3, $4, $5
          )`,
@@ -303,12 +303,12 @@ test(
       const transactionBillingRule = { businessTimezone: "Asia/Makassar" };
       await localPool.query(
         `INSERT INTO billing_sessions (
-           id, table_id, relay_number, location, status, cashier_name,
+           id, table_id, relay_number, status, cashier_name,
            customer_name, payment_type, payment_option, pricing_snapshot,
            billing_rule_snapshot, started_at, ended_at, organization_id,
            branch_id, device_id
          ) VALUES (
-           $1, $2, 2, 'vip2', 'completed', 'E2E cashier', 'E2E customer',
+           $1, $2, 2, 'completed', 'E2E cashier', 'E2E customer',
            'tunai', 'now', $3, $4, $5, NOW(), $6, $7, $8
          )`,
         [
@@ -324,13 +324,13 @@ test(
       );
       await localPool.query(
         `INSERT INTO transactions (
-           id, billing_session_id, table_id, relay_number, location,
+           id, billing_session_id, table_id, relay_number,
            cashier_name, customer_name, start_time, end_time,
            duration_seconds, payment_type, payment_option, payment_status,
            pricing_type, total_amount, pricing_snapshot,
            billing_rule_snapshot, organization_id, branch_id, device_id
          ) VALUES (
-           $1, $2, $3, 2, 'vip2', 'E2E cashier', 'E2E customer',
+           $1, $2, $3, 2, 'E2E cashier', 'E2E customer',
            $4, NOW(), 600, 'tunai', 'now', 'paid', 'hourly', 12000,
            $5, $6, $7, $8, $9
          )`,

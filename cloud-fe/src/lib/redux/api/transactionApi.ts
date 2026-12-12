@@ -133,7 +133,6 @@ const transformTransactions = (
         paymentOption: 'now',
         paymentStatus: 'paid',
         pricingType: 'product',
-        location: 'ps',
         tableId: 'product',
         totalAmount: Number(sale.totalAmount),
         note: sale.note ?? undefined,

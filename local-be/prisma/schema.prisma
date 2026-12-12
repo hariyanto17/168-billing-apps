@@ -33,7 +33,6 @@ model BillingSession {
   id                     String    @id(map: "billing_sessions_pkey") @db.Uuid
   tableId                String    @map("table_id") @db.Text
   relayNumber            Int       @map("relay_number") @db.Integer
-  location               String    @db.Text
   status                 String    @db.Text
   cashierName            String    @map("cashier_name") @db.Text
   customerName           String    @map("customer_name") @db.Text
@@ -209,7 +208,6 @@ model Payment {
 model RelayState {
   tableId          String    @id(map: "relay_states_pkey") @map("table_id") @db.Text
   relayNumber      Int       @map("relay_number") @db.Integer
-  location         String    @db.Text
   relayOn          Boolean   @default(false) @map("relay_on")
   isOccupied       Boolean   @default(false) @map("is_occupied")
   occupancyStatus  String    @map("occupancy_status") @db.Text
@@ -227,7 +225,6 @@ model Transaction {
   billingSessionId       String   @unique(map: "transactions_billing_session_id_key") @map("billing_session_id") @db.Uuid
   tableId                String   @map("table_id") @db.Text
   relayNumber            Int      @map("relay_number") @db.Integer
-  location               String   @db.Text
   cashierName            String   @map("cashier_name") @db.Text
   customerName           String   @map("customer_name") @db.Text
   startTime              DateTime @map("start_time") @db.Timestamptz(6)

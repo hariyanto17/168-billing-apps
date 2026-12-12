@@ -11,9 +11,13 @@ export const useErrorHandler = (isError: boolean, error: unknown) => {
 
         if (isError && error) {
             const message = errorMessage(error)
-            showErrorAlert('Terjadi Kesalahan', message)
+            if (typeof message === 'string') {
+                showErrorAlert('Terjadi Kesalahan', message)
+            } else {
+                showErrorAlert(message.title, message.message)
+            }
         }
-    }, [isError, error])
+    }, [isError, error, showErrorAlert])
 
 
     return true

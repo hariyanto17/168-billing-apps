@@ -1,5 +1,4 @@
 'use client'
-import { useAppDispatch } from '@/hooks/useAppDispatch'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { useGetTransactionsQuery } from '@/lib/redux/api/transactionApi'
 import { useGetProductSalesQuery } from '@/lib/redux/api/productApi'
@@ -98,7 +97,6 @@ const FinanceComponent = () => {
         const daily = aggregatedData[dateString]
         if (!daily) return
 
-        const transactionLocation = tx.location?.toLowerCase()
         const recordedPayments = tx.payments ?? []
         const paymentEntries =
           recordedPayments.length > 0
@@ -109,7 +107,7 @@ const FinanceComponent = () => {
           const paymentType = payment.paymentType
           if (paymentType !== 'tunai' && paymentType !== 'qris') continue
 
-          if (transactionLocation === 'ps') {
+          if (tx.transactionKind === 'product') {
             daily.produk[paymentType] += payment.amount
             if (paymentType === 'tunai') totals.produkTunai += payment.amount
             else totals.produkQris += payment.amount

@@ -1,6 +1,6 @@
 // shared/types/transaction.ts
 
-import { PaymentOption, PaymentType, PlayInLocation } from "./common";
+import { PaymentOption, PaymentType } from "./common";
 
 // Payment for split payments
 export interface Payment {
@@ -23,7 +23,6 @@ export interface Transaction {
     paymentOption: PaymentOption;
     paymentStatus?: "unpaid" | "partial" | "paid";
     pricingType: string;
-    location: PlayInLocation;
     promoId?: string;
     tableId: string;
     totalAmount: number;

@@ -108,6 +108,23 @@ export const usersApi = createApi({
         }>
       ) => response.data,
     }),
+    issueDeviceEnrollment: builder.mutation<
+      { enrollmentCode: string; expiresAt: string; expiresInMinutes: number },
+      void
+    >({
+      query: () => ({
+        url: '/auth/devices/enrollment',
+        method: 'POST',
+        body: {},
+      }),
+      transformResponse: (
+        response: SuccessEnvelope<{
+          enrollmentCode: string
+          expiresAt: string
+          expiresInMinutes: number
+        }>,
+      ) => response.data,
+    }),
   }),
 })
 
@@ -117,4 +134,5 @@ export const {
   useCreateUserMutation,
   useUpdateUserMutation,
   useResetUserPasswordMutation,
+  useIssueDeviceEnrollmentMutation,
 } = usersApi

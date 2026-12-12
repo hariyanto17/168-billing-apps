@@ -5,7 +5,7 @@ import FilterButton from '@/components/filterButton'
 import Modal from '@/components/modal'
 import { useGetTransactionsQuery } from '@/lib/redux/api/transactionApi'
 import { RootState } from '@/lib/redux/store'
-import { PlayInLocation, Transaction } from '@shared-types/index'
+import { Transaction } from '@shared-types/index'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
@@ -18,10 +18,9 @@ const TransactionDetailsPage = () => {
 
   const [showFilter, setShowFilter] = useState(false)
   const [filterPaymentType, setFilterPaymentType] = useState<string>('')
-  const [filterType, setFilterType] = useState<PlayInLocation[]>([
-    'vip1',
-    'vip2',
-    'ps',
+  const [filterType, setFilterType] = useState<Array<'table' | 'product'>>([
+    'table',
+    'product',
   ])
   const [filterCreator, setFilterCreator] = useState<string>('all')
 
@@ -69,10 +68,12 @@ const TransactionDetailsPage = () => {
   const filteredTransactions = useMemo(() => {
     let result = allTransactions
 
-    if (filterType.length > 0 && filterType.length < 3) {
-      result = result.filter((trx) =>
-        filterType.includes(trx.location as PlayInLocation)
-      )
+    if (filterType.length < 2) {
+      result = result.filter((trx) => {
+        const transactionKind =
+          trx.transactionKind === 'product' ? 'product' : 'table'
+        return filterType.includes(transactionKind)
+      })
     }
 
     if (filterCreator !== 'all') {
@@ -138,11 +139,7 @@ const TransactionDetailsPage = () => {
 
   const getLocationDisplay = (trx: Transaction, switchNum: number) => {
     if (trx.transactionKind === 'product') return 'Produk'
-    const location = trx.location
-    if (location === 'ps') {
-      return `PS ${switchNum}`
-    }
-    return `${location.toUpperCase()} Meja ${switchNum}`
+    return `Meja ${switchNum}`
   }
 
   if (isLoading) {
@@ -301,51 +298,39 @@ const TransactionDetailsPage = () => {
         </h2>
 
         <h3 className="text-accent-silver mb-4 text-sm font-medium">
-          Filter berdasarkan tempat
+          Filter berdasarkan jenis transaksi
         </h3>
 
         <div className="mb-4 flex space-x-4">
           <FilterButton
-            onClick={() => setFilterType(['vip1', 'vip2', 'ps'])}
-            active={filterType.length === 3}
+            onClick={() => setFilterType(['table', 'product'])}
+            active={filterType.length === 2}
           >
             Semua
           </FilterButton>
           <FilterButton
             onClick={() => {
               setFilterType((prev) =>
-                prev.includes('ps')
-                  ? prev.filter((t) => t !== 'ps')
-                  : [...prev, 'ps']
+                prev.includes('table')
+                  ? prev.filter((t) => t !== 'table')
+                  : [...prev, 'table']
               )
             }}
-            active={filterType.includes('ps')}
+            active={filterType.includes('table')}
           >
-            PS
+            Meja
           </FilterButton>
           <FilterButton
             onClick={() => {
               setFilterType((prev) =>
-                prev.includes('vip1')
-                  ? prev.filter((t) => t !== 'vip1')
-                  : [...prev, 'vip1']
+                prev.includes('product')
+                  ? prev.filter((t) => t !== 'product')
+                  : [...prev, 'product']
               )
             }}
-            active={filterType.includes('vip1')}
+            active={filterType.includes('product')}
           >
-            VIP 1
-          </FilterButton>
-          <FilterButton
-            onClick={() => {
-              setFilterType((prev) =>
-                prev.includes('vip2')
-                  ? prev.filter((t) => t !== 'vip2')
-                  : [...prev, 'vip2']
-              )
-            }}
-            active={filterType.includes('vip2')}
-          >
-            VIP 2
+            Produk
           </FilterButton>
         </div>
 

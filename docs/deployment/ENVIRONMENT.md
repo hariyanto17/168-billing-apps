@@ -25,7 +25,6 @@ production values or print secrets.
 | `PGSCHEMA` | Test-only | Prisma config permits this only with `NODE_ENV=test` and a validated isolated schema name. Do not set for production. |
 | `JWT_SECRET` | Required | HS256 administrator session signing secret. Must be at least 32 UTF-8 bytes. Generate independently from Local secrets. |
 | `CLOUD_AUTH_SIGNING_PRIVATE_KEY_BASE64` | Required | Base64-encoded RSA private-key PEM used for signed Local authorization/configuration artifacts. RSA modulus must be at least 2048 bits. Keep private key only on Cloud; distribute only the matching public key to authorized Local nodes. |
-| `LOCAL_CLOUD_SHARED_SECRET` | Required | Sole Local-to-Cloud request credential. Set the exact same value in Cloud and Local environments; use at least 32 random bytes. It is required for employee activation, authorization, configuration, and transaction synchronization. |
 | `ACTIVATION_TOKEN_TTL_MINUTES` | Optional | Activation/reset token expiry. Defaults to 60 minutes; allowed integer range is 5–1440. |
 
 ## Bootstrap variables
@@ -60,7 +59,6 @@ this bootstrap flow.
 | Variable | Required? | Purpose / consumer |
 |---|---|---|
 | `NEXT_PUBLIC_API_URL` | Required for hosted builds | Staging Cloud API origin: `https://alvaro-api.planetsinemaid.com`. It is compiled into client JavaScript and is not secret. Cloud FE adds `/api` when constructing RTK Query URLs. The development fallback is `http://localhost:4040`. Production API hostname is not yet specified. |
-| `NEXT_PUBLIC_SOCKET_VIP2_URL` | Not used | No Cloud FE source consumer exists; no Cloud Socket.IO route is required. |
 | `NEXT_PUBLIC_FIREBASE_API_KEY` | Not required by current Cloud login flow | Referenced by `src/config/firebase.ts`; no import of that module was found in the Cloud FE source audit. If that module is reintroduced, provide a Firebase web-app config. These are public client values, not server secrets. |
 | `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` | Same as above | Firebase web-app configuration field. |
 | `NEXT_PUBLIC_FIREBASE_PROJECT_ID` | Same as above | Firebase web-app configuration field. |
@@ -105,14 +103,14 @@ separately before production deployment.
 ## Local-to-Cloud coordination
 
 Set `CLOUD_API_URL=https://alvaro-api.planetsinemaid.com` in the **staging**
-Local BE environment when testing Cloud synchronization. The Local services
-append `/api/...` paths. Production Local deployments must use the separately
-approved production Cloud API hostname. Set `LOCAL_CLOUD_SHARED_SECRET` to the
-same value configured on Cloud. Generate a value with at least 32 random bytes
-and keep it in protected, untracked environments on both servers. Local also requires
-`CLOUD_AUTH_SIGNING_PUBLIC_KEY_BASE64`, containing the Cloud signing public key.
-These are not Cloud BE variables; see
-[`local-be/.env.example`](../../local-be/.env.example).
+Local environment when testing Cloud synchronization. The Local services append
+`/api/...` paths. Production Local deployments must use the separately approved
+production Cloud API hostname. Local also requires
+`CLOUD_AUTH_SIGNING_PUBLIC_KEY_BASE64`, containing the Cloud signing public
+key. An administrator issues a one-time device enrollment code in Cloud; Local
+uses it to register its public key, then signs requests with short-lived device
+assertions. No shared Local–Cloud secret is configured. See
+[`local/.env.example`](../../local/.env.example).
 
 ## Environment-file handling
 

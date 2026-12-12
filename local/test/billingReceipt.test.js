@@ -1,0 +1,39 @@
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+
+const { buildBillingReceipt } = require("../dist/local/src/services/billingReceipt");
+
+const receiptInput = {
+  cashierName: "Cashier",
+  customerName: "Customer",
+  relayNumber: 2,
+  startTime: new Date("2025-01-01T04:00:00.000Z"),
+  durationSeconds: 60 * 60,
+  pricingTiers: [{ from: "00:00", to: "23:59", price: 12000 }],
+  promos: [],
+  selectedPromoId: null,
+  billingTimezone: "Asia/Makassar",
+};
+
+test("builds a pay-now receipt using the selected fixed duration", () => {
+  assert.deepEqual(buildBillingReceipt(receiptInput), {
+    cashierName: "Cashier",
+    customerName: "Customer",
+    peiceHour: 12000,
+    runningTimeSeconds: 3600,
+    totalAmount: 12000,
+    roomName: "Meja Billiard",
+    table: "Meja 2",
+  });
+});
+
+test("uses the selected promo amount on the receipt", () => {
+  const receipt = buildBillingReceipt({
+    ...receiptInput,
+    durationSeconds: 2 * 60 * 60,
+    promos: [{ id: "promo-1", name: "Promo", price: 20000 }],
+    selectedPromoId: "promo-1",
+  });
+
+  assert.equal(receipt.totalAmount, 20000);
+});

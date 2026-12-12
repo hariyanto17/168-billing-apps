@@ -681,7 +681,6 @@ test(
         tableId,
         relay: 8,
         on: true,
-        location: "vip2",
         duration: 60 * 60 * 1000,
         customerName: "Auth Test",
         paymentType: "tunai",
@@ -706,7 +705,6 @@ test(
         tableId,
         relay: 8,
         on: true,
-        location: "vip2",
         duration: 60 * 60 * 1000,
         customerName: "Auth Test",
         paymentType: "tunai",
@@ -737,7 +735,6 @@ test(
         tableId,
         relay: 8,
         on: false,
-        location: "vip2",
       });
       assert.ok(
         secondCashierSocket.emitted.filter(
@@ -766,7 +763,6 @@ test(
         tableId,
         relay: 8,
         on: false,
-        location: "vip2",
       });
       assert.deepEqual(relayCalls.at(-1), { relay: 8, on: false });
       const completed = await pool.query(
@@ -796,12 +792,12 @@ test(
         const paymentStartedAt = paymentStartRows[0].started_at;
         await pool.query(
           `INSERT INTO billing_sessions (
-             id, table_id, relay_number, location, status, cashier_name,
+             id, table_id, relay_number, status, cashier_name,
              customer_name, payment_type, payment_option, pricing_snapshot,
              billing_rule_snapshot, started_at, ended_at, organization_id,
              branch_id, device_id, global_user_id
            ) VALUES (
-             $1, $2, $3, 'vip2', 'completed', 'Local Cashier',
+             $1, $2, $3, 'completed', 'Local Cashier',
              'Unpaid customer', 'bb', 'later', $4, $5, $6, NOW(),
              $7, $8, $9, $10
            )`,
@@ -820,14 +816,14 @@ test(
         );
         await pool.query(
           `INSERT INTO transactions (
-             id, billing_session_id, table_id, relay_number, location,
+             id, billing_session_id, table_id, relay_number,
              cashier_name, customer_name, start_time, end_time,
              duration_seconds, payment_type, payment_option, payment_status,
              pricing_type, total_amount, pricing_snapshot,
              billing_rule_snapshot, organization_id, branch_id, device_id,
              global_user_id
            ) VALUES (
-             $1, $2, $3, $4, 'vip2', 'Local Cashier', 'Unpaid customer',
+             $1, $2, $3, $4, 'Local Cashier', 'Unpaid customer',
              $5, NOW(), 3600, 'bb', 'later', 'unpaid', 'hourly', 5000,
              $6, $7, $8, $9, $10, $11
            )`,
@@ -1118,7 +1114,6 @@ test(
         tableId: revokedCashierTableId,
         relay: 7,
         on: true,
-        location: "vip2",
       });
       assert.ok(
         cashierSocket.emitted.some(

@@ -82,7 +82,6 @@ export const updateRelayState = (
       promos: [],
       tableId: tableId, // Assume key is tableId
       relay: 0,
-      location: "vip2",
       customerName: DEFAULT_CUSTOMER_NAME,  // Default to null - must be provided when turning on relay
       cashierName: 'cashier',
       paymentType: "bb",

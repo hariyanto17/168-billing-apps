@@ -44,7 +44,7 @@ export const buildBillingReceipt = (
     ),
     runningTimeSeconds: input.durationSeconds,
     totalAmount: payment.amount,
-    roomName: "VIP 2",
+    roomName: "Meja Billiard",
     table: `Meja ${input.relayNumber}`,
   };
 };

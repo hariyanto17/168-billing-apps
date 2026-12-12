@@ -45,17 +45,11 @@ const ReservationComponents = () => {
   } = useForm({
     customerName: '',
     phoneNumber: '',
-    location: '',
     tableId: '',
     totalHours: '1',
     startTime: '10',
     autoTurnOn: true,
   })
-
-  // Filter tables based on selected location
-  const filteredTables = formData.location
-    ? tables.filter((t) => t.type === formData.location)
-    : []
 
   const submitReservation = async (values: typeof formData) => {
     try {
@@ -70,8 +64,6 @@ const ReservationComponents = () => {
         phoneNumber: values.phoneNumber,
         // Use tableId directly from form
         tableId: values.tableId,
-        // Location from form selection
-        location: values.location,
         startTime: Number(values.startTime),
         autoTurnOn: values.autoTurnOn,
         createBy: user.name,
@@ -89,7 +81,6 @@ const ReservationComponents = () => {
         (res) =>
           res.tableId === tableId &&
           res.startTime === reservationData.startTime &&
-          res.location === reservationData.location &&
           res.id !== editingId
       )
 
@@ -121,12 +112,9 @@ const ReservationComponents = () => {
 
   const handleEdit = (item: any) => {
     setEditingId(item.id)
-    // Find the table to get its type (location)
-    const table = tables.find((t) => t.id === item.tableId)
     setFormData({
       customerName: item.customerName,
       phoneNumber: item.phoneNumber,
-      location: table?.type || '',
       tableId: item.tableId,
       totalHours: String(item.totalHours),
       startTime: String(item.startTime),
@@ -182,7 +170,7 @@ const ReservationComponents = () => {
                       {res.customerName}
                     </h3>
                     <span className="rounded bg-gray-700 px-2 py-1 text-xs text-gray-300">
-                      {res.location} - Meja{' '}
+                      Meja{' '}
                       {res.table?.name || res.table?.switch || res.tableId}
                     </span>
                   </div>
@@ -257,21 +245,6 @@ const ReservationComponents = () => {
             />
           </div>
           <div>
-            <label className="text-accent-silver mb-1 block">Lokasi</label>
-            <select
-              name="location"
-              value={formData.location || ''}
-              onChange={handleChange as any}
-              className="w-full rounded-md border border-gray-500 bg-gray-800 p-2 text-gray-200 focus:border-purple-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-              required
-            >
-              <option value="">Pilih Lokasi</option>
-              <option value="ps">PS</option>
-              <option value="vip1">VIP 1</option>
-              <option value="vip2">VIP 2</option>
-            </select>
-          </div>
-          <div>
             <label className="text-accent-silver mb-1 block">Meja</label>
             <select
               name="tableId"
@@ -279,12 +252,10 @@ const ReservationComponents = () => {
               onChange={handleChange as any}
               className="w-full rounded-md border border-gray-500 bg-gray-800 p-2 text-gray-200 focus:border-purple-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
               required
-              disabled={!formData.location}
+              disabled={!tables.length}
             >
-              <option value="">
-                {formData.location ? 'Pilih Meja' : 'Pilih Lokasi dulu'}
-              </option>
-              {filteredTables.map((table) => (
+              <option value="">Pilih Meja</option>
+              {tables.map((table) => (
                 <option key={table.id} value={table.id}>
                   {table.name || `Meja ${table.switch}`}
                 </option>

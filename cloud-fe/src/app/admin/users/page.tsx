@@ -11,6 +11,7 @@ import {
   useCreateUserMutation,
   useGetAllUsersQuery,
   useGetBranchesQuery,
+  useIssueDeviceEnrollmentMutation,
   useResetUserPasswordMutation,
   useUpdateUserMutation,
 } from '@/lib/redux/api/usersApi'
@@ -30,6 +31,8 @@ const Users = () => {
   const [createUser, { isLoading: isCreating }] = useCreateUserMutation()
   const [updateUser, { isLoading: isUpdating }] = useUpdateUserMutation()
   const [resetPassword] = useResetUserPasswordMutation()
+  const [issueDeviceEnrollment, { isLoading: isIssuingEnrollment }] =
+    useIssueDeviceEnrollmentMutation()
   const { showErrorAlert, showSuccessAlert } = useAppDispatch()
 
   const handleSave = async (
@@ -74,6 +77,20 @@ const Users = () => {
     }
   }
 
+  const handleDeviceEnrollment = async () => {
+    try {
+      const result = await issueDeviceEnrollment().unwrap()
+      setNotice({
+        label: 'Kode enrollment perangkat Local',
+        value: result.enrollmentCode,
+        expiresInMinutes: result.expiresInMinutes,
+      })
+    } catch (error) {
+      showErrorAlert('Kode enrollment perangkat tidak dapat diterbitkan.')
+      console.error('[Users] Device enrollment code issuance failed:', error)
+    }
+  }
+
   if (isLoading || branchesLoading) {
     return <p className="p-8 text-center text-gray-200">Memuat pengguna dan cabang...</p>
   }
@@ -82,9 +99,18 @@ const Users = () => {
     <div className="container mx-auto space-y-8 py-8">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-gradient text-4xl font-bold">Manajemen Pengguna</h1>
-        <Button type="button" onClick={() => setEditingUser(null)}>
-          Tambah pengguna
-        </Button>
+        <div className="flex flex-wrap gap-3">
+          <Button
+            type="button"
+            disabled={isIssuingEnrollment}
+            onClick={() => void handleDeviceEnrollment()}
+          >
+            {isIssuingEnrollment ? 'Menerbitkan...' : 'Enrollment perangkat Local'}
+          </Button>
+          <Button type="button" onClick={() => setEditingUser(null)}>
+            Tambah pengguna
+          </Button>
+        </div>
       </header>
 
       {usersError && (
@@ -103,8 +129,8 @@ const Users = () => {
             </button>
           </div>
           <p className="text-sm text-amber-100">
-            Berlaku {notice.expiresInMinutes} menit. Berikan secara aman; token
-            tidak disimpan atau dicatat oleh aplikasi.
+            Berlaku {notice.expiresInMinutes} menit. Berikan secara aman; kode
+            hanya ditampilkan sekali dan tidak disimpan oleh aplikasi.
           </p>
           <code className="block overflow-x-auto rounded bg-black p-3 text-white">
             {notice.value}

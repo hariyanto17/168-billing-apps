@@ -26,7 +26,7 @@ Next.js                    Express /api
 Cashier computer (independent)
   Local FE :3000 <-> Local BE :4000 <-> Local PostgreSQL
                              |
-                             | outbound HTTPS, shared-secret authenticated
+                             | outbound HTTPS, enrolled-device authenticated
                              v
                       Cloud BE public API
 ```
@@ -74,7 +74,9 @@ with no explicit `Domain` attribute.
 ### Cloud-to-Local
 
 Local requests authorization snapshots and signed configuration from Cloud
-using `LOCAL_CLOUD_SHARED_SECRET`. Relevant routes include:
+using an enrolled RSA device key. An administrator issues a short-lived,
+single-use enrollment code; Local claims it with its public key and signs
+subsequent requests with short-lived assertions. Relevant routes include:
 
 - `POST /api/auth/authorization-sync`
 - `GET /api/sync/configuration`
@@ -92,13 +94,11 @@ later password change on Local is retained.
 
 ### Local-to-Cloud
 
-Local sends transaction events to `POST /api/sync/events`. Cloud checks the
-shared secret and processes events idempotently within the single installation.
-Device IDs retained on existing event records are metadata only; they are not
-credentials and are not checked against an enrollment registry. Local
-communicates with the Cloud API over HTTPS outside local development; configure
-Local's `CLOUD_API_URL` to the public API origin without the `/api` suffix. The
-Local service appends the Cloud route paths.
+Local sends transaction events to `POST /api/sync/events`. Cloud verifies the
+active enrolled device key and processes events idempotently within the single
+installation. Local communicates with the Cloud API over HTTPS outside local
+development; configure Local's `CLOUD_API_URL` to the public API origin without
+the `/api` suffix. The Local service appends the Cloud route paths.
 
 Cloud does not need an inbound connection to a cashier computer.
 
@@ -114,9 +114,11 @@ All routes below are mounted below `/api`:
 | `GET /auth/users`, `POST /auth/users`, `PATCH /auth/users/:globalUserId` | User management | Admin session + `users:manage` |
 | `POST /auth/users/:globalUserId/activation` | Issue password reset credential | Admin session + `users:manage` |
 | `POST /auth/users/:globalUserId/password-reset` | Issue password reset credential | Admin session + `users:manage` |
-| `POST /auth/authorization-sync` | Signed authorization snapshot | `LOCAL_CLOUD_SHARED_SECRET` |
-| `POST /sync/events` | Receive transaction events | `LOCAL_CLOUD_SHARED_SECRET` |
-| `/sync/configuration` and `/sync/configuration/ack` | Download/ack releases | `LOCAL_CLOUD_SHARED_SECRET` |
+| `POST /auth/devices/enrollment` | Issue one-time device enrollment code | Admin session + `users:manage` |
+| `POST /auth/devices/claim` | Register Local device public key | Single-use enrollment code |
+| `POST /auth/authorization-sync` | Signed authorization snapshot | Enrolled device assertion |
+| `POST /sync/events` | Receive transaction events | Enrolled device assertion |
+| `/sync/configuration` and `/sync/configuration/ack` | Download/ack releases | Enrolled device assertion |
 | `/configuration/releases...` | Publish/read releases | Admin session + `pricing:manage` |
 | `GET /reports/sales` | Organization-scoped sales report | Admin session + `reports:read` |
 | `POST /auth/register` | Public registration | Disabled; returns HTTP 410 |
@@ -127,9 +129,7 @@ a health monitor to expect one.
 ## WebSockets and public registration
 
 No Cloud Socket.IO server or WebSocket route is registered in the current Cloud
-BE. The Cloud FE's `socket.io-client` dependency and
-`NEXT_PUBLIC_SOCKET_VIP2_URL` sample value are not used by Cloud FE source.
-Cloudflare WebSocket routing is therefore not a current requirement.
+BE. Cloudflare WebSocket routing is therefore not a current requirement.
 
 The Cloud FE has an `/auth/signup` page, but the backend registration route
 returns `410 PUBLIC_REGISTRATION_DISABLED`. Initial user creation is

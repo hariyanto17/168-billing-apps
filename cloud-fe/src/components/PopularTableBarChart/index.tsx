@@ -31,8 +31,7 @@ const PopularTableBarChart = ({ transactions }: PopularTableBarChartProps) => {
   const extractTableNumber = (table: any) => {
     if (typeof table === 'number') return table.toString()
     if (typeof table === 'string') {
-      // Format: "vip-1-3" atau "PS 3"
-      // Ambil nomor terakhir
+      // Take the final number from legacy table identifiers.
       const match = table.match(/\d+$/)
       return match ? match[0] : table
     }
@@ -79,7 +78,7 @@ const PopularTableBarChart = ({ transactions }: PopularTableBarChartProps) => {
     // 1. Proses Data: Agregasi jumlah transaksi per meja/mesin
     const filteredTransactions = transactions.filter(
       (trx) =>
-        (trx.transactionType || trx.location || '').toLowerCase() !== 'ps'
+        trx.transactionKind !== 'product'
     )
 
     // Jika tidak ada data yang terfilter, tampilkan pesan

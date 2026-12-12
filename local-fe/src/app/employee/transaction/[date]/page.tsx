@@ -20,7 +20,6 @@ const TransactionDetailsPage = () => {
   const [filterPaymentType, setFilterPaymentType] = useState<string>('')
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [isLoading, setIsLoading] = useState(true)
-  const [filterType, setFilterType] = useState<'all' | string>('all')
   const [filterCreator, setFilterCreator] = useState<string>('all')
 
   const date = params.date as string
@@ -72,9 +71,6 @@ const TransactionDetailsPage = () => {
 
   const filteredTransactions = useMemo(() => {
     let result = transactions
-    if (filterType !== 'all') {
-      result = result.filter((trx) => trx.location === filterType)
-    }
     if (filterCreator !== 'all') {
       result = result.filter((trx) => trx.cashierName === filterCreator)
     }
@@ -87,7 +83,7 @@ const TransactionDetailsPage = () => {
       )
     }
     return result
-  }, [transactions, filterType, filterCreator, filterPaymentType])
+  }, [transactions, filterCreator, filterPaymentType])
 
   const totalAmount = useMemo(() => {
     return filteredTransactions.reduce(
@@ -152,7 +148,6 @@ const TransactionDetailsPage = () => {
                 paymentOption: 'now',
                 paymentStatus: 'paid',
                 pricingType: 'product',
-                location: 'ps',
                 tableId: 'product',
                 totalAmount: sale.totalAmount,
                 note: sale.note ?? undefined,
@@ -265,9 +260,7 @@ const TransactionDetailsPage = () => {
                     <span className="font-medium text-gray-200">
                       {trx.transactionKind === 'product'
                         ? 'Produk'
-                        : trx.location === 'ps'
-                        ? `${trx.location} ${trx.switch}`
-                        : `${trx.location === 'vip1' ? 'VIP 1' : 'VIP 2'} Meja ${trx.switch}`}
+                        : `Meja ${trx.switch}`}
                     </span>
                   </div>
                   {trx.transactionKind === 'product' ? (
@@ -311,7 +304,7 @@ const TransactionDetailsPage = () => {
                     <span className="text-gray-400">Metode Bayar:</span>
                     {trx.payments && trx.payments.length > 0 ? (
                       <div className="text-right">
-                        {trx.payments.map((payment, idx) => (
+                        {trx.payments.map((payment) => (
                           <div
                             key={payment.id}
                             className="font-medium text-gray-200 uppercase"
@@ -367,37 +360,6 @@ const TransactionDetailsPage = () => {
         <h2 className="text-md text-accent-silver mb-4 font-semibold">
           Filter data transaksi
         </h2>
-
-        <h3 className="text-accent-silver mb-4 text-sm font-medium">
-          Filter berdasarkan tempat
-        </h3>
-
-        <div className="mb-4 flex space-x-4">
-          <FilterButton
-            onClick={() => setFilterType('all')}
-            active={filterType === 'all'}
-          >
-            Semua
-          </FilterButton>
-          <FilterButton
-            onClick={() => setFilterType('ps')}
-            active={filterType === 'ps'}
-          >
-            PS
-          </FilterButton>
-          <FilterButton
-            onClick={() => setFilterType('vip1')}
-            active={filterType === 'vip1'}
-          >
-            VIP 1
-          </FilterButton>
-          <FilterButton
-            onClick={() => setFilterType('vip2')}
-            active={filterType === 'vip2'}
-          >
-            VIP 2
-          </FilterButton>
-        </div>
 
         {user?.role === 'admin' && (
           <>

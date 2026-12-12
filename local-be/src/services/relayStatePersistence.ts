@@ -41,11 +41,6 @@ export const loadStateFromFile = (
 
         for (const key in savedState) {
             if (savedState[key]) {
-                if (savedState[key].location !== "vip2") {
-                    logger.warn(`[State] Skipping non-VIP-2 relay ${key}`);
-                    continue;
-                }
-
                 const relayNumber = savedState[key].relay;
                 if (!relayNumber) continue;
 
@@ -60,7 +55,6 @@ export const loadStateFromFile = (
                     customerName: savedState[key].customerName,
                     tableId: savedState[key].tableId,
                     relay: savedState[key].relay,
-                    location: savedState[key].location,
                     promoId: savedState[key].promoId,
                     paymentType: savedState[key].paymentType,
                     paymentOption: savedState[key].paymentOption,

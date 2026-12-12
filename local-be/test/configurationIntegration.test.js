@@ -137,10 +137,10 @@ test("Local configuration applies atomically without changing active billing sna
     };
     await pool.query(
       `INSERT INTO billing_sessions (
-         id, table_id, relay_number, location, status, cashier_name,
+         id, table_id, relay_number, status, cashier_name,
          customer_name, payment_type, payment_option, pricing_snapshot,
          billing_rule_snapshot, started_at
-       ) VALUES ($1, 'config-test-table', 1, 'vip2', 'active', 'cashier',
+       ) VALUES ($1, 'config-test-table', 1, 'active', 'cashier',
                  'customer', 'tunai', 'now', $2, '{}', NOW())`,
       [sessionId, JSON.stringify(originalSnapshot)],
     );

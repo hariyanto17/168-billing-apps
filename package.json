@@ -5,9 +5,9 @@
   "scripts": {
     "dev": "concurrently -k -p \"[{name}]\" -n \"LOCAL_BE,LOCAL_FE,CLOUD_BE,CLOUD_FE\" -c \"cyan.bold,green.bold,magenta.bold,yellow.bold\" \"npm run dev:local-be\" \"npm run dev:local-fe\" \"npm run dev:cloud-be\" \"npm run dev:frontend\"",
     "dev:local-be": "cd local-be && npm run dev",
-    "dev:local-fe": "cd local-fe && NEXT_PUBLIC_API_URL=http://localhost:4000/api NEXT_PUBLIC_SOCKET_VIP2_URL=http://localhost:4000 npm run dev",
+    "dev:local-fe": "cd local-fe && npm run dev",
     "dev:cloud-be": "cd cloud-be && npm run dev",
-    "dev:frontend": "cd cloud-fe && NEXT_PUBLIC_API_URL=http://localhost:4040/api NEXT_PUBLIC_SOCKET_VIP2_URL=http://localhost:4040 npm run dev",
+    "dev:frontend": "cd cloud-fe && NEXT_PUBLIC_API_URL=http://localhost:4040/api npm run dev",
     "dev:backend": "npm run dev:local-be",
     "seed:accounts": "cd local-be && npm run seed:accounts",
     "install:all": "npm install && cd local-be && CXXFLAGS=-std=c++20 npm install && cd ../cloud-be && CXXFLAGS=-std=c++20 npm install && cd ../local-fe && npm install && cd ../cloud-fe && npm install",

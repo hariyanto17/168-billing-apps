@@ -111,9 +111,7 @@ const DailyIncomeBarChart = ({ transactions }: DailyIncomeBarChartProps) => {
     filteredTransactions.forEach((trx) => {
       const trxDate = getTrxDate(trx)
       const dateStr = toYYYYMMDD(trxDate)
-      // Use transactionType if available, otherwise fall back to location
-      const location = (trx.transactionType || trx.location || '').toLowerCase()
-      const type = location === 'ps' ? 'Produk' : 'Meja'
+      const type = trx.transactionKind === 'product' ? 'Produk' : 'Meja'
 
       if (!incomeByDateAndType[dateStr]) {
         incomeByDateAndType[dateStr] = { Meja: 0, Produk: 0 }

@@ -1,6 +1,5 @@
 import {
   PaymentOption as EnumPaymentOption,
-  Table,
   PaymentType,
   Promo,
 } from '@shared-types/index'
@@ -22,7 +21,6 @@ interface PaymentFormProps {
   paymentType: PaymentType
   setPaymentType: React.Dispatch<React.SetStateAction<PaymentType>>
   handleTurnOn: () => void
-  type: Table['type']
 }
 
 const PaymentForm = ({
@@ -38,7 +36,6 @@ const PaymentForm = ({
   setPaymentType,
   promos,
   handleTurnOn,
-  type,
 }: PaymentFormProps) => {
   return (
     <>
@@ -90,7 +87,6 @@ const PaymentForm = ({
         <PaymentOption
           paymentType={paymentType}
           setPaymentType={setPaymentType}
-          type={type}
         />
       )}
 

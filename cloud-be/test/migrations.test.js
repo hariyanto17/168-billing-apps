@@ -104,6 +104,15 @@ test("Cloud Prisma schema tables and constraints are present", async () => {
     !constraintNames.has("cloud_product_sale_items_product_id_fkey"),
     "Product sale snapshots must not require a live catalog product."
   );
+
+  const removedLocationColumns = await prisma.$queryRaw`
+    SELECT table_name
+    FROM information_schema.columns
+    WHERE table_schema = ${schema.name}
+      AND column_name = 'location'
+      AND table_name = 'cloud_transactions'
+  `;
+  assert.deepEqual(removedLocationColumns, []);
 });
 
 after(async () => prisma.$disconnect());

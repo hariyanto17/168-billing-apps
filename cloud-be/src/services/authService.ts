@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import {
   createHash,
   createPrivateKey,
+  createPublicKey,
   randomBytes,
   randomUUID,
 } from "crypto";
@@ -65,18 +66,6 @@ export class AuthError extends Error {
     this.name = "AuthError";
   }
 }
-
-export const getLocalCloudSharedSecret = (): string => {
-  const secret = process.env.LOCAL_CLOUD_SHARED_SECRET;
-  if (!secret || Buffer.byteLength(secret, "utf8") < 32) {
-    throw new AuthError(
-      "LOCAL_CLOUD_SECRET_NOT_CONFIGURED",
-      "LOCAL_CLOUD_SHARED_SECRET must contain at least 32 bytes.",
-      503
-    );
-  }
-  return secret;
-};
 
 const getSessionSecret = (): string => {
   const secret = process.env.JWT_SECRET;
@@ -295,6 +284,197 @@ const ensureInstallation = async (client: AuthClient) =>
     create: {},
     update: {},
   });
+
+const DEVICE_ENROLLMENT_TTL_MS = 15 * 60 * 1000;
+
+export const issueDeviceEnrollmentCode = async () => {
+  const code = randomBytes(32).toString("base64url");
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + DEVICE_ENROLLMENT_TTL_MS);
+  await prisma.$transaction(async (tx) => {
+    const installation =
+      (await tx.cloudInstallation.findUnique({ where: { id: 1 } })) ??
+      (await ensureInstallation(tx));
+    await tx.$queryRaw<Array<{ id: number }>>`
+      SELECT id FROM cloud_installation WHERE id = 1 FOR UPDATE
+    `;
+    await tx.deviceEnrollment.updateMany({
+      where: {
+        installationId: installation.installationId,
+        consumedAt: null,
+      },
+      data: { consumedAt: now },
+    });
+    await tx.deviceEnrollment.create({
+      data: {
+        id: randomUUID(),
+        installationId: installation.installationId,
+        codeDigest: createHash("sha256").update(code).digest(),
+        expiresAt,
+      },
+    });
+  });
+  return {
+    enrollmentCode: code,
+    expiresAt: expiresAt.toISOString(),
+    expiresInMinutes: DEVICE_ENROLLMENT_TTL_MS / 60_000,
+  };
+};
+
+const validateDevicePublicKey = (pem: string): string => {
+  try {
+    const key = createPublicKey(pem);
+    if (
+      key.asymmetricKeyType !== "rsa" ||
+      Number(key.asymmetricKeyDetails?.modulusLength) < 2048
+    ) {
+      throw new Error("Unsupported device key.");
+    }
+    return key.export({ type: "spki", format: "pem" }).toString();
+  } catch {
+    throw new AuthError(
+      "INVALID_DEVICE_KEY",
+      "A valid RSA-2048 device public key is required.",
+      400
+    );
+  }
+};
+
+export const claimDeviceEnrollment = async (
+  code: string,
+  requestId: string,
+  publicKeyPem: string,
+  label: string
+) => {
+  if (!/^[A-Za-z0-9_-]{40,128}$/.test(code)) {
+    throw new AuthError("INVALID_ENROLLMENT_CODE", "Enrollment code is invalid.", 401);
+  }
+  const publicKey = validateDevicePublicKey(publicKeyPem);
+  const publicKeyDigest = createHash("sha256").update(publicKey).digest();
+  const codeDigest = createHash("sha256").update(code).digest();
+  const now = new Date();
+
+  return prisma.$transaction(async (tx) => {
+    const enrollment = await tx.deviceEnrollment.findUnique({
+      where: { codeDigest },
+    });
+    if (!enrollment) {
+      throw new AuthError(
+        "INVALID_ENROLLMENT_CODE",
+        "Enrollment code is invalid or expired.",
+        401
+      );
+    }
+    await tx.$queryRaw<Array<{ id: number }>>`
+      SELECT id FROM cloud_installation WHERE id = 1 FOR UPDATE
+    `;
+    await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM device_enrollments WHERE id = ${enrollment.id} FOR UPDATE
+    `;
+    const lockedEnrollment = await tx.deviceEnrollment.findUnique({
+      where: { id: enrollment.id },
+    });
+    if (!lockedEnrollment) {
+      throw new AuthError("INVALID_ENROLLMENT_CODE", "Enrollment code is invalid.", 401);
+    }
+
+    if (lockedEnrollment.consumedAt) {
+      if (
+        lockedEnrollment.enrollmentRequestId === requestId &&
+        lockedEnrollment.publicKeySha256 &&
+        Buffer.from(lockedEnrollment.publicKeySha256).equals(publicKeyDigest) &&
+        lockedEnrollment.deviceId
+      ) {
+        const device = await tx.installationDevice.findUnique({
+          where: { id: lockedEnrollment.deviceId },
+          select: { installationId: true, status: true },
+        });
+        const currentInstallation = await tx.cloudInstallation.findUnique({
+          where: { id: 1 },
+          select: { activeDeviceId: true },
+        });
+        if (
+          device?.status === "active" &&
+          currentInstallation?.activeDeviceId === lockedEnrollment.deviceId
+        ) {
+          return {
+            installationId: device.installationId,
+            deviceId: lockedEnrollment.deviceId,
+          };
+        }
+      }
+      throw new AuthError(
+        "ENROLLMENT_CODE_USED",
+        "Enrollment code has already been used.",
+        409
+      );
+    }
+    if (lockedEnrollment.expiresAt <= now) {
+      throw new AuthError(
+        "ENROLLMENT_CODE_EXPIRED",
+        "Enrollment code has expired.",
+        410
+      );
+    }
+
+    const installation = await tx.cloudInstallation.findUnique({
+      where: { id: 1 },
+    });
+    if (
+      !installation ||
+      installation.installationId !== lockedEnrollment.installationId
+    ) {
+      throw new AuthError(
+        "INSTALLATION_MISMATCH",
+        "Enrollment code belongs to a different Cloud installation.",
+        403
+      );
+    }
+
+    const activeDeviceId = installation.activeDeviceId;
+    if (activeDeviceId) {
+      await tx.installationDevice.updateMany({
+        where: { id: activeDeviceId, status: "active" },
+        data: { status: "revoked" },
+      });
+      await tx.installationDeviceKey.updateMany({
+        where: { deviceId: activeDeviceId, status: "active" },
+        data: { status: "revoked", revokedAt: now },
+      });
+    }
+    const deviceId = randomUUID();
+    await tx.installationDevice.create({
+      data: {
+        id: deviceId,
+        installationId: installation.installationId,
+        label: label.trim().slice(0, 100) || "Local installation",
+        status: "active",
+      },
+    });
+    await tx.installationDeviceKey.create({
+      data: {
+        id: randomUUID(),
+        deviceId,
+        publicKeyPem: publicKey,
+        status: "active",
+      },
+    });
+    await tx.deviceEnrollment.update({
+      where: { id: lockedEnrollment.id },
+      data: {
+        consumedAt: now,
+        enrollmentRequestId: requestId,
+        deviceId,
+        publicKeySha256: publicKeyDigest,
+      },
+    });
+    await tx.cloudInstallation.update({
+      where: { id: 1 },
+      data: { status: "active", activeDeviceId: deviceId, lastSeenAt: now },
+    });
+    return { installationId: installation.installationId, deviceId };
+  });
+};
 
 const validateNameEmail = (
   nameValue: unknown,

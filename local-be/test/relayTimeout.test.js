@@ -20,7 +20,6 @@ test("automatic timeout stops hardware before finalizing the session", async () 
     startTime: new Date(0),
     tableId,
     relay: 2,
-    location: "vip2",
   });
 
   const handleTimeout = createRelayTimeoutHandler({

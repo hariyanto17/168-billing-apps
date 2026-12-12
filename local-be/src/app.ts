@@ -51,7 +51,7 @@ const sleepPrevention = createSleepPreventionController();
 // ===== INITIALIZE APP =====
 const app = express();
 const localFrontendOrigin =
-  process.env.LOCAL_FE_ORIGIN || "http://localhost:3000";
+  process.env.LOCAL_FE_ORIGIN || "http://127.0.0.1:3000";
 app.use(
   cors({
     origin: localFrontendOrigin,

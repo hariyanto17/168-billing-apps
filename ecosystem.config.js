@@ -30,7 +30,6 @@ module.exports = {
       env: {
         NODE_ENV: "development",
         NEXT_PUBLIC_API_URL: "http://localhost:4000/api",
-        NEXT_PUBLIC_SOCKET_VIP2_URL: "http://localhost:4000",
       },
       exp_backoff_restart_delay: 100,
       max_restarts: 10,

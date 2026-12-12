@@ -230,7 +230,6 @@ model CloudTransaction {
   aggregateVersion    BigInt   @map("aggregate_version") @db.BigInt
   tableId             String   @map("table_id") @db.Text
   relayNumber         Int      @map("relay_number") @db.Integer
-  location            String   @db.Text
   cashierName         String   @map("cashier_name") @db.Text
   customerName        String   @map("customer_name") @db.Text
   startTime           DateTime @map("start_time") @db.Timestamptz(6)

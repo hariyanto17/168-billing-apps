@@ -24,13 +24,12 @@ export const createRelayOffHandler = (
   const handleRelayOff = async (
     tableId: string,
     relayNumber: number,
-    location: string,
     onRetryFinalized: () => void = () => undefined
   ): Promise<void> => {
     const relayData = getRelayState()[tableId];
     if (!relayData?.startTime) {
       logger.warn(
-        `[Relay] ${location} relay ${relayNumber} turned off without a recorded start time.`
+        `[Relay] Relay ${relayNumber} for table ${tableId} turned off without a recorded start time.`
       );
     }
 
@@ -56,7 +55,6 @@ export const createRelayOffHandler = (
                 handleRelayOff(
                   tableId,
                   relayNumber,
-                  location,
                   onRetryFinalized
                 )
               );
@@ -74,7 +72,7 @@ export const createRelayOffHandler = (
       }
     } else {
       logger.warn(
-        `[Relay] ${location} relay ${relayNumber} has no persisted billing session.`
+        `[Relay] Relay ${relayNumber} for table ${tableId} has no persisted billing session.`
       );
     }
 

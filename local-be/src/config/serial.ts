@@ -1,5 +1,6 @@
 import { SerialPort } from "serialport";
 import { DEFAULT_PORT, SERIAL_BAUD_RATE } from "./constants";
+import { getArduinoPortCandidates } from "./serialPortDiscovery";
 import { isHardwareDisabled } from "./hardwareMode";
 import { logger } from "../services/logger";
 
@@ -21,6 +22,7 @@ let reconnectAttempts = 0;
 let responseBuffer = "";
 let pendingResponse: PendingResponse | null = null;
 let commandQueue: Promise<void> = Promise.resolve();
+const invalidationPromises = new WeakMap<SerialPort, Promise<void>>();
 
 const clearReconnectTimer = (): void => {
   if (!reconnectTimer) return;
@@ -63,25 +65,41 @@ const handleLine = (line: string): void => {
   logger.warn(`[Serial] Unexpected Arduino response: ${line}`);
 };
 
-const invalidateConnection = (activePort: SerialPort, error: Error): void => {
-  if (port !== activePort) return;
+const invalidateConnection = (
+  activePort: SerialPort,
+  error: Error
+): Promise<void> => {
+  if (port !== activePort) {
+    return invalidationPromises.get(activePort) ?? Promise.resolve();
+  }
 
+  const wasReady = readyPort === activePort;
   port = null;
   readyPort = null;
   responseBuffer = "";
   rejectPendingResponse(error);
 
   if (!activePort.isOpen) {
-    scheduleReconnect();
-    return;
+    const closed = Promise.resolve();
+    invalidationPromises.set(activePort, closed);
+    if (wasReady) scheduleReconnect();
+    return closed;
   }
 
-  activePort.close((closeError) => {
-    if (closeError) {
-      logger.error("[Serial] Failed to close uncertain Arduino connection:", closeError);
-    }
-    scheduleReconnect();
+  const closing = new Promise<void>((resolve) => {
+    activePort.close((closeError) => {
+      if (closeError) {
+        logger.error(
+          "[Serial] Failed to close uncertain Arduino connection:",
+          closeError
+        );
+      }
+      if (wasReady) scheduleReconnect();
+      resolve();
+    });
   });
+  invalidationPromises.set(activePort, closing);
+  return closing;
 };
 
 const receiveData = (activePort: SerialPort, chunk: Buffer): void => {
@@ -89,7 +107,7 @@ const receiveData = (activePort: SerialPort, chunk: Buffer): void => {
 
   responseBuffer += chunk.toString("utf8");
   if (responseBuffer.length > MAX_RESPONSE_LENGTH && !responseBuffer.includes("\n")) {
-    invalidateConnection(
+    void invalidateConnection(
       activePort,
       new Error("Arduino response exceeded the maximum line length.")
     );
@@ -108,7 +126,8 @@ const receiveData = (activePort: SerialPort, chunk: Buffer): void => {
 const exchange = (
   activePort: SerialPort,
   command: string,
-  timeoutMs: number
+  timeoutMs: number,
+  invalidateOnFailure = true
 ): Promise<string> =>
   new Promise((resolve, reject) => {
     if (port !== activePort || !activePort.isOpen) {
@@ -138,20 +157,24 @@ const exchange = (
     timer = setTimeout(() => {
       const error = new Error(`Arduino command timed out: ${command}`);
       request.reject(error);
-      invalidateConnection(activePort, error);
+      if (invalidateOnFailure) {
+        void invalidateConnection(activePort, error);
+      }
     }, timeoutMs);
 
     activePort.write(`${command}\n`, (error) => {
       if (!error) return;
       request.reject(error);
-      invalidateConnection(activePort, error);
+      if (invalidateOnFailure) {
+        void invalidateConnection(activePort, error);
+      }
     });
   });
 
-const openAndHandshake = (): Promise<SerialPort | null> =>
+const openAndHandshake = (path: string): Promise<SerialPort | null> =>
   new Promise((resolve) => {
     const activePort = new SerialPort({
-      path: DEFAULT_PORT,
+      path,
       baudRate: SERIAL_BAUD_RATE,
       autoOpen: false,
     });
@@ -168,11 +191,11 @@ const openAndHandshake = (): Promise<SerialPort | null> =>
     activePort.on("data", (chunk: Buffer) => receiveData(activePort, chunk));
     activePort.on("error", (error: Error) => {
       logger.error("[Serial] Arduino serial error:", error);
-      invalidateConnection(activePort, error);
-      finish(null);
+      void invalidateConnection(activePort, error).finally(() => finish(null));
     });
     activePort.on("close", () => {
       if (port === activePort) {
+        const wasReady = readyPort === activePort;
         port = null;
         readyPort = null;
         responseBuffer = "";
@@ -180,17 +203,23 @@ const openAndHandshake = (): Promise<SerialPort | null> =>
           new Error("Arduino serial connection closed.")
         );
         logger.warn("[Serial] Arduino serial connection closed.");
-        scheduleReconnect();
+        if (wasReady) scheduleReconnect();
+        finish(null);
+        return;
       }
-      finish(null);
+      const invalidation = invalidationPromises.get(activePort);
+      if (invalidation) {
+        void invalidation.finally(() => finish(null));
+      } else {
+        finish(null);
+      }
     });
 
-    logger.info(`[Serial] Opening Arduino serial port ${DEFAULT_PORT}.`);
+    logger.info(`[Serial] Opening Arduino serial port ${path}.`);
     activePort.open((error) => {
       if (error) {
-        logger.error("[Serial] Failed to open Arduino serial port:", error);
+        logger.warn(`[Serial] Could not open serial candidate ${path}:`, error);
         if (port === activePort) port = null;
-        scheduleReconnect();
         finish(null);
         return;
       }
@@ -204,7 +233,7 @@ const openAndHandshake = (): Promise<SerialPort | null> =>
           return;
         }
 
-        void exchange(activePort, "PING", RESPONSE_TIMEOUT_MS)
+        void exchange(activePort, "PING", RESPONSE_TIMEOUT_MS, false)
           .then((response) => {
             if (response !== "PONG") {
               throw new Error(`Unexpected Arduino PING response: ${response}`);
@@ -219,9 +248,9 @@ const openAndHandshake = (): Promise<SerialPort | null> =>
             logger.info("[Serial] Arduino is ready.");
             finish(activePort);
           })
-          .catch((handshakeError: Error) => {
+          .catch(async (handshakeError: Error) => {
             logger.error("[Serial] Arduino PING handshake failed:", handshakeError);
-            invalidateConnection(activePort, handshakeError);
+            await invalidateConnection(activePort, handshakeError);
             finish(null);
           });
       }, STARTUP_GRACE_MS);
@@ -236,7 +265,33 @@ export const initializeSerialPort = async (): Promise<SerialPort | null> => {
   if (readyPort?.isOpen) return readyPort;
   if (opening) return opening;
 
-  opening = openAndHandshake();
+  opening = (async () => {
+    let candidates: string[];
+    try {
+      const ports =
+        DEFAULT_PORT.toLowerCase() === "auto" ? await SerialPort.list() : [];
+      candidates = getArduinoPortCandidates(DEFAULT_PORT, ports);
+    } catch (error) {
+      logger.error("[Serial] Failed to enumerate serial ports:", error);
+      scheduleReconnect();
+      return null;
+    }
+
+    if (candidates.length === 0) {
+      logger.warn("[Serial] No USB serial ports found for Arduino.");
+      scheduleReconnect();
+      return null;
+    }
+
+    for (const candidate of candidates) {
+      const connectedPort = await openAndHandshake(candidate);
+      if (connectedPort) return connectedPort;
+    }
+
+    logger.warn("[Serial] No serial candidate passed the Arduino handshake.");
+    scheduleReconnect();
+    return null;
+  })();
   try {
     return await opening;
   } finally {

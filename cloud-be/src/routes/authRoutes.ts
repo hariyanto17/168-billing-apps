@@ -4,10 +4,12 @@ import {
   authenticateUser,
   claimActivation,
   changeCloudPassword,
+  claimDeviceEnrollment,
   CloudPrincipal,
   createAuthorizationSnapshot,
   createUser,
   getInstallationStatus,
+  issueDeviceEnrollmentCode,
   listUsers,
   resetUserPassword,
   updateUser,
@@ -16,7 +18,7 @@ import {
   clearCloudSessionCookie,
   cloudSessionCookie,
   revokeCloudSession,
-  requireLocalCloudSharedSecret,
+  requireLocalDeviceAuth,
   requireCloudAuth,
   requireCloudPermission,
 } from "../middleware/auth";
@@ -337,8 +339,66 @@ router.get(
 );
 
 router.post(
+  "/auth/devices/enrollment",
+  requireCloudAuth,
+  requireCloudPermission("users:manage"),
+  async (_request: Request, response: Response) => {
+    try {
+      response.status(201).json({
+        status: "success",
+        message: "Local device enrollment code issued.",
+        data: await issueDeviceEnrollmentCode(),
+        meta: {},
+      });
+    } catch (error) {
+      sendError(response, error, "Device enrollment code could not be issued.");
+    }
+  }
+);
+
+router.post(
+  "/auth/devices/claim",
+  async (request: Request, response: Response) => {
+    const { enrollmentCode, requestId, publicKey, label } = request.body ?? {};
+    if (
+      typeof enrollmentCode !== "string" ||
+      typeof requestId !== "string" ||
+      !uuidPattern.test(requestId) ||
+      typeof publicKey !== "string" ||
+      publicKey.length > 8_000 ||
+      typeof label !== "string" ||
+      label.length > 100
+    ) {
+      response.status(400).json({
+        status: "error",
+        code: "INVALID_DEVICE_ENROLLMENT",
+        message: "Enrollment code, request ID, public key, and device label are required.",
+        data: null,
+        meta: {},
+      });
+      return;
+    }
+    try {
+      response.status(201).json({
+        status: "success",
+        message: "Local device enrolled.",
+        data: await claimDeviceEnrollment(
+          enrollmentCode,
+          requestId,
+          publicKey,
+          label
+        ),
+        meta: {},
+      });
+    } catch (error) {
+      sendError(response, error, "Local device enrollment failed.");
+    }
+  }
+);
+
+router.post(
   "/auth/activations/claim",
-  requireLocalCloudSharedSecret,
+  requireLocalDeviceAuth,
   async (request: Request, response: Response) => {
     const { activationToken, requestId } = request.body ?? {};
     if (
@@ -372,7 +432,7 @@ router.post(
 
 router.post(
   "/auth/authorization-sync",
-  requireLocalCloudSharedSecret,
+  requireLocalDeviceAuth,
   async (_request: Request, response: Response) => {
     try {
       response.json({

@@ -116,7 +116,6 @@ test("Cloud transaction ingestion is idempotent and reports remain organization-
           id: transactionId,
           tableId: "test-table",
           relayNumber: 1,
-          location: "vip2",
           cashierName: "Test cashier",
           customerName: "Test customer",
           startTime: new Date(transactionEnd.getTime() - 600_000).toISOString(),

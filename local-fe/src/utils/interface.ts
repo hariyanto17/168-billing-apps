@@ -14,7 +14,6 @@ export interface ApiResponseError {
 export type ApiResponse<T, M = null> = ApiResponseSuccess<T, M> | ApiResponseError;
 
 export type PaymentMethodEnum = "tunai" | "qris" | "bb";
-export type TransactionType = 'ps' | 'vip1' | 'vip2'
 export type PaymentOptionType = "now" | "later";
 
 import { PricingTier } from '@shared-types/pricingTier'
@@ -31,7 +30,6 @@ export interface Table {
   id: string
   name: string
   switch: number
-  type: TransactionType
   createdAt: string
   updatedAt: string
   pricingTiers: PricingTier[]
@@ -43,7 +41,6 @@ export interface ControlRelay {
   on: boolean;
   duration: number;
   paymentType: PaymentMethodEnum;
-  location: TransactionType; // Location for routing (vip1, vip2, PS)
   createBy: string;
   paymentOption: PaymentOptionType;
   pricingTiers: PricingTier[];
@@ -70,7 +67,6 @@ export interface Reservations {
   createBy: string
   customerName: string
   phoneNumber: string
-  location: string
   tableNumber: number
   totalHours: number
   startTime: string // ISO string
@@ -78,7 +74,7 @@ export interface Reservations {
   id: string
 }
 
-// Transaction interface for PostgreSQL (from be-vip1)
+// Transaction interface for the Local PostgreSQL backend.
 export interface TransactionDoc {
   id: string
   cashierName: string
@@ -90,15 +86,13 @@ export interface TransactionDoc {
   paymentType: PaymentMethodEnum
   paymentOption: PaymentOptionType
   pricingType: string
-  location: TransactionType
   promoId?: string
   tableId: string
   totalAmount: number
   note?: string
   createdAt: Date | string
   updatedAt: Date | string
-  // Alias for compatibility
-  transactionType?: TransactionType
+  transactionKind?: 'table' | 'product'
   createBy?: string
   // Alias for compatibility (Firebase used tableNumber)
   tableNumber?: number
@@ -137,8 +131,6 @@ export const toChartTransaction = (trx: TransactionDoc): TransactionDoc => {
     createdAt: getSafeDate(trx.createdAt),
     startTime: getSafeDate(trx.startTime),
     endTime: getSafeDate(trx.endTime),
-    // Map location to transactionType for chart compatibility
-    transactionType: trx.location || trx.transactionType,
     createBy: trx.cashierName,
   }
 }

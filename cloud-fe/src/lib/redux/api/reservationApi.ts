@@ -9,7 +9,6 @@ export interface Reservation {
     createBy: string
     createdAt: string
     customerName: string
-    location: string
     phoneNumber: string
     startTime: number
     endTime: number
@@ -29,7 +28,6 @@ export interface CreateReservationRequest {
     autoTurnOn?: boolean
     createBy: string
     customerName: string
-    location: string
     phoneNumber: string
     startTime: number
     endTime?: number

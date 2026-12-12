@@ -115,7 +115,7 @@ const getTransactions = async (
     paymentOption: transaction.paymentOption,
     paymentStatus: transaction.paymentStatus,
     pricingType: transaction.pricingType,
-    location: transaction.location,
+    transactionKind: "table",
     promoId: transaction.promoId,
     tableId: transaction.tableId,
     totalAmount: transaction.totalAmount.toNumber(),

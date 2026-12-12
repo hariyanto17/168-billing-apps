@@ -98,12 +98,10 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
 
   const controlRelay = async (data: ControlRelay, requestingSocket?: Socket) => {
     const {
-      // `relay` is the number, `location` is the type (ps, vip1, vip2)
       tableId,
       relay,
       on,
       duration,
-      location,
       isExtension,
       selectedPromoId,
       promos
@@ -154,12 +152,6 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       data.customerName = 'org';
     }
 
-    if (location !== "vip2") {
-      logger.error(`[Socket] Refusing relay control for unsupported location: ${location}`);
-      return;
-    }
-
-    // Handle local VIP-2 relays
     const allRelayState = getRelayState();
     const currentSessionState = allRelayState[tableId];
     if (on) {
@@ -228,7 +220,6 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
           customerName: data.customerName || "org",
           tableId,
           relay,
-          location: "vip2",
           promoId: selectedPromoId ?? undefined,
           selectedPromoId,
           paymentType: data.paymentType,
@@ -325,7 +316,6 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
           startTime: newStartTime,
           tableId,
           relay,
-          location: "vip2",
         }, isExistingSession);
         if (!isExistingSession && sessionToActivate.paymentOption === "now") {
           const durationSeconds = Math.floor(finalDuration / 1000);
@@ -344,7 +334,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
         }
       } else {
         // Relay dimatikan manual - use helper to calculate and save transaction
-        await handleRelayOff(key, relay, location || 'vip2', () => {
+        await handleRelayOff(key, relay, () => {
           saveStateToFile();
           broadcastFn();
         });
@@ -360,7 +350,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
         );
 
       } else if (on && finalDuration === Infinity) {
-        // Open-ended duration for local VIP-2 relays - clear any existing timer and set endTime to null
+        // Open-ended billiard sessions have no end time.
         clearRelayTimer(key);
         updateRelayState(key, {
           endTime: null,
@@ -393,7 +383,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
         try {
           await sendRelay(relay, false);
           updateRelayState(tableId, { on: false });
-          await handleRelayOff(tableId, relay, location || "vip2", () => {
+          await handleRelayOff(tableId, relay, () => {
             saveStateToFile();
             broadcastFn();
           });
@@ -441,7 +431,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
         try {
           await sendRelay(relay, false);
           updateRelayState(tableId, { on: false });
-          await handleRelayOff(tableId, relay, location || "vip2", () => {
+          await handleRelayOff(tableId, relay, () => {
             saveStateToFile();
             broadcastFn();
           });
@@ -587,12 +577,8 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
           logger.warn(`[Transfer] Refusing transfer to unknown local table ${toTableId}`);
           return;
         }
-        if (
-          !fromData ||
-          fromData.location !== "vip2" ||
-          toData.location !== "vip2"
-        ) {
-          logger.warn("[Transfer] Refusing transfer for non-VIP-2 table state");
+        if (!fromData) {
+          logger.warn(`[Transfer] Refusing transfer from inactive table ${fromTableId}`);
           return;
         }
         const toRelayNumber = toData.relay;
@@ -609,13 +595,12 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
           try {
             // Nyalakan relay tujuan dengan state yang sama (wait for hardware)
             await sendRelay(toRelayNumber, true);
-            logger.info(`[Transfer] Turned on relay ${toRelayNumber} for table ${toTableId} (location: vip2)`);
+            logger.info(`[Transfer] Turned on relay ${toRelayNumber} for table ${toTableId}`);
 
             updateRelayState(toTableId, {
               ...sourceData,
               tableId: toTableId, // pastikan tableId tujuan
               relay: toRelayNumber,
-              location: "vip2",
               on: true,
               startTime: sourceData.startTime || now,
               endTime: sourceData.endTime,
@@ -625,7 +610,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
 
             // Matikan relay asal (wait for hardware) - don't create transaction
             await sendRelay(fromData.relay, false);
-            logger.info(`[Transfer] Turned off relay ${fromData.relay} for table ${fromTableId} (location: vip2)`);
+            logger.info(`[Transfer] Turned off relay ${fromData.relay} for table ${fromTableId}`);
 
             // Clear timer untuk meja asal
             clearRelayTimer(fromTableId);
@@ -637,7 +622,6 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
               ...sourceData,
               tableId: toTableId,
               relay: toRelayNumber,
-              location: "vip2",
               on: true,
               endTime: sourceData.endTime,
               startTime: sourceData.startTime || now,

@@ -16,7 +16,6 @@ router.get(
         Object.values(getRelayState())
           .filter(
             (relay) =>
-              relay.location === "vip2" &&
               Number.isSafeInteger(relay.relay) &&
               relay.relay > 0 &&
               relay.relay <= RELAY_COUNT
@@ -29,7 +28,6 @@ router.get(
             id: existingTables.get(table.switch)?.tableId ?? table.id,
             name: table.name,
             switch: table.switch,
-            type: "vip2",
             createdAt: activeConfiguration.activatedAt,
             updatedAt: activeConfiguration.activatedAt,
             pricingTiers:
@@ -40,10 +38,9 @@ router.get(
             const relayNumber = index + 1;
             const relay = existingTables.get(relayNumber);
             return {
-              id: relay?.tableId ?? `vip2-${relayNumber}`,
+              id: relay?.tableId ?? `table-${relayNumber}`,
               name: `Meja ${relayNumber}`,
               switch: relayNumber,
-              type: "vip2",
               createdAt: activeConfiguration?.activatedAt ?? "",
               updatedAt: activeConfiguration?.activatedAt ?? "",
               pricingTiers:

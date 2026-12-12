@@ -11,7 +11,6 @@ const ActionButtons = ({
   setIsAddingTime,
   setIsTransferring,
   handlePromoChange,
-  relayNumber,
   setSelectedDuration,
   setSelectedPromoId,
   paymentOption,
@@ -20,7 +19,6 @@ const ActionButtons = ({
   setTargetTableId,
   validTransferTargets,
   handleTransfer,
-  type,
   paymentType,
   setPaymentType,
   handleTurnOff,
@@ -112,7 +110,6 @@ const ActionButtons = ({
         <PaymentOption
           paymentType={paymentType}
           setPaymentType={setPaymentType}
-          type={type}
         />
       )}
       <button

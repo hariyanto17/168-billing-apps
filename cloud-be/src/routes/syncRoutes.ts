@@ -2,7 +2,7 @@ import { Request, Response, Router } from "express";
 import {
   requireCloudAuth,
   requireCloudPermission,
-  requireLocalCloudSharedSecret,
+  requireLocalDeviceAuth,
 } from "../middleware/auth";
 import {
   getCloudSalesReport,
@@ -98,7 +98,7 @@ const sendSyncError = (
 
 router.post(
   "/sync/events",
-  requireLocalCloudSharedSecret,
+  requireLocalDeviceAuth,
   async (request: Request, response: Response) => {
     try {
       const result = await ingestTransactionEvents(
@@ -171,7 +171,7 @@ router.get(
 
 router.get(
   "/sync/configuration",
-  requireLocalCloudSharedSecret,
+  requireLocalDeviceAuth,
   async (_request: Request, response: Response) => {
     try {
       response.json({
@@ -188,7 +188,7 @@ router.get(
 
 router.post(
   "/sync/configuration/ack",
-  requireLocalCloudSharedSecret,
+  requireLocalDeviceAuth,
   async (request: Request, response: Response) => {
     const { releaseId, payloadSha256 } = request.body ?? {};
     if (

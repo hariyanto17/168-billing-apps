@@ -1,13 +1,15 @@
 import React from 'react'
 import { io, Socket } from 'socket.io-client'
 
-const useSocket = (socketUrl: string) => {
+const useSocket = (socketUrl: string | undefined, enabled = true) => {
   const [socket, setSocket] = React.useState<Socket | null>(null)
   const [isSocketConnected, setIsSocketConnected] = React.useState(false)
   const [reconnectAttempt, setReconnectAttempt] = React.useState(0)
   const reconnectTimerRef = React.useRef<NodeJS.Timeout | null>(null)
 
   React.useEffect(() => {
+    if (!enabled) return
+
     if (!socketUrl) {
       console.error('[Socket] URL tidak valid:', socketUrl)
       return
@@ -88,8 +90,12 @@ const useSocket = (socketUrl: string) => {
       socketInstance.removeAllListeners()
       socketInstance.disconnect()
     }
-  }, [socketUrl]) // ✅ Watch socketUrl for changes
+  }, [enabled, socketUrl])
 
-  return { socket, isSocketConnected, reconnectAttempt }
+  return {
+    socket: enabled ? socket : null,
+    isSocketConnected: enabled && isSocketConnected,
+    reconnectAttempt: enabled ? reconnectAttempt : 0,
+  }
 }
 export default useSocket

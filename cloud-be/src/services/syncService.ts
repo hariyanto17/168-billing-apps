@@ -10,7 +10,6 @@ interface TransactionPayload extends JsonRecord {
   id: string;
   tableId: string;
   relayNumber: number;
-  location: "vip2";
   cashierName: string;
   customerName: string;
   startTime: string;
@@ -158,7 +157,6 @@ const validateTransaction = (value: unknown, aggregateId: string): TransactionPa
     value.tableId.length > 120 ||
     !Number.isSafeInteger(value.relayNumber) ||
     Number(value.relayNumber) <= 0 ||
-    value.location !== "vip2" ||
     typeof value.cashierName !== "string" ||
     value.cashierName.length > 200 ||
     typeof value.customerName !== "string" ||
@@ -189,7 +187,6 @@ const validateTransaction = (value: unknown, aggregateId: string): TransactionPa
     id: value.id,
     tableId: value.tableId.trim(),
     relayNumber: Number(value.relayNumber),
-    location: "vip2",
     cashierName: value.cashierName,
     customerName: value.customerName,
     startTime: value.startTime,
@@ -505,7 +502,6 @@ const persistTransaction = async (
     aggregateVersion: BigInt(event.aggregateVersion),
     tableId: transaction.tableId,
     relayNumber: transaction.relayNumber,
-    location: transaction.location,
     cashierName: transaction.cashierName,
     customerName: transaction.customerName,
     startTime: new Date(transaction.startTime),
@@ -754,7 +750,6 @@ export const getCloudSalesReport = async (
       transactionId: true,
       tableId: true,
       relayNumber: true,
-      location: true,
       cashierName: true,
       customerName: true,
       startTime: true,
@@ -825,7 +820,7 @@ export const getCloudSalesReport = async (
       paymentOption: row.paymentOption,
       paymentStatus: row.paymentStatus,
       pricingType: row.pricingType,
-      location: row.location,
+      transactionKind: "table",
       promoId: row.promoId,
       totalAmount: row.totalAmount.toNumber(),
       payments: row.payments,

@@ -16,7 +16,9 @@ interface UseFormHookResult<T> {
   formData: Values<T>
   errors: Errors<T>
   isSubmitting: boolean
-  handleChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => void
+  handleChange: (
+    e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
+  ) => void
   handleSubmit: (
     callback: (values: Values<T>) => Promise<void> | void
   ) => (e: FormEvent<HTMLFormElement>) => void
@@ -35,7 +37,11 @@ export function useForm<T>(
 
   // Mengelola perubahan input
   const handleChange = useCallback(
-    (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    (
+      e: ChangeEvent<
+        HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+      >
+    ) => {
       const { name, value } = e.target
 
       setFormData((prevData) => ({
