@@ -50,6 +50,24 @@ const { clearRelayTimer, getRelayState, resetRelay } = require("../dist/local/sr
 const errorCode = async (promise, code) =>
   assert.rejects(promise, (error) => error?.code === code);
 
+test("Socket.IO allows configured localhost origins only", () => {
+  const allowedOrigins = [
+    "http://127.0.0.1:4000",
+    "http://localhost:4000",
+  ];
+
+  assert.equal(
+    isAllowedSocketOrigin("http://localhost:4000", allowedOrigins),
+    true
+  );
+  assert.equal(
+    isAllowedSocketOrigin("http://attacker.localhost:4000", allowedOrigins),
+    false
+  );
+  assert.equal(isAllowedSocketOrigin(undefined, allowedOrigins), false);
+  assert.equal(isAllowedSocketOrigin(undefined, allowedOrigins, true), true);
+});
+
 test(
   "Local activation, password, offline lease, device revocation, and Socket.IO authorization",
   integrationOptions,
@@ -250,6 +268,9 @@ test(
     };
 
     relayHardware.sendRelay = async (relay, on) => {
+      if (relay === 9 && on) {
+        throw new Error("Arduino is unavailable; serial connection is not ready.");
+      }
       relayCalls.push({ relay, on });
     };
     relayStatePersistence.saveStateToFile = () => {};
@@ -300,18 +321,6 @@ test(
 
     try {
       migrationsReady = true;
-      assert.equal(
-        isAllowedSocketOrigin("http://localhost:3000", "http://localhost:3000"),
-        true
-      );
-      assert.equal(
-        isAllowedSocketOrigin(
-          "http://attacker.localhost:3000",
-          "http://localhost:3000"
-        ),
-        false
-      );
-      assert.equal(isAllowedSocketOrigin(undefined, "http://localhost:3000"), false);
       await pool.query(
         `INSERT INTO organizations (id, name)
          VALUES ($1, 'Local Auth Test')`,
@@ -713,6 +722,22 @@ test(
         promos: [],
         cashierName: "forged cashier",
       };
+      const emittedBeforeFailedStart = cashierSocket.emitted.length;
+      await cashierSocket.handlers.get("control_relay")({
+        ...cashierStart,
+        relay: 9,
+      });
+      assert.ok(
+        cashierSocket.emitted
+          .slice(emittedBeforeFailedStart)
+          .some(
+            (event) =>
+              event.event === "relay_error" &&
+              event.data.tableId === tableId &&
+              event.data.error.includes("Arduino")
+          )
+      );
+
       await cashierSocket.handlers.get("control_relay")(cashierStart);
       assert.equal(getRelayState()[tableId].cashierName, "Local Cashier");
       assert.deepEqual(relayCalls.at(-1), { relay: 8, on: true });

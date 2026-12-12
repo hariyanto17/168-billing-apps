@@ -52,8 +52,14 @@ const getSocketPrincipal = async (socket: Socket): Promise<LocalPrincipal> => {
 
 export const isAllowedSocketOrigin = (
   origin: string | undefined,
-  allowedOrigin: string
-): boolean => origin === allowedOrigin;
+  allowedOrigin: string | string[],
+  isSameOriginRequest = false
+): boolean =>
+  isSameOriginRequest ||
+  (origin !== undefined &&
+    (Array.isArray(allowedOrigin)
+      ? allowedOrigin.includes(origin)
+      : origin === allowedOrigin));
 
 export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
   io.use((socket, next) => {
@@ -470,6 +476,11 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
         saveStateToFile();
         broadcastFn();
       }
+
+      requestingSocket?.emit("relay_error", {
+        tableId,
+        error: "Gagal mengontrol relay. Pastikan Arduino siap dan coba lagi.",
+      });
     }
   };
 

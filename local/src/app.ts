@@ -52,8 +52,12 @@ const sleepPrevention = createSleepPreventionController();
 
 // ===== INITIALIZE APP =====
 const app = express();
-const localFrontendOrigin =
-  process.env.LOCAL_FE_ORIGIN || `http://127.0.0.1:${SERVER_PORT}`;
+const localFrontendOrigins = process.env.LOCAL_FE_ORIGIN
+  ? [process.env.LOCAL_FE_ORIGIN]
+  : [
+      `http://127.0.0.1:${SERVER_PORT}`,
+      `http://localhost:${SERVER_PORT}`,
+    ];
 const frontendDist = path.resolve(process.cwd(), "dist/client");
 const frontendIndex = path.join(frontendDist, "index.html");
 
@@ -63,7 +67,7 @@ if (process.env.NODE_ENV === "production" && !existsSync(frontendIndex)) {
 
 app.use(
   cors({
-    origin: localFrontendOrigin,
+    origin: localFrontendOrigins,
     credentials: true,
     methods: ["GET", "POST", "PATCH", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
@@ -75,11 +79,18 @@ dotenv.config();
 const httpServer = createServer(app);
 const io = new Server(httpServer, {
   cors: {
-    origin: localFrontendOrigin,
+    origin: localFrontendOrigins,
     credentials: true,
   },
   allowRequest: (request, callback) => {
-    callback(null, isAllowedSocketOrigin(request.headers.origin, localFrontendOrigin));
+    callback(
+      null,
+      isAllowedSocketOrigin(
+        request.headers.origin,
+        localFrontendOrigins,
+        request.headers["sec-fetch-site"] === "same-origin"
+      )
+    );
   },
   transports: ["polling", "websocket"],  // Prioritize polling for better compatibility
   allowEIO3: true,
