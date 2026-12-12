@@ -1,7 +1,9 @@
 const assert = require("node:assert/strict");
+const { randomUUID } = require("node:crypto");
 const { test } = require("node:test");
 
 const { prisma } = require("../dist/cloud-be/src/db/prisma");
+const { Prisma } = require("../dist/cloud-be/src/generated/prisma/client");
 const {
   getCloudSalesReport,
   ingestTransactionEvents,
@@ -89,6 +91,244 @@ test("Cloud accepts product sale snapshots when a catalog product is no longer p
   );
   assert.deepEqual(writes.productUpdates, []);
   assert.deepEqual(writes.movements, []);
+});
+
+const createTransactionEvent = ({
+  eventId = randomUUID(),
+  transactionId = randomUUID(),
+  sequence,
+  totalAmount = 6000,
+} = {}) => {
+  const occurredAt = "2026-12-06T10:00:00.000Z";
+  return {
+    eventId,
+    installationId: "00000000-0000-4000-8000-000000000001",
+    deviceId: "00000000-0000-4000-8000-000000000003",
+    sequence,
+    eventType: "transaction.completed",
+    schemaVersion: 1,
+    aggregateId: transactionId,
+    aggregateVersion: 1,
+    occurredAt,
+    payload: {
+      transaction: {
+        id: transactionId,
+        tableId: "table-1",
+        relayNumber: 1,
+        cashierName: "Cashier",
+        customerName: "Customer",
+        startTime: "2026-12-06T09:00:00.000Z",
+        endTime: occurredAt,
+        durationSeconds: 3600,
+        paymentType: "tunai",
+        paymentOption: "now",
+        paymentStatus: "paid",
+        pricingType: "hourly",
+        promoId: null,
+        totalAmount,
+        pricingSnapshot: { tiers: [] },
+        billingRuleSnapshot: { timezone: "Asia/Jakarta" },
+        note: null,
+        createdAt: occurredAt,
+        updatedAt: occurredAt,
+        payments: [],
+      },
+    },
+  };
+};
+
+const createMemorySyncDatabase = (t, { uniqueErrorTarget } = {}) => {
+  const transactionMethod = Object.getOwnPropertyDescriptor(prisma, "$transaction");
+  const installationId = "00000000-0000-4000-8000-000000000001";
+  const state = { events: new Map(), transactions: new Map() };
+  const client = {
+    $queryRaw: async () => [],
+    cloudInstallation: {
+      findUnique: async () => ({ installationId }),
+      update: async () => ({}),
+    },
+    cloudSyncEvent: {
+      findUnique: async ({ where }) => state.events.get(where.eventId) ?? null,
+      create: async ({ data }) => {
+        if (uniqueErrorTarget) {
+          throw new Prisma.PrismaClientKnownRequestError(
+            "Unique constraint failed",
+            {
+              clientVersion: "test",
+              code: "P2002",
+              meta: { target: uniqueErrorTarget },
+            }
+          );
+        }
+        const aggregateVersionConflict = [...state.events.values()].some(
+          (existing) =>
+            existing.installationId === data.installationId &&
+            existing.aggregateId === data.aggregateId &&
+            existing.aggregateVersion === data.aggregateVersion
+        );
+        if (aggregateVersionConflict) {
+          throw new Prisma.PrismaClientKnownRequestError(
+            "Unique constraint failed",
+            {
+              clientVersion: "test",
+              code: "P2002",
+              meta: {
+                target: [
+                  "installationId",
+                  "aggregateId",
+                  "aggregateVersion",
+                ],
+              },
+            }
+          );
+        }
+        state.events.set(data.eventId, data);
+        return data;
+      },
+    },
+    cloudTransaction: {
+      findUnique: async ({ where }) =>
+        state.transactions.get(where.transactionId) ?? null,
+      create: async ({ data }) => {
+        state.transactions.set(data.transactionId, data);
+        return data;
+      },
+      update: async ({ where, data }) => {
+        const updated = {
+          ...state.transactions.get(where.transactionId),
+          ...data,
+        };
+        state.transactions.set(where.transactionId, updated);
+        return updated;
+      },
+    },
+  };
+  prisma.$transaction = async (callback) => {
+    const eventsBefore = new Map(state.events);
+    const transactionsBefore = new Map(state.transactions);
+    try {
+      return await callback(client);
+    } catch (error) {
+      state.events = eventsBefore;
+      state.transactions = transactionsBefore;
+      throw error;
+    }
+  };
+  t.after(() => {
+    Object.defineProperty(prisma, "$transaction", transactionMethod);
+  });
+  return state;
+};
+
+test("Cloud accepts a new event ID when its sequence was used by another event", async (t) => {
+  const state = createMemorySyncDatabase(t);
+  const first = createTransactionEvent({ sequence: 12 });
+  const second = createTransactionEvent({ sequence: 12 });
+
+  const firstResult = await ingestTransactionEvents([first]);
+  const secondResult = await ingestTransactionEvents([second]);
+
+  assert.deepEqual(firstResult.acknowledged, [first.eventId]);
+  assert.deepEqual(secondResult.acknowledged, [second.eventId]);
+  assert.equal(state.events.size, 2);
+  assert.equal(state.transactions.size, 2);
+});
+
+test("Cloud idempotently acknowledges the same event ID and payload with a new sequence", async (t) => {
+  const state = createMemorySyncDatabase(t);
+  const event = createTransactionEvent({ sequence: 3 });
+  await ingestTransactionEvents([event]);
+
+  const replay = {
+    ...event,
+    sequence: 103,
+  };
+  const result = await ingestTransactionEvents([replay]);
+
+  assert.deepEqual(result.acknowledged, [event.eventId]);
+  assert.equal(state.events.size, 1);
+  assert.equal(state.transactions.size, 1);
+});
+
+test("Cloud deduplicates identical event IDs within a batch", async (t) => {
+  const state = createMemorySyncDatabase(t);
+  const event = createTransactionEvent({ sequence: 14 });
+  const duplicate = { ...event, sequence: 114 };
+
+  const result = await ingestTransactionEvents([event, duplicate]);
+
+  assert.deepEqual(result.acknowledged, [event.eventId]);
+  assert.equal(state.events.size, 1);
+  assert.equal(state.transactions.size, 1);
+});
+
+test("Cloud rejects an event ID replay with a changed payload", async (t) => {
+  createMemorySyncDatabase(t);
+  const event = createTransactionEvent({ sequence: 4 });
+  await ingestTransactionEvents([event]);
+
+  const changedPayload = createTransactionEvent({
+    eventId: event.eventId,
+    transactionId: event.aggregateId,
+    sequence: 104,
+    totalAmount: 7000,
+  });
+
+  await assert.rejects(
+    ingestTransactionEvents([changedPayload]),
+    (error) => error.code === "EVENT_ID_CONFLICT"
+  );
+});
+
+test("Cloud reports aggregate-version conflicts without calling them sequence conflicts", async (t) => {
+  createMemorySyncDatabase(t);
+  const existing = createTransactionEvent({ sequence: 5 });
+  await ingestTransactionEvents([existing]);
+
+  const conflict = createTransactionEvent({
+    transactionId: existing.aggregateId,
+    sequence: 500,
+  });
+  await assert.rejects(
+    ingestTransactionEvents([conflict]),
+    (error) =>
+      error.code === "AGGREGATE_VERSION_CONFLICT" &&
+      error.code !== "SYNC_SEQUENCE_CONFLICT"
+  );
+});
+
+test("Cloud maps unclassified unique conflicts to a general sync conflict", async (t) => {
+  createMemorySyncDatabase(t, { uniqueErrorTarget: ["eventId"] });
+  const event = createTransactionEvent({ sequence: 9 });
+
+  await assert.rejects(
+    ingestTransactionEvents([event]),
+    (error) =>
+      error.code === "SYNC_CONFLICT" &&
+      error.code !== "SYNC_SEQUENCE_CONFLICT" &&
+      error.diagnosticCause.code === "P2002"
+  );
+});
+
+test("Cloud rolls back every event in a batch when one event conflicts", async (t) => {
+  const state = createMemorySyncDatabase(t);
+  const existing = createTransactionEvent({ sequence: 6 });
+  await ingestTransactionEvents([existing]);
+
+  const precedingBatchEvent = createTransactionEvent({ sequence: 7 });
+  const conflictingBatchEvent = createTransactionEvent({
+    transactionId: existing.aggregateId,
+    sequence: 8,
+  });
+  await assert.rejects(
+    ingestTransactionEvents([precedingBatchEvent, conflictingBatchEvent]),
+    (error) => error.code === "AGGREGATE_VERSION_CONFLICT"
+  );
+
+  assert.equal(state.events.size, 1);
+  assert.equal(state.events.has(precedingBatchEvent.eventId), false);
+  assert.equal(state.transactions.size, 1);
+  assert.equal(state.transactions.has(precedingBatchEvent.aggregateId), false);
 });
 
 test("Cloud sales reports include table and product sales with payment history", async (t) => {

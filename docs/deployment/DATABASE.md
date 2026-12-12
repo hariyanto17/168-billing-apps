@@ -124,6 +124,20 @@ up both databases and verify their migration histories before applying these
 changes. Local offline sales and Cloud stock adjustments can overlap; reconcile
 the recorded movement history after reconnecting.
 
+The Cloud migration
+`20261212204000_allow_product_sale_sync_event_type` updates the
+`cloud_sync_events` check constraint to accept both `transaction.completed`
+and `product_sale.completed`. Without it, a product-sale event violates the
+database check and rolls back every event in the same ingestion batch.
+
+The Cloud migration
+`20261212211500_make_sync_sequence_non_unique` drops only the unique index on
+`(installation_id, sequence)`. Event UUID remains the idempotency identity;
+aggregate/version uniqueness remains enforced. Sequence is retained as ordering
+metadata and may collide when a Local database's sequence is reset or restored.
+Unique conflicts that cannot be identified as aggregate/version conflicts are
+reported as generic `SYNC_CONFLICT`, not sequence conflicts.
+
 `npm run migrate:dev` is for Development only. Never run
 `prisma migrate reset` or `prisma db push` against a deployed database.
 

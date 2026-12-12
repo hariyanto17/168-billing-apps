@@ -216,7 +216,6 @@ model CloudSyncEvent {
   transaction  CloudTransaction?
   productSale  CloudProductSale?
 
-  @@unique([installationId, sequence], map: "cloud_sync_events_installation_sequence_key")
   @@unique([installationId, aggregateId, aggregateVersion], map: "cloud_sync_events_installation_aggregate_version_key")
   @@index([receivedAt(sort: Desc)], map: "cloud_sync_events_received_idx")
   @@map("cloud_sync_events")

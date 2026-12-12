@@ -93,7 +93,8 @@ export class SyncError extends Error {
   constructor(
     public readonly code: string,
     message: string,
-    public readonly httpStatus: number
+    public readonly httpStatus: number,
+    public readonly diagnosticCause?: unknown
   ) {
     super(message);
     this.name = "SyncError";
@@ -106,9 +107,86 @@ const paymentTypes = new Set(["tunai", "qris", "bb"]);
 const paymentOptions = new Set(["now", "later"]);
 const paymentStatuses = new Set(["unpaid", "partial", "paid"]);
 const pricingTypes = new Set(["hourly", "promo"]);
+const aggregateVersionConstraint =
+  "cloud_sync_events_installation_aggregate_version_key";
 
 const isRecord = (value: unknown): value is JsonRecord =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+const hashJson = (value: unknown): Uint8Array<ArrayBuffer> =>
+  Uint8Array.from(createHash("sha256").update(canonicalJson(value)).digest());
+
+const isSameEventIgnoringSequence = (
+  left: IncomingSyncEvent,
+  right: IncomingSyncEvent
+): boolean => {
+  const { sequence: _leftSequence, ...leftContent } = left;
+  const { sequence: _rightSequence, ...rightContent } = right;
+  return canonicalJson(leftContent) === canonicalJson(rightContent);
+};
+
+const isSameStoredEvent = (
+  prior: {
+    eventId: string;
+    installationId: string;
+    deviceId: string;
+    eventType: string;
+    schemaVersion: number;
+    aggregateId: string;
+    aggregateVersion: bigint;
+    occurredAt: Date;
+    payload: unknown;
+  },
+  event: IncomingSyncEvent,
+  installationId: string
+): boolean => {
+  if (
+    prior.installationId !== installationId ||
+    prior.deviceId !== event.deviceId ||
+    prior.eventType !== event.eventType ||
+    prior.schemaVersion !== event.schemaVersion ||
+    prior.aggregateId !== event.aggregateId ||
+    prior.aggregateVersion !== BigInt(event.aggregateVersion) ||
+    prior.occurredAt.getTime() !== Date.parse(event.occurredAt) ||
+    canonicalJson(prior.payload) !== canonicalJson(event.payload)
+  ) {
+    return false;
+  }
+  return true;
+};
+
+const isAggregateVersionUniqueConflict = (error: unknown): boolean => {
+  if (!isRecord(error) || !isRecord(error.meta)) return false;
+  const meta = error.meta;
+  const exactFieldTargets = [
+    ["installationId", "aggregateId", "aggregateVersion"],
+    ["installation_id", "aggregate_id", "aggregate_version"],
+  ];
+  const isMatchingTarget = (target: unknown): boolean => {
+    if (target === aggregateVersionConstraint) return true;
+    if (isRecord(target)) {
+      if (target.index === aggregateVersionConstraint) return true;
+      target = target.fields;
+    }
+    return (
+      Array.isArray(target) &&
+      exactFieldTargets.some(
+        (fields) =>
+          target.length === fields.length &&
+          target.every((field, index) => field === fields[index])
+      )
+    );
+  };
+
+  if (isMatchingTarget(meta.constraint) || isMatchingTarget(meta.target)) {
+    return true;
+  }
+  if (isRecord(meta.driverAdapterError)) {
+    const cause = meta.driverAdapterError.cause;
+    if (isRecord(cause) && isMatchingTarget(cause.constraint)) return true;
+  }
+  return false;
+};
 
 const isValidDate = (value: unknown): value is string =>
   typeof value === "string" &&
@@ -433,9 +511,7 @@ const persistTransaction = async (
   }
 
   const transaction = event.payload.transaction;
-  const eventHash = createHash("sha256")
-    .update(canonicalJson(event))
-    .digest();
+  const eventHash = hashJson(event.payload);
   // Advisory locking covers the no-row-yet case for idempotent event insertion.
   await client.$queryRaw<Array<{ pg_advisory_xact_lock: string }>>`
     SELECT pg_advisory_xact_lock(hashtextextended(${event.eventId}, 0))::text AS pg_advisory_xact_lock
@@ -444,12 +520,7 @@ const persistTransaction = async (
     where: { eventId: event.eventId },
   });
   if (prior) {
-    if (
-      prior.installationId === identity.installation_id &&
-      prior.deviceId === event.deviceId &&
-      prior.sequence === BigInt(event.sequence) &&
-      Buffer.from(prior.payloadSha256).equals(eventHash)
-    ) {
+    if (isSameStoredEvent(prior, event, identity.installation_id)) {
       return;
     } else {
       throw new SyncError(
@@ -563,9 +634,7 @@ const persistProductSale = async (
     throw new SyncError("SYNC_SCOPE_MISMATCH", "The event does not belong to this Local installation.", 403);
   }
   const sale = event.payload.productSale;
-  const eventHash = createHash("sha256")
-    .update(canonicalJson(event))
-    .digest();
+  const eventHash = hashJson(event.payload);
   await client.$queryRaw<Array<{ lock: string }>>`
     SELECT pg_advisory_xact_lock(hashtextextended(${event.eventId}, 0))::text AS lock
   `;
@@ -573,12 +642,7 @@ const persistProductSale = async (
     where: { eventId: event.eventId },
   });
   if (prior) {
-    if (
-      prior.installationId === identity.installation_id &&
-      prior.deviceId === event.deviceId &&
-      prior.sequence === BigInt(event.sequence) &&
-      Buffer.from(prior.payloadSha256).equals(eventHash)
-    ) {
+    if (isSameStoredEvent(prior, event, identity.installation_id)) {
       return;
     }
     throw new SyncError(
@@ -682,16 +746,20 @@ export const ingestTransactionEvents = async (
   if (!Array.isArray(input) || input.length === 0 || input.length > 50) {
     throw new SyncError("INVALID_BATCH", "A batch must contain between 1 and 50 events.", 400);
   }
-  const events = input.map(validateEvent);
-  const eventIds = new Set(events.map((event) => event.eventId));
-  if (eventIds.size !== events.length) {
-    throw new SyncError("DUPLICATE_BATCH_EVENT", "A batch cannot repeat an event ID.", 400);
+  const eventsById = new Map<string, IncomingSyncEvent>();
+  for (const value of input) {
+    const event = validateEvent(value);
+    const prior = eventsById.get(event.eventId);
+    if (prior && !isSameEventIgnoringSequence(prior, event)) {
+      throw new SyncError(
+        "EVENT_ID_CONFLICT",
+        "The event ID was repeated with different event data.",
+        409
+      );
+    }
+    if (!prior) eventsById.set(event.eventId, event);
   }
-  const sequences = new Set(events.map((event) => event.sequence));
-  if (sequences.size !== events.length) {
-    throw new SyncError("DUPLICATE_BATCH_SEQUENCE", "A batch cannot repeat an event sequence.", 400);
-  }
-
+  const events = [...eventsById.values()];
   try {
     await prisma.$transaction(
       async (client) => {
@@ -719,7 +787,20 @@ export const ingestTransactionEvents = async (
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === "P2002"
     ) {
-      throw new SyncError("SYNC_SEQUENCE_CONFLICT", "A sequence or transaction version was already used.", 409);
+      if (isAggregateVersionUniqueConflict(error)) {
+        throw new SyncError(
+          "AGGREGATE_VERSION_CONFLICT",
+          "This aggregate version was already used.",
+          409,
+          error
+        );
+      }
+      throw new SyncError(
+        "SYNC_CONFLICT",
+        "A synchronization record conflicts with existing Cloud data.",
+        409,
+        error
+      );
     }
     throw error;
   }

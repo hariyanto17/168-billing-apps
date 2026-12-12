@@ -18,6 +18,7 @@ import {
 } from "../services/configurationService";
 import { CloudPrincipal } from "../services/authService";
 import { RELAY_COUNT } from "../config/constants";
+import { getSafePrismaDetails } from "./syncErrorDetails";
 
 const router = Router();
 const uuidPattern =
@@ -26,35 +27,8 @@ const uuidPattern =
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const getSyncEventIds = (body: unknown): string[] => {
-  if (!isRecord(body) || !Array.isArray(body.events)) return [];
-  return body.events
-    .map((event) => (isRecord(event) ? event.eventId : undefined))
-    .filter((eventId): eventId is string =>
-      typeof eventId === "string" && uuidPattern.test(eventId)
-    )
-    .slice(0, 50);
-};
-
-const getSafePrismaDetails = (error: unknown): Record<string, unknown> => {
-  if (!isRecord(error)) return {};
-  const details: Record<string, unknown> = {};
-  if (typeof error.code === "string") details.prismaCode = error.code;
-  if (!isRecord(error.meta)) return details;
-
-  for (const key of ["target", "modelName", "field_name", "constraint"]) {
-    const value = error.meta[key];
-    if (typeof value === "string") {
-      details[key] = value.slice(0, 128);
-    } else if (Array.isArray(value)) {
-      details[key] = value
-        .filter((entry): entry is string => typeof entry === "string")
-        .map((entry) => entry.slice(0, 128))
-        .slice(0, 16);
-    }
-  }
-  return details;
-};
+const getSyncEventCount = (body: unknown): number =>
+  isRecord(body) && Array.isArray(body.events) ? body.events.length : 0;
 
 router.get(
   "/configuration/table-limit",
@@ -74,17 +48,27 @@ const sendSyncError = (
   response: Response,
   error: unknown,
   fallback: string,
-  eventIds: string[] = []
+  eventCount = 0
 ): void => {
   const apiError =
     error instanceof SyncError || error instanceof ConfigurationError
       ? error
       : new SyncError("SYNC_UNAVAILABLE", fallback, 503);
-  if (!(error instanceof SyncError) && !(error instanceof ConfigurationError)) {
+  const diagnosticCause =
+    error instanceof SyncError ? error.diagnosticCause : undefined;
+  if (
+    (!(error instanceof SyncError) && !(error instanceof ConfigurationError)) ||
+    diagnosticCause
+  ) {
     console.error("[Sync] Request failed.", {
-      errorType: error instanceof Error ? error.name : "unknown",
-      ...getSafePrismaDetails(error),
-      ...(eventIds.length > 0 ? { eventIds } : {}),
+      errorType:
+        diagnosticCause instanceof Error
+          ? diagnosticCause.name
+          : error instanceof Error
+            ? error.name
+            : "unknown",
+      ...getSafePrismaDetails(diagnosticCause ?? error),
+      ...(eventCount > 0 ? { eventCount } : {}),
     });
   }
   response.status(apiError.httpStatus).json({
@@ -115,7 +99,7 @@ router.post(
         response,
         error,
         "Synchronization ingestion failed.",
-        getSyncEventIds(request.body)
+        getSyncEventCount(request.body)
       );
     }
   }
