@@ -47,6 +47,13 @@ const nextRetryAt = (attemptCount: number): Date => {
   return new Date(Date.now() + delaySeconds * 1000);
 };
 
+export const isPermanentSyncFailure = (
+  status: number,
+  errorCode: string
+): boolean =>
+  status === 400 ||
+  (status === 409 && errorCode !== "SYNC_SEQUENCE_CONFLICT");
+
 const deferRows = async (
   rows: OutboxRow[],
   errorCode: string,
@@ -149,7 +156,7 @@ const sendPendingEvents = async (rows: OutboxRow[]): Promise<void> => {
     typeof body.code === "string" && /^[A-Z0-9_]{1,64}$/.test(body.code)
       ? body.code
       : `HTTP_${response.status}`;
-  const permanentFailure = response.status === 400 || response.status === 409;
+  const permanentFailure = isPermanentSyncFailure(response.status, errorCode);
   await deferRows(identified, errorCode, permanentFailure);
 }
 

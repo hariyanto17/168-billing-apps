@@ -3,8 +3,16 @@ const { test } = require("node:test");
 
 const { prisma } = require("../dist/local/src/db/prisma");
 const {
+  isPermanentSyncFailure,
   requeueMissingProductEvents,
 } = require("../dist/local/src/services/syncWorker");
+
+test("sync sequence conflicts remain retryable after Cloud's sequence constraint is fixed", () => {
+  assert.equal(isPermanentSyncFailure(409, "SYNC_SEQUENCE_CONFLICT"), false);
+  assert.equal(isPermanentSyncFailure(409, "EVENT_ID_CONFLICT"), true);
+  assert.equal(isPermanentSyncFailure(400, "INVALID_EVENT"), true);
+  assert.equal(isPermanentSyncFailure(503, "SYNC_UNAVAILABLE"), false);
+});
 
 test("sync worker requeues only blocked product sales rejected as PRODUCT_NOT_FOUND", async (t) => {
   const rows = [
