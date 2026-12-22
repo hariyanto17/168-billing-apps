@@ -6,7 +6,7 @@ import { Promo } from "./promo";
 
 // Prisma enums as TypeScript types
 export type Role = 'admin' | 'employee';
-export type PaymentType = 'tunai' | 'qris' | 'bb';
+export type PaymentType = 'tunai' | 'transfer' | 'bb';
 export type PaymentOption = 'now' | 'later';
 export type PricingType = 'hourly' | 'promo';
 export type ReservationStatus = 'pending' | 'active' | 'completed' | 'cancelled';

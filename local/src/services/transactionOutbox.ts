@@ -73,7 +73,7 @@ export const enqueueTransactionSnapshot = async (
         durationSeconds: transaction.durationSeconds,
         paymentType: oneOf(
           transaction.paymentType,
-          ["tunai", "qris", "bb"],
+          ["tunai", "transfer", "bb"],
           "payment type"
         ),
         paymentOption: oneOf(
@@ -103,7 +103,7 @@ export const enqueueTransactionSnapshot = async (
           transactionId: payment.transactionId,
           paymentType: oneOf(
             payment.paymentType,
-            ["tunai", "qris"],
+            ["tunai", "transfer"],
             "payment type"
           ),
           amount: payment.amount.toNumber(),

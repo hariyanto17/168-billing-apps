@@ -48,17 +48,17 @@ const FinanceComponent = () => {
     const aggregatedData: Record<
       string,
       {
-        meja: { tunai: number; qris: number }
-        produk: { tunai: number; qris: number }
+        meja: { tunai: number; transfer: number }
+        produk: { tunai: number; transfer: number }
         total: number
       }
     > = {}
 
     const totals = {
       mejaTunai: 0,
-      mejaQris: 0,
+      mejaTransfer: 0,
       produkTunai: 0,
-      produkQris: 0,
+      produkTransfer: 0,
       grandTotal: 0,
     }
 
@@ -67,8 +67,8 @@ const FinanceComponent = () => {
         new Date(selectedYear, selectedMonthNumber - 1, day)
       )
       aggregatedData[dateString] = {
-        meja: { tunai: 0, qris: 0 },
-        produk: { tunai: 0, qris: 0 },
+        meja: { tunai: 0, transfer: 0 },
+        produk: { tunai: 0, transfer: 0 },
         total: 0,
       }
     }
@@ -92,16 +92,16 @@ const FinanceComponent = () => {
 
         for (const payment of paymentEntries) {
           const paymentType = payment.paymentType
-          if (paymentType !== 'tunai' && paymentType !== 'qris') continue
+          if (paymentType !== 'tunai' && paymentType !== 'transfer') continue
 
           if (tx.transactionKind === 'product') {
             daily.produk[paymentType] += payment.amount
             if (paymentType === 'tunai') totals.produkTunai += payment.amount
-            else totals.produkQris += payment.amount
+            else totals.produkTransfer += payment.amount
           } else {
             daily.meja[paymentType] += payment.amount
             if (paymentType === 'tunai') totals.mejaTunai += payment.amount
-            else totals.mejaQris += payment.amount
+            else totals.mejaTransfer += payment.amount
           }
           daily.total += payment.amount
           totals.grandTotal += payment.amount
@@ -137,10 +137,10 @@ const FinanceComponent = () => {
       isOverall: false,
     },
     {
-      label: 'Meja · QRIS',
-      code: 'MQ',
+      label: 'Meja · Transfer',
+      code: 'MT',
       accent: 'border-blue-300/15 bg-blue-300/10 text-blue-200',
-      value: monthlyTotals.mejaQris,
+      value: monthlyTotals.mejaTransfer,
       isOverall: false,
     },
     {
@@ -151,10 +151,10 @@ const FinanceComponent = () => {
       isOverall: false,
     },
     {
-      label: 'Produk · QRIS',
-      code: 'PQ',
+      label: 'Produk · Transfer',
+      code: 'PT',
       accent: 'border-sky-300/15 bg-sky-300/10 text-sky-200',
-      value: monthlyTotals.produkQris,
+      value: monthlyTotals.produkTransfer,
       isOverall: false,
     },
     {
@@ -304,10 +304,10 @@ const FinanceComponent = () => {
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="py-2 text-sm text-gray-400">
-                    Meja (QRIS)
+                    Meja (Transfer)
                   </span>
                   <span className="py-2 text-sm font-medium text-gray-200">
-                    {formatCurrency(data.meja.qris)}
+                    {formatCurrency(data.meja.transfer)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
@@ -320,10 +320,10 @@ const FinanceComponent = () => {
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="py-2 text-sm text-gray-400">
-                    Produk (QRIS)
+                    Produk (Transfer)
                   </span>
                   <span className="py-2 text-sm font-medium text-gray-200">
-                    {formatCurrency(data.produk.qris)}
+                    {formatCurrency(data.produk.transfer)}
                   </span>
                 </div>
               </div>

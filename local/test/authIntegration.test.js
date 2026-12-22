@@ -937,7 +937,7 @@ test(
             "content-type": "application/json",
           },
           body: JSON.stringify({
-            paymentType: "qris",
+            paymentType: "transfer",
             customerName: "Paid customer",
           }),
         }
@@ -946,7 +946,7 @@ test(
       const paymentBody = await paymentResponse.json();
       assert.equal(paymentBody.data.paymentStatus, "paid");
       assert.equal(paymentBody.data.payments.length, 1);
-      assert.equal(paymentBody.data.payments[0].paymentType, "qris");
+      assert.equal(paymentBody.data.payments[0].paymentType, "transfer");
       assert.equal(paymentBody.data.payments[0].amount, 5000);
       const retriedPayment = await originalFetch(
         `${localAuthUrl}/transactions/${paymentTestTransactionId}/payment`,
@@ -957,7 +957,7 @@ test(
             "content-type": "application/json",
           },
           body: JSON.stringify({
-            paymentType: "qris",
+            paymentType: "transfer",
             customerName: "Paid customer",
           }),
         }
@@ -975,7 +975,7 @@ test(
           body: JSON.stringify({
             payments: [
               { paymentType: "tunai", amount: 2000 },
-              { paymentType: "qris", amount: 3000 },
+              { paymentType: "transfer", amount: 3000 },
             ],
           }),
         }
@@ -991,7 +991,7 @@ test(
         ]),
         [
           ["tunai", 2000],
-          ["qris", 3000],
+          ["transfer", 3000],
         ]
       );
       const paymentEvents = await pool.query(
@@ -1011,7 +1011,7 @@ test(
       );
       assert.equal(
         paymentEvents.rows[1].payload.payload.transaction.payments[0].paymentType,
-        "qris"
+        "transfer"
       );
       const splitEvents = await pool.query(
         `SELECT aggregate_version, payload

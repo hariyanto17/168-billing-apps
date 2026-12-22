@@ -15,7 +15,7 @@ interface TransactionPayload extends JsonRecord {
   startTime: string;
   endTime: string;
   durationSeconds: number;
-  paymentType: "tunai" | "qris" | "bb";
+  paymentType: "tunai" | "transfer" | "bb";
   paymentOption: "now" | "later";
   paymentStatus: "unpaid" | "partial" | "paid";
   pricingType: "hourly" | "promo";
@@ -54,7 +54,7 @@ interface ProductSaleItemPayload extends JsonRecord {
 
 interface ProductSalePaymentPayload extends JsonRecord {
   id: string;
-  paymentType: "tunai" | "qris";
+  paymentType: "tunai" | "transfer";
   amount: number;
   createdAt: string;
 }
@@ -103,7 +103,7 @@ export class SyncError extends Error {
 
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const paymentTypes = new Set(["tunai", "qris", "bb"]);
+const paymentTypes = new Set(["tunai", "transfer", "bb"]);
 const paymentOptions = new Set(["now", "later"]);
 const paymentStatuses = new Set(["unpaid", "partial", "paid"]);
 const pricingTypes = new Set(["hourly", "promo"]);
@@ -402,7 +402,7 @@ const validateProductSaleEvent = (value: unknown): IncomingProductSaleEvent => {
       typeof payment.id !== "string" ||
       !uuidPattern.test(payment.id) ||
       paymentIds.has(payment.id) ||
-      (payment.paymentType !== "tunai" && payment.paymentType !== "qris") ||
+      (payment.paymentType !== "tunai" && payment.paymentType !== "transfer") ||
       !isFiniteNonNegative(payment.amount) ||
       payment.amount <= 0 ||
       !isValidDate(payment.createdAt)

@@ -20,7 +20,7 @@ export class ProductSaleError extends Error {
 interface ProductSaleRequest {
   saleId: string;
   items: Array<{ productId: string; quantity: number }>;
-  payments: Array<{ paymentType: "tunai" | "qris"; amountCents: number }>;
+  payments: Array<{ paymentType: "tunai" | "transfer"; amountCents: number }>;
   note?: string | null;
 }
 
@@ -81,7 +81,7 @@ const parseRequest = (input: unknown): ProductSaleRequest => {
     }
     const payment = entry as Record<string, unknown>;
     if (
-      (payment.paymentType !== "tunai" && payment.paymentType !== "qris") ||
+      (payment.paymentType !== "tunai" && payment.paymentType !== "transfer") ||
       typeof payment.amount !== "number" ||
       !Number.isFinite(payment.amount) ||
       payment.amount <= 0 ||
@@ -90,7 +90,7 @@ const parseRequest = (input: unknown): ProductSaleRequest => {
       throw new ProductSaleError("INVALID_PRODUCT_PAYMENT", "A payment is invalid.", 400);
     }
     return {
-      paymentType: payment.paymentType as "tunai" | "qris",
+      paymentType: payment.paymentType as "tunai" | "transfer",
       amountCents: Math.round(payment.amount * 100),
     };
   });

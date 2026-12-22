@@ -27,6 +27,7 @@ const expectedTables = [
 const expectedConstraints = [
   "product_inventory_movements_nonzero_delta_check",
   "product_inventory_movements_type_check",
+  "cloud_transactions_payment_type_check",
   "cloud_product_payments_type_check",
   "cloud_product_payments_amount_check",
   "cloud_sync_events_event_type_check",
@@ -165,6 +166,21 @@ test("Cloud Prisma schema tables and constraints are present", databaseTestOptio
       constraintNames.has(constraintName),
       `Missing Cloud constraint ${constraintName}`
     );
+  }
+
+  const paymentTypeChecks = await prisma.$queryRaw`
+    SELECT conname, pg_get_constraintdef(oid) AS definition
+    FROM pg_constraint
+    WHERE connamespace = ${schema.name}::regnamespace
+      AND conname IN (
+        'cloud_transactions_payment_type_check',
+        'cloud_product_payments_type_check'
+      )
+  `;
+  assert.equal(paymentTypeChecks.length, 2);
+  for (const { definition } of paymentTypeChecks) {
+    assert.match(definition, /transfer/);
+    assert.doesNotMatch(definition, /qris/);
   }
   assert.ok(
     !constraintNames.has("cloud_product_sale_items_product_id_fkey"),

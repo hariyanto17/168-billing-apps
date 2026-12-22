@@ -1,4 +1,4 @@
-export type PaymentMethodEnum = "tunai" | "qris" | "bb";
+export type PaymentMethodEnum = "tunai" | "transfer" | "bb";
 export type PaymentOptionType = "now" | "later";
 
 export interface PriceTier {

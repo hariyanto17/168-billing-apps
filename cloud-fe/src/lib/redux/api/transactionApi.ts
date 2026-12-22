@@ -15,7 +15,7 @@ interface SalesReportEnvelope {
         payments: Array<{
           id: string
           transactionId: string
-          paymentType: 'tunai' | 'qris'
+          paymentType: 'tunai' | 'transfer'
           amount: number | string
           createdAt: string
         }>
@@ -38,7 +38,7 @@ interface SalesReportEnvelope {
       payments: Array<{
         id: string
         saleId: string
-        paymentType: 'tunai' | 'qris'
+        paymentType: 'tunai' | 'transfer'
         amount: number | string
         createdAt: string
       }>

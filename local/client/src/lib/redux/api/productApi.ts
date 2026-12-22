@@ -29,7 +29,7 @@ export interface ProductSale {
   }>
   payments: Array<{
     id: string
-    paymentType: 'tunai' | 'qris'
+    paymentType: 'tunai' | 'transfer'
     amount: number
     createdAt: string
   }>
@@ -55,7 +55,7 @@ export const productApi = createApi({
       {
         saleId: string
         items: Array<{ productId: string; quantity: number }>
-        payments: Array<{ paymentType: 'tunai' | 'qris'; amount: number }>
+        payments: Array<{ paymentType: 'tunai' | 'transfer'; amount: number }>
       }
     >({
       query: (body) => ({

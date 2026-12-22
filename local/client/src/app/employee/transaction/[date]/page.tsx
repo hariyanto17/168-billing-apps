@@ -399,7 +399,7 @@ const TransactionDetailsPage = () => {
           >
             Semua
           </FilterButton>
-          {['tunai', 'qris', 'bb'].map((value) => (
+          {['tunai', 'transfer', 'bb'].map((value) => (
             <FilterButton
               key={value}
               onClick={() => setFilterPaymentType(value)}

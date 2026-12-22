@@ -45,7 +45,7 @@ test("Cloud accepts product sale snapshots when a catalog product is no longer p
         payments: [
           {
             id: "00000000-0000-4000-8000-000000000008",
-            paymentType: "qris",
+            paymentType: "transfer",
             amount: 25_000,
             createdAt: "2026-12-06T10:00:00.000Z",
           },
@@ -401,7 +401,7 @@ test("Cloud sales reports include table and product sales with payment history",
       payments: [
         {
           id: "00000000-0000-4000-8000-000000000006",
-          paymentType: "qris",
+          paymentType: "transfer",
           amount: { toNumber: () => 15 },
           createdAt: new Date("2026-12-05T11:30:00.000Z"),
         },
@@ -423,7 +423,7 @@ test("Cloud sales reports include table and product sales with payment history",
   assert.equal(transactionQuery.select.sourceUpdatedAt, true);
   assert.equal("location" in report.transactions[0], false);
   assert.equal(report.transactions[0].updatedAt, updatedAt);
-  assert.equal(report.productSales[0].payments[0].paymentType, "qris");
+  assert.equal(report.productSales[0].payments[0].paymentType, "transfer");
   assert.equal(report.summary.transactionCount, 2);
   assert.equal(report.summary.grossSales, 40);
 });

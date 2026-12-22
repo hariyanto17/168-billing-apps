@@ -12,7 +12,7 @@ const formatCurrency = (amount: number) =>
 
 export default function ProductSalesPage() {
   const [cart, setCart] = useState<Record<string, number>>({})
-  const [paymentType, setPaymentType] = useState<'tunai' | 'qris'>('tunai')
+  const [paymentType, setPaymentType] = useState<'tunai' | 'transfer'>('tunai')
   const [message, setMessage] = useState('')
   const { data, isLoading, isError, refetch } = useGetProductsQuery(undefined, {
     pollingInterval: 30_000,
@@ -189,12 +189,12 @@ export default function ProductSalesPage() {
               value={paymentType}
               onChange={(event) => {
                 const value = event.currentTarget.value
-                if (value === 'tunai' || value === 'qris') setPaymentType(value)
+                if (value === 'tunai' || value === 'transfer') setPaymentType(value)
               }}
               className="w-full rounded-lg border border-slate-600 bg-slate-800 p-3 text-white"
             >
               <option value="tunai">Tunai</option>
-              <option value="qris">QRIS</option>
+              <option value="transfer">Transfer</option>
             </select>
             <div className="mt-4 flex items-center justify-between text-lg font-bold text-white">
               <span>Total</span>

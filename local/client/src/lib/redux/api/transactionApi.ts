@@ -4,13 +4,13 @@ import { Transaction } from '@shared-types/transaction'
 import { localBaseQuery } from './localBaseQuery'
 
 export interface UpdateTransactionPaymentRequest {
-  paymentType?: 'tunai' | 'qris'
+  paymentType?: 'tunai' | 'transfer'
   customerName?: string
 }
 
 export interface SplitPaymentRequest {
   payments: {
-    paymentType: 'tunai' | 'qris'
+    paymentType: 'tunai' | 'transfer'
     amount: number
   }[]
   customerName?: string

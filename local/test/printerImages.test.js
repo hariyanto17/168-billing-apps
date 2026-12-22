@@ -15,16 +15,12 @@ const loadImage = (imagePath) =>
     });
   });
 
-test("receipt and QR images load and rasterize through escpos", async () => {
-  for (const filename of ["logo.png", "qris-cafe.png"]) {
-    const image = await loadImage(
-      path.join(__dirname, "../src/assets", filename)
-    );
-    assert.ok(image.size.width > 0);
-    assert.ok(image.size.height > 0);
-    assert.ok(image.toBitmap().data.length > 0);
-    assert.ok(image.toRaster().data.length > 0);
-  }
+test("receipt logo loads and rasterizes through escpos", async () => {
+  const image = await loadImage(path.join(__dirname, "../src/assets/logo.png"));
+  assert.ok(image.size.width > 0);
+  assert.ok(image.size.height > 0);
+  assert.ok(image.toBitmap().data.length > 0);
+  assert.ok(image.toRaster().data.length > 0);
 });
 
 test("receipt logo is cropped and printed at 40 percent scale", async () => {

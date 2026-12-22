@@ -24,12 +24,12 @@ const OpenBillCard = ({
   onSuccess: (id: string) => void
 }) => {
   const { showErrorAlert, showSuccessAlert } = useAppDispatch()
-  const [paymentMethod, setPaymentMethod] = useState<'tunai' | 'qris' | 'bb'>(
+  const [paymentMethod, setPaymentMethod] = useState<'tunai' | 'transfer' | 'bb'>(
     'tunai'
   )
   const [isSplitPayment, setIsSplitPayment] = useState(false)
   const [splitPayments, setSplitPayments] = useState<
-    { amount: string; method: 'tunai' | 'qris' | 'bb' }[]
+    { amount: string; method: 'tunai' | 'transfer' | 'bb' }[]
   >([{ amount: '', method: 'tunai' }])
   const [customerName, setCustomerName] = useState(
     transaction.customerName || ''
@@ -95,7 +95,7 @@ const OpenBillCard = ({
           id: transaction.id,
           data: {
             payments: validPayments.map((p) => ({
-              paymentType: p.method as 'tunai' | 'qris',
+              paymentType: p.method as 'tunai' | 'transfer',
               amount: Number(p.amount),
             })),
             customerName: customerName,
@@ -111,7 +111,7 @@ const OpenBillCard = ({
     }
 
     if (paymentMethod === 'bb') {
-      showErrorAlert('Pilih Tunai atau QRIS untuk memproses pembayaran')
+      showErrorAlert('Pilih Tunai atau Transfer untuk memproses pembayaran')
       return
     }
 

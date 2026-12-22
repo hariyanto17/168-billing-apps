@@ -19,10 +19,10 @@ const PaymentOption = ({
           <span className="text-xs font-semibold">Tunai</span>
         </div>
         <div
-          className={`border-accent-silver text-accent-silver cursor-pointer rounded-xl border px-2 py-1 ${paymentType === 'qris' ? 'bg-purple-500 text-white' : ''}`}
-          onClick={() => setPaymentType('qris')}
+          className={`border-accent-silver text-accent-silver cursor-pointer rounded-xl border px-2 py-1 ${paymentType === 'transfer' ? 'bg-purple-500 text-white' : ''}`}
+          onClick={() => setPaymentType('transfer')}
         >
-          <span className="text-xs font-semibold">QRIS</span>
+          <span className="text-xs font-semibold">Transfer</span>
         </div>
       </div>
     </>

@@ -170,7 +170,7 @@ const getPaymentSnapshot = (relay: RelayRecord) => ({
 });
 
 const isPaymentType = (value: unknown): value is PaymentType =>
-  value === "tunai" || value === "qris" || value === "bb";
+  value === "tunai" || value === "transfer" || value === "bb";
 
 const isPaymentOption = (value: unknown): value is PaymentOption =>
   value === "now" || value === "later";
@@ -351,7 +351,7 @@ export const activateBillingSession = async (
       : null;
     const isPaidNow =
       relay.paymentOption === "now" &&
-      (relay.paymentType === "tunai" || relay.paymentType === "qris");
+      (relay.paymentType === "tunai" || relay.paymentType === "transfer");
     if (relay.paymentOption === "now" && prepaidSeconds === null) {
       throw new Error("Pay-now billing requires a fixed session duration.");
     }
@@ -611,7 +611,7 @@ export const completeBillingSession = async (
     const isPaid =
       session.payment_option === "now" &&
       (session.payment_type === "tunai" ||
-        session.payment_type === "qris");
+        session.payment_type === "transfer");
     const relayForState: RelayRecord = {
       ...relay,
       tableId: session.table_id,

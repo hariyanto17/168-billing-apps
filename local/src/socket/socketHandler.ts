@@ -143,7 +143,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       on &&
       data.paymentOption === "now" &&
       data.paymentType !== "tunai" &&
-      data.paymentType !== "qris"
+      data.paymentType !== "transfer"
     ) {
       requestingSocket?.emit("relay_error", {
         tableId,

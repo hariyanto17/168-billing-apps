@@ -5,7 +5,7 @@ const { buildBillingReceipt } = require("../dist/local/src/services/billingRecei
 
 const receiptInput = {
   cashierName: "Cashier",
-  paymentType: "qris",
+  paymentType: "transfer",
   customerName: "Customer",
   relayNumber: 2,
   startTime: new Date("2025-01-01T04:00:00.000Z"),
@@ -19,7 +19,7 @@ const receiptInput = {
 test("builds a pay-now receipt using the selected fixed duration", () => {
   assert.deepEqual(buildBillingReceipt(receiptInput), {
     cashierName: "Cashier",
-    paymentType: "qris",
+    paymentType: "transfer",
     customerName: "Customer",
     peiceHour: 12000,
     runningTimeSeconds: 3600,

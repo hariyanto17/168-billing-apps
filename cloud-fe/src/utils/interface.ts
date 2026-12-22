@@ -13,7 +13,7 @@ export interface ApiResponseError {
 
 export type ApiResponse<T, M = null> = ApiResponseSuccess<T, M> | ApiResponseError;
 
-export type PaymentMethodEnum = "tunai" | "qris" | "bb";
+export type PaymentMethodEnum = "tunai" | "transfer" | "bb";
 export type PaymentOptionType = "now" | "later";
 
 import { PricingTier } from '@shared-types/pricingTier'
@@ -62,7 +62,7 @@ export interface ActiveSession {
 
 export interface PaymentData {
   customerName: string
-  paymentType: 'tunai' | 'qris'
+  paymentType: 'tunai' | 'transfer'
   createBy: string
   totalAmount: number
   tableNumber: number

@@ -453,17 +453,7 @@ export const printerCafeService = (orderData: CafeOrderData) => {
           console.log('[Printer] ✅ Print complete, paper cut');
         };
 
-        if (orderData.paymentType === "qris") {
-          const qrisImagePath = path.resolve("src/assets/qris-cafe.png");
-          escpos.Image.load(qrisImagePath, (qrisImage: any) => {
-            printer!.align("CT");
-            printer!.image(qrisImage, "D24");
-            printer!.feed(1);
-            printFooter();
-          });
-        } else {
-          printFooter();
-        }
+        printFooter();
       });
     });
   } catch (error) {

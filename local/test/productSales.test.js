@@ -86,7 +86,7 @@ test("Local product sales atomically decrement stock and queue an offline sync e
   const result = await createLocalProductSale(principal, {
     saleId,
     items: [{ productId, quantity: 2 }],
-    payments: [{ paymentType: "qris", amount: 25_000 }],
+    payments: [{ paymentType: "transfer", amount: 25_000 }],
   });
 
   assert.equal(result.sale.totalAmount, 25_000);
@@ -120,7 +120,7 @@ test("replayed product sales are marked as existing", async (t) => {
   const result = await createLocalProductSale(principal, {
     saleId,
     items: [{ productId, quantity: 2 }],
-    payments: [{ paymentType: "qris", amount: 25_000 }],
+    payments: [{ paymentType: "transfer", amount: 25_000 }],
   });
 
   assert.equal(result.created, false);

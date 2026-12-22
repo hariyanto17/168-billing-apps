@@ -181,8 +181,8 @@ const sendMutationError = (response: Response, error: unknown): void => {
   sendQueryError(response, error);
 };
 
-const isPaymentMethod = (value: unknown): value is "tunai" | "qris" =>
-  value === "tunai" || value === "qris";
+const isPaymentMethod = (value: unknown): value is "tunai" | "transfer" =>
+  value === "tunai" || value === "transfer";
 
 const parseCustomerName = (value: unknown): string | undefined => {
   if (value === undefined) return undefined;
@@ -241,15 +241,15 @@ const runPaymentMutation = async (
   }
 
   const customerName = parseCustomerName(request.body?.customerName);
-  let paymentType: "tunai" | "qris" | undefined;
-  let splitPayments: Array<{ paymentType: "tunai" | "qris"; amount: number }> = [];
+  let paymentType: "tunai" | "transfer" | undefined;
+  let splitPayments: Array<{ paymentType: "tunai" | "transfer"; amount: number }> = [];
   if (mode === "single") {
     const suppliedPaymentType = request.body?.paymentType;
     if (suppliedPaymentType !== undefined) {
       if (!isPaymentMethod(suppliedPaymentType)) {
         throw new TransactionRouteError(
           "INVALID_PAYMENT_TYPE",
-          "Payment type must be tunai or qris.",
+          "Payment type must be tunai or transfer.",
           400
         );
       }
@@ -279,13 +279,13 @@ const runPaymentMutation = async (
       ) {
         throw new TransactionRouteError(
           "INVALID_SPLIT_PAYMENT",
-          "Each split payment must use tunai or qris.",
+          "Each split payment must use tunai or transfer.",
           400
         );
       }
       const item = value as Record<string, unknown>;
       return {
-        paymentType: item.paymentType as "tunai" | "qris",
+        paymentType: item.paymentType as "tunai" | "transfer",
         amount: parsePaymentAmount(item.amount),
       };
     });

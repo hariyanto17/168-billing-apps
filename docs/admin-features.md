@@ -57,11 +57,11 @@ konfigurasi meja, tema antarmuka, dan komponen pemilih tanggal.
   mencakup satu bulan kalender penuh.
 - Permintaan laporan hanya mengambil rentang bulan yang dipilih; ringkasan
   kategori dan daftar pemasukan harian mengikuti rentang tersebut.
-- Ringkasan bulanan selalu menampilkan lima nilai: Meja Tunai, Meja QRIS,
-  Produk Tunai, Produk QRIS, dan total keseluruhan.
+- Ringkasan bulanan selalu menampilkan lima nilai: Meja Tunai, Meja Transfer,
+  Produk Tunai, Produk Transfer, dan total keseluruhan.
 - Laporan keuangan menggabungkan lokasi `ps` sebagai **Produk** dan lokasi
   lainnya sebagai **Meja**.
-- Pemasukan hanya menghitung pembayaran **Tunai** dan **QRIS**; kategori
+- Pemasukan hanya menghitung pembayaran **Tunai** dan **Transfer**; kategori
   pembayaran lain tidak ditambahkan ke total tersebut.
 - Halaman analisis menampilkan kategori **Meja** dan **Produk**, serta satu
   grafik **Meja Paling Laris**. Data transaksi tetap menjadi sumber grafik.
@@ -76,13 +76,13 @@ konfigurasi meja, tema antarmuka, dan komponen pemilih tanggal.
   admin yang mengubahnya.
 - Local menyinkronkan katalog dan pergerakan stok dari Cloud. Kasir mencatat
   penjualan terpisah dari transaksi sewa meja, dengan snapshot nama/harga,
-  jumlah, total, kasir, dan pembayaran Tunai/QRIS.
+  jumlah, total, kasir, dan pembayaran Tunai/Transfer.
 - Penjualan produk tetap dapat dilakukan ketika Cloud offline. Local menolak
   penjualan yang melebihi stok lokal, menyimpan transaksi dan pergerakan stok
   secara atomik, lalu memasukkan event ke outbox untuk dikirim saat koneksi
   pulih.
 - Laporan Cloud dan Local menggabungkan hasil penjualan produk ke pemasukan
-  Produk Tunai/QRIS tanpa mengubah transaksi sewa meja. Riwayat dan detail
+  Produk Tunai/Transfer tanpa mengubah transaksi sewa meja. Riwayat dan detail
   transaksi produk menampilkan item yang dijual, bukan meja.
 - Jika stok Cloud disesuaikan ketika Local offline, penjualan Local yang belum
   tersinkron dapat menyebabkan saldo stok hasil rekonsiliasi berbeda atau
