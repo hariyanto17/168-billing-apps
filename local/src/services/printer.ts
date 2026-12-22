@@ -248,10 +248,10 @@ export const printerService = async ({
       .feed(1)
       .text("Terima kasih telah bermain")
       .text("Selamat datang kembali")
-      .feed(12)
       .marginLeft(0);
 
     resetPrinter(activePrinter);
+    activePrinter.cut(false, 6);
     await closePrinter(activePrinter);
     console.log("[Printer] Billing receipt sent to printer.");
   } catch (error) {
@@ -322,10 +322,10 @@ export const printerProductSaleService = async (
       .feed(1)
       .text("Terima kasih")
       .text("Selamat datang kembali")
-      .feed(12)
       .marginLeft(0);
 
     resetPrinter(activePrinter);
+    activePrinter.cut(false, 6);
     await closePrinter(activePrinter);
     console.log("[Printer] Product sale receipt sent to printer.");
   } catch (error) {
@@ -445,9 +445,9 @@ export const printerCafeService = (orderData: CafeOrderData) => {
             .feed(1)
             .text("Terima kasih")
             .text("Selamat datang kembali")
-            .feed(12)
             .marginLeft(0);
           resetPrinter(printer!);
+          printer!.cut(false, 6);
           printer!
             .close();
           console.log('[Printer] ✅ Print complete, paper cut');

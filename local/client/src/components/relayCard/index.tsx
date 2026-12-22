@@ -53,7 +53,12 @@ const RelayCard = ({
       setRunningTimeSeconds(Math.floor((data.running || 0) / 1000))
       setHourlyRate(data.hourlyRate || 0)
       setCurrentPayment(data.currentPayment || 0)
-      setPaymentOption(data.paymentOption || 'now')
+      if (data.on) {
+        setPaymentOption(data.paymentOption || 'now')
+        setShowPaymentForm(false)
+      } else if (!showPaymentForm) {
+        setPaymentOption(data.paymentOption || 'now')
+      }
     }
 
     const handleInitialState = (
@@ -79,7 +84,7 @@ const RelayCard = ({
       socket.off('initial_state', handleInitialState)
       socket.off('relay_error', handleRelayError)
     }
-  }, [socket, id, showErrorAlert])
+  }, [socket, id, showErrorAlert, showPaymentForm])
 
   // Request a full snapshot on each connection or reconnect.
   useEffect(() => {
@@ -148,7 +153,6 @@ const RelayCard = ({
     const durationInMs =
       selectedDuration === 'open' ? Infinity : selectedDuration * 3600 * 1000
 
-    setShowPaymentForm(false)
     emitSocketEvent(true, durationInMs)
   }
 

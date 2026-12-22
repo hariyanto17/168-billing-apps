@@ -31,6 +31,7 @@ interface SalesReportEnvelope {
         id: string
         productId: string
         productName: string
+        categoryName?: string
         quantity: number
         unitPrice: number | string
         lineTotal: number | string
@@ -143,6 +144,7 @@ const transformTransactions = (
         items: sale.items.map((item) => ({
           productId: item.productId,
           productName: item.productName,
+          categoryName: item.categoryName,
           quantity: item.quantity,
           unitPrice: Number(item.unitPrice),
           lineTotal: Number(item.lineTotal),

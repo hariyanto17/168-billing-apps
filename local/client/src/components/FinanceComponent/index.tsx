@@ -4,6 +4,7 @@ import { useGetTransactionsQuery } from '@/lib/redux/api/transactionApi'
 import { useGetProductSalesQuery } from '@/lib/redux/api/productApi'
 import { RootState } from '@/lib/redux/store'
 import { toYYYYMMDD } from '@/utils/toYYYYMMDD'
+import { allocateProductPayment } from '@shared-utils/finance'
 import DateTimePicker from '@/components/ui/DateTimePicker'
 import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
@@ -62,6 +63,7 @@ const FinanceComponent = () => {
       string,
       {
         meja: { tunai: number; transfer: number }
+        alcohol: { tunai: number; transfer: number }
         produk: { tunai: number; transfer: number }
         total: number
       }
@@ -70,6 +72,8 @@ const FinanceComponent = () => {
     const totals = {
       mejaTunai: 0,
       mejaTransfer: 0,
+      alcoholTunai: 0,
+      alcoholTransfer: 0,
       produkTunai: 0,
       produkTransfer: 0,
       grandTotal: 0,
@@ -81,6 +85,7 @@ const FinanceComponent = () => {
       )
       aggregatedData[dateString] = {
         meja: { tunai: 0, transfer: 0 },
+        alcohol: { tunai: 0, transfer: 0 },
         produk: { tunai: 0, transfer: 0 },
         total: 0,
       }
@@ -108,9 +113,19 @@ const FinanceComponent = () => {
           if (paymentType !== 'tunai' && paymentType !== 'transfer') continue
 
           if (tx.transactionKind === 'product') {
-            daily.produk[paymentType] += payment.amount
-            if (paymentType === 'tunai') totals.produkTunai += payment.amount
-            else totals.produkTransfer += payment.amount
+            const categoryAmounts = allocateProductPayment(
+              payment.amount,
+              tx.items ?? []
+            )
+            daily.alcohol[paymentType] += categoryAmounts.alcohol
+            daily.produk[paymentType] += categoryAmounts.produk
+            if (paymentType === 'tunai') {
+              totals.alcoholTunai += categoryAmounts.alcohol
+              totals.produkTunai += categoryAmounts.produk
+            } else {
+              totals.alcoholTransfer += categoryAmounts.alcohol
+              totals.produkTransfer += categoryAmounts.produk
+            }
           } else {
             daily.meja[paymentType] += payment.amount
             if (paymentType === 'tunai') totals.mejaTunai += payment.amount
@@ -131,9 +146,16 @@ const FinanceComponent = () => {
         if (!daily) return
         for (const payment of sale.payments) {
           if (payment.paymentType !== 'tunai' && payment.paymentType !== 'transfer') continue
-          daily.produk[payment.paymentType] += payment.amount
-          if (payment.paymentType === 'tunai') totals.produkTunai += payment.amount
-          else totals.produkTransfer += payment.amount
+          const categoryAmounts = allocateProductPayment(payment.amount, sale.items)
+          daily.alcohol[payment.paymentType] += categoryAmounts.alcohol
+          daily.produk[payment.paymentType] += categoryAmounts.produk
+          if (payment.paymentType === 'tunai') {
+            totals.alcoholTunai += categoryAmounts.alcohol
+            totals.produkTunai += categoryAmounts.produk
+          } else {
+            totals.alcoholTransfer += categoryAmounts.alcohol
+            totals.produkTransfer += categoryAmounts.produk
+          }
           daily.total += payment.amount
           totals.grandTotal += payment.amount
         }
@@ -178,6 +200,20 @@ const FinanceComponent = () => {
       code: 'MT',
       accent: 'border-blue-300/15 bg-blue-300/10 text-blue-200',
       value: monthlyTotals.mejaTransfer,
+      isOverall: false,
+    },
+    {
+      label: 'Alcohol · Tunai',
+      code: 'AT',
+      accent: 'border-emerald-300/15 bg-emerald-300/10 text-emerald-200',
+      value: monthlyTotals.alcoholTunai,
+      isOverall: false,
+    },
+    {
+      label: 'Alcohol · Transfer',
+      code: 'AT',
+      accent: 'border-teal-300/15 bg-teal-300/10 text-teal-200',
+      value: monthlyTotals.alcoholTransfer,
       isOverall: false,
     },
     {
@@ -230,7 +266,7 @@ const FinanceComponent = () => {
           />
         </div>
       </header>
-      <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {incomeSummary.map(({ label, value, code, accent, isOverall }) => (
           <article
             key={label}
@@ -345,6 +381,22 @@ const FinanceComponent = () => {
                   </span>
                   <span className="py-2 text-sm font-medium text-gray-200">
                     {formatCurrency(data.meja.transfer)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="py-2 text-sm text-gray-400">
+                    Alcohol (Tunai)
+                  </span>
+                  <span className="py-2 text-sm font-medium text-gray-200">
+                    {formatCurrency(data.alcohol.tunai)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="py-2 text-sm text-gray-400">
+                    Alcohol (Transfer)
+                  </span>
+                  <span className="py-2 text-sm font-medium text-gray-200">
+                    {formatCurrency(data.alcohol.transfer)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">

@@ -37,6 +37,7 @@ export interface Transaction {
         quantity: number;
         unitPrice: number;
         lineTotal: number;
+        categoryName?: string;
     }>;
 }
 

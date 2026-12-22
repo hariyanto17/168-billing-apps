@@ -863,6 +863,25 @@ export const getCloudSalesReport = async (
     },
     orderBy: [{ sourceCreatedAt: "desc" }, { id: "desc" }],
   });
+  const productIds = [
+    ...new Set(
+      productRows.flatMap((sale) => sale.items.map((item) => item.productId))
+    ),
+  ];
+  const productCategories = productIds.length
+    ? await prisma.product.findMany({
+        where: { id: { in: productIds } },
+        select: {
+          id: true,
+          category: { select: { name: true } },
+        },
+      })
+    : [];
+  const productCategoryNames = new Map<string, string>(
+    productCategories.map(
+      (product) => [product.id, product.category.name] as const
+    )
+  );
   let grossSalesCents = 0;
   let openBillCount = 0;
   let openBillAmountCents = 0;
@@ -923,6 +942,7 @@ export const getCloudSalesReport = async (
         id: item.id,
         productId: item.productId,
         productName: item.productName,
+        categoryName: productCategoryNames.get(item.productId),
         quantity: item.quantity,
         unitPrice: item.unitPrice.toNumber(),
         lineTotal: item.lineTotal.toNumber(),

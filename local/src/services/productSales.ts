@@ -126,6 +126,7 @@ const serializeSale = <
       quantity: number;
       unitPrice: Prisma.Decimal;
       lineTotal: Prisma.Decimal;
+      categoryName?: string;
     }>;
     payments: Array<{
       id: string;
@@ -138,9 +139,13 @@ const serializeSale = <
   ...sale,
   totalAmount: sale.totalAmount.toNumber(),
   items: sale.items.map((item) => ({
-    ...item,
+    id: item.id,
+    productId: item.productId,
+    productName: item.productName,
+    quantity: item.quantity,
     unitPrice: item.unitPrice.toNumber(),
     lineTotal: item.lineTotal.toNumber(),
+    ...(item.categoryName ? { categoryName: item.categoryName } : {}),
   })),
   payments: sale.payments.map((payment) => ({
     ...payment,
@@ -370,10 +375,24 @@ export const getLocalProductSales = async (
       },
     },
     include: {
-      items: true,
+      items: {
+        include: {
+          product: {
+            select: { category: { select: { name: true } } },
+          },
+        },
+      },
       payments: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
     },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
   });
-  return sales.map(serializeSale);
+  return sales.map((sale) =>
+    serializeSale({
+      ...sale,
+      items: sale.items.map((item) => ({
+        ...item,
+        categoryName: item.product.category.name,
+      })),
+    })
+  );
 };

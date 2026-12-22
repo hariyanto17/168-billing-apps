@@ -346,6 +346,10 @@ test("Cloud sales reports include table and product sales with payment history",
     prisma.cloudProductSale,
     "findMany"
   );
+  const productMethod = Object.getOwnPropertyDescriptor(
+    prisma.product,
+    "findMany"
+  );
   prisma.cloudInstallation.findUnique = async () => ({
     installationId: "00000000-0000-4000-8000-000000000001",
   });
@@ -408,10 +412,17 @@ test("Cloud sales reports include table and product sales with payment history",
       ],
     },
   ];
+  prisma.product.findMany = async () => [
+    {
+      id: "00000000-0000-4000-8000-000000000005",
+      category: { name: "Alcohol" },
+    },
+  ];
   t.after(() => {
     Object.defineProperty(prisma.cloudInstallation, "findUnique", installationMethod);
     Object.defineProperty(prisma.cloudTransaction, "findMany", transactionMethod);
     Object.defineProperty(prisma.cloudProductSale, "findMany", productSaleMethod);
+    Object.defineProperty(prisma.product, "findMany", productMethod);
   });
 
   const report = await getCloudSalesReport(
@@ -424,6 +435,7 @@ test("Cloud sales reports include table and product sales with payment history",
   assert.equal("location" in report.transactions[0], false);
   assert.equal(report.transactions[0].updatedAt, updatedAt);
   assert.equal(report.productSales[0].payments[0].paymentType, "transfer");
+  assert.equal(report.productSales[0].items[0].categoryName, "Alcohol");
   assert.equal(report.summary.transactionCount, 2);
   assert.equal(report.summary.grossSales, 40);
 });

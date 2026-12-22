@@ -77,7 +77,9 @@ const sendError = (response: Response, error: unknown, fallback: string): void =
       ? error
       : new AuthError("AUTH_UNAVAILABLE", fallback, 503);
   if (!(error instanceof AuthError)) {
-    console.error(`[Auth] Request failed (${error instanceof Error ? error.name : "unknown"}).`);
+    console.error(
+      `[Auth] Request failed (${error instanceof Error ? `${error.name}: ${error.message}` : "unknown"}).`
+    );
   }
   response.status(authError.httpStatus).json({
     status: "error",

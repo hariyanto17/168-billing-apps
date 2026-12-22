@@ -23,6 +23,7 @@ export interface ProductSale {
     id: string
     productId: string
     productName: string
+    categoryName?: string
     quantity: number
     unitPrice: number
     lineTotal: number

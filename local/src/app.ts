@@ -49,6 +49,7 @@ import { createSleepPreventionController } from "./services/sleepPrevention";
 import { getRelayState } from "./services/relayState";
 
 const sleepPrevention = createSleepPreventionController();
+const BILLING_RECOVERY_RETRY_MS = 5000;
 
 // ===== INITIALIZE APP =====
 const app = express();
@@ -189,7 +190,6 @@ const io = new Server(httpServer, {
   // Load state dari file saat startup (setelah serial port terbuka)
   await loadStateFromFile(broadcast, io);
   await restoreBillingSessionLinks();
-  await recoverBillingSessions(broadcast, io);
 
   // ===== SETUP BROADCAST LOOP =====
   // Broadcast setiap X interval jika ada relay yang aktif
@@ -199,14 +199,40 @@ const io = new Server(httpServer, {
   }, BROADCAST_INTERVAL);
 
   // ===== START SERVER =====
+  let billingRecoveryInProgress = false;
+  let billingRecoveryComplete = false;
+  let billingRecoveryTimer: NodeJS.Timeout | null = null;
+  const recoverBillingSessionsWhenReady = async (): Promise<void> => {
+    if (billingRecoveryInProgress || billingRecoveryComplete) return;
+    billingRecoveryInProgress = true;
+    try {
+      await recoverBillingSessions(broadcast, io);
+      billingRecoveryComplete = true;
+      console.info("[Recovery] Billing session recovery completed.");
+    } catch (error) {
+      console.error(
+        "[Recovery] Billing session recovery deferred; retrying while hardware reconnects:",
+        error
+      );
+      billingRecoveryTimer = setTimeout(
+        () => void recoverBillingSessionsWhenReady(),
+        BILLING_RECOVERY_RETRY_MS
+      );
+    } finally {
+      billingRecoveryInProgress = false;
+    }
+  };
+
   httpServer.listen(Number(SERVER_PORT), SERVER_HOST, () => {
     console.log(`\n✅ Local backend is running on http://${SERVER_HOST}:${SERVER_PORT}\n`);
+    void recoverBillingSessionsWhenReady();
   });
 
   // ===== GRACEFUL SHUTDOWN =====
   const shutdown = async () => {
     console.log("\n=> Server shutting down...");
     clearInterval(authorizationSyncTimer);
+    if (billingRecoveryTimer) clearTimeout(billingRecoveryTimer);
     stopSyncWorker();
     sleepPrevention.stop();
     saveStateToFile();

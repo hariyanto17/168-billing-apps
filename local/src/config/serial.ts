@@ -11,6 +11,7 @@ type PendingResponse = {
 
 const STARTUP_GRACE_MS = 2500;
 const RESPONSE_TIMEOUT_MS = 1500;
+const HANDSHAKE_TIMEOUT_MS = 5000;
 const MAX_RECONNECT_DELAY_MS = 30000;
 const MAX_RESPONSE_LENGTH = 256;
 
@@ -233,7 +234,7 @@ const openAndHandshake = (path: string): Promise<SerialPort | null> =>
           return;
         }
 
-        void exchange(activePort, "PING", RESPONSE_TIMEOUT_MS, false)
+        void exchange(activePort, "PING", HANDSHAKE_TIMEOUT_MS, false)
           .then((response) => {
             if (response !== "PONG") {
               throw new Error(`Unexpected Arduino PING response: ${response}`);

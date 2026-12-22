@@ -35,6 +35,9 @@ import {
   verifyLocalSession,
 } from "../services/authService";
 
+const getErrorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
 const getSocketPrincipal = async (socket: Socket): Promise<LocalPrincipal> => {
   const cookieHeader = socket.handshake.headers.cookie || "";
   const tokenCookie = cookieHeader
@@ -369,8 +372,11 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
 
       // 5. Broadcast perubahan status ke semua client
       broadcastFn();
-    } catch (err: any) {
-      logger.error("!!! Error in 'control_relay' handler:", err.message || err);
+    } catch (err: unknown) {
+      const detail = getErrorMessage(err);
+      logger.error(
+        `[Relay] control_relay failed: relay=${relay}, table=${tableId}, action=${on ? "ON" : "OFF"}, error=${detail}`
+      );
 
       // Cleanup: Clear timer yang mungkin sudah di-set
       clearRelayTimer(tableId);
@@ -379,7 +385,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
         try {
           await cancelBillingSession(
             preparedSession,
-            err.message || "Relay failed to start."
+            detail || "Relay failed to start."
           );
         } catch (cancelError) {
           logger.error("[Database] Failed to cancel pending billing session:", cancelError);
@@ -431,7 +437,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
       } else if (!on && hardwareSuccess) {
         saveStateToFile();
         broadcastFn();
-      } else if (!on && err.message?.includes("Hardware command failed")) {
+      } else if (!on && detail.includes("Hardware command failed")) {
         logger.warn(
           `[Recovery] Retrying shutdown for relay ${tableId} after command failure.`
         );
@@ -460,7 +466,7 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
         }
         saveStateToFile();
         broadcastFn();
-      } else if (err.message?.includes('Hardware command failed')) {
+      } else if (detail.includes("Hardware command failed")) {
         // Jika hardware error, coba sync state dengan hardware actual
         logger.warn(`[Recovery] Hardware command failed for relay ${tableId}, attempting state recovery...`);
         try {
@@ -480,7 +486,8 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
 
       requestingSocket?.emit("relay_error", {
         tableId,
-        error: "Gagal mengontrol relay. Pastikan Arduino siap dan coba lagi.",
+        relay,
+        error: `Relay ${relay} gagal ${on ? "ON" : "OFF"}: ${detail}`,
       });
     }
   };
@@ -557,10 +564,14 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
         }
         await controlRelay({ ...data, cashierName: principal.name }, socket);
       }).catch((error) => {
-        logger.error("[Socket] Relay authorization or control failed:", error);
+        const detail = getErrorMessage(error);
+        logger.error(
+          `[Relay] control_relay authorization/control failed: relay=${data.relay}, table=${data.tableId}, action=${data.on ? "ON" : "OFF"}, error=${detail}`
+        );
         socket.emit("relay_error", {
           tableId: data.tableId,
-          error: "Relay control could not be completed.",
+          relay: data.relay,
+          error: `Relay ${data.relay} gagal ${data.on ? "ON" : "OFF"}: ${detail}`,
         });
       });
     });
