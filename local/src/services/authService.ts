@@ -789,6 +789,7 @@ export const getAuthenticatedUser = async (principal: LocalPrincipal) => {
     isActive: user.isActive,
     installationId: principal.installationId,
     deviceId: principal.deviceId,
+    permissions: principal.permissions,
   };
 };
 

@@ -441,7 +441,7 @@ const validateProductSaleEvent = (value: unknown): IncomingProductSaleEvent => {
     value.schemaVersion !== 1 ||
     !uuidPattern.test(aggregateId) ||
     !Number.isSafeInteger(value.aggregateVersion) ||
-    Number(value.aggregateVersion) !== 1 ||
+    Number(value.aggregateVersion) <= 0 ||
     !isValidDate(value.occurredAt)
   ) {
     throw new SyncError("INVALID_EVENT", "A product sale event is invalid.", 400);
@@ -454,7 +454,7 @@ const validateProductSaleEvent = (value: unknown): IncomingProductSaleEvent => {
     eventType: "product_sale.completed",
     schemaVersion: 1,
     aggregateId,
-    aggregateVersion: 1,
+    aggregateVersion: Number(value.aggregateVersion),
     occurredAt: value.occurredAt,
     payload: {
       productSale: {
@@ -657,22 +657,81 @@ const persistProductSale = async (
   `;
   const existingSale = await client.cloudProductSale.findUnique({
     where: { id: sale.id },
-    select: { eventId: true },
+    include: { items: true },
   });
   if (existingSale) {
+    const latestEvent = await client.cloudSyncEvent.findFirst({
+      where: {
+        installationId: identity.installation_id,
+        aggregateId: sale.id,
+      },
+      orderBy: { aggregateVersion: "desc" },
+      select: { aggregateVersion: true },
+    });
+    if (
+      !latestEvent ||
+      BigInt(event.aggregateVersion) !== latestEvent.aggregateVersion + 1n
+    ) {
+      throw new SyncError(
+        "SYNC_SEQUENCE_CONFLICT",
+        "Product sale events must be applied in aggregate-version order.",
+        409
+      );
+    }
+
+    const existingItems = existingSale.items
+      .map((item) => ({
+        id: item.id,
+        productId: item.productId,
+        productName: item.productName,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice.toNumber(),
+        lineTotal: item.lineTotal.toNumber(),
+      }))
+      .sort((left, right) => left.id.localeCompare(right.id));
+    const incomingItems = sale.items
+      .map((item) => ({
+        id: item.id,
+        productId: item.productId,
+        productName: item.productName,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        lineTotal: item.lineTotal,
+      }))
+      .sort((left, right) => left.id.localeCompare(right.id));
+    if (
+      existingSale.installationId !== identity.installation_id ||
+      existingSale.cashierGlobalId !== sale.cashierGlobalId ||
+      existingSale.cashierName !== sale.cashierName ||
+      Math.round(existingSale.totalAmount.toNumber() * 100) !==
+        Math.round(sale.totalAmount * 100) ||
+      existingSale.note !== sale.note ||
+      existingSale.sourceCreatedAt.getTime() !== Date.parse(sale.createdAt) ||
+      canonicalJson(existingItems) !== canonicalJson(incomingItems)
+    ) {
+      throw new SyncError(
+        "PRODUCT_SALE_CONFLICT",
+        "A product sale correction cannot change its original sale details.",
+        409
+      );
+    }
+  } else if (event.aggregateVersion !== 1) {
     throw new SyncError(
-      "PRODUCT_SALE_CONFLICT",
-      "This product sale ID is already in use.",
+      "SYNC_SEQUENCE_CONFLICT",
+      "The first product sale event must have aggregate version 1.",
       409
     );
   }
+
   const productIds = [...new Set(sale.items.map((item) => item.productId))].sort();
-  const products = await client.product.findMany({
-    where: { id: { in: productIds } },
-    select: { id: true },
-  });
+  const products = existingSale
+    ? []
+    : await client.product.findMany({
+        where: { id: { in: productIds } },
+        select: { id: true },
+      });
   const availableProductIds = new Set(products.map((product) => product.id));
-  await lockProductInventorySequence(client);
+  if (!existingSale) await lockProductInventorySequence(client);
   await client.cloudSyncEvent.create({
     data: {
       eventId: event.eventId,
@@ -688,6 +747,25 @@ const persistProductSale = async (
       payloadSha256: eventHash,
     },
   });
+  if (existingSale) {
+    await client.cloudProductSale.update({
+      where: { id: sale.id },
+      data: { eventId: event.eventId },
+    });
+    await client.cloudProductPayment.deleteMany({
+      where: { saleId: sale.id },
+    });
+    await client.cloudProductPayment.createMany({
+      data: sale.payments.map((payment) => ({
+        id: payment.id,
+        saleId: sale.id,
+        paymentType: payment.paymentType,
+        amount: payment.amount,
+        createdAt: new Date(payment.createdAt),
+      })),
+    });
+    return;
+  }
   await client.cloudProductSale.create({
     data: {
       id: sale.id,

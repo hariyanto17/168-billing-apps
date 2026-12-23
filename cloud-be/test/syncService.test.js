@@ -11,7 +11,15 @@ const {
 
 test("Cloud accepts product sale snapshots when a catalog product is no longer present", async (t) => {
   const transactionMethod = Object.getOwnPropertyDescriptor(prisma, "$transaction");
-  const writes = { events: [], sales: [], productUpdates: [], movements: [] };
+  const writes = {
+    events: [],
+    sales: [],
+    payments: [],
+    productUpdates: [],
+    movements: [],
+  };
+  const state = { events: new Map(), sale: null };
+  const decimal = (value) => ({ toNumber: () => value });
   const installationId = "00000000-0000-4000-8000-000000000001";
   const event = {
     eventId: "00000000-0000-4000-8000-000000000002",
@@ -60,12 +68,46 @@ test("Cloud accepts product sale snapshots when a catalog product is no longer p
       update: async () => ({}),
     },
     cloudSyncEvent: {
-      findUnique: async () => null,
-      create: async ({ data }) => writes.events.push(data),
+      findUnique: async ({ where }) => state.events.get(where.eventId) ?? null,
+      findFirst: async () => {
+        const latest = [...state.events.values()]
+          .filter((stored) => stored.aggregateId === event.aggregateId)
+          .sort((left, right) =>
+            left.aggregateVersion > right.aggregateVersion ? -1 : 1
+          )[0];
+        return latest ? { aggregateVersion: latest.aggregateVersion } : null;
+      },
+      create: async ({ data }) => {
+        writes.events.push(data);
+        state.events.set(data.eventId, data);
+      },
     },
     cloudProductSale: {
-      findUnique: async () => null,
-      create: async ({ data }) => writes.sales.push(data),
+      findUnique: async () => state.sale,
+      create: async ({ data }) => {
+        writes.sales.push(data);
+        state.sale = {
+          ...data,
+          totalAmount: decimal(data.totalAmount),
+          sourceCreatedAt: data.sourceCreatedAt,
+          items: data.items.create.map((item) => ({
+            ...item,
+            unitPrice: decimal(item.unitPrice),
+            lineTotal: decimal(item.lineTotal),
+          })),
+        };
+      },
+      update: async ({ data }) => {
+        state.sale = { ...state.sale, ...data };
+      },
+    },
+    cloudProductPayment: {
+      deleteMany: async () => {
+        writes.payments = [];
+      },
+      createMany: async ({ data }) => {
+        writes.payments = data;
+      },
     },
     product: {
       findMany: async () => [],
@@ -81,9 +123,29 @@ test("Cloud accepts product sale snapshots when a catalog product is no longer p
   });
 
   const result = await ingestTransactionEvents([event]);
+  const correctionEvent = {
+    ...event,
+    eventId: "00000000-0000-4000-8000-000000000009",
+    sequence: 3,
+    aggregateVersion: 2,
+    occurredAt: "2026-12-06T10:01:00.000Z",
+    payload: {
+      productSale: {
+        ...event.payload.productSale,
+        payments: [
+          {
+            ...event.payload.productSale.payments[0],
+            paymentType: "tunai",
+          },
+        ],
+      },
+    },
+  };
+  const correctionResult = await ingestTransactionEvents([correctionEvent]);
 
   assert.deepEqual(result.acknowledged, [event.eventId]);
-  assert.equal(writes.events.length, 1);
+  assert.deepEqual(correctionResult.acknowledged, [correctionEvent.eventId]);
+  assert.equal(writes.events.length, 2);
   assert.equal(writes.sales.length, 1);
   assert.equal(
     writes.sales[0].items.create[0].productName,
@@ -91,6 +153,9 @@ test("Cloud accepts product sale snapshots when a catalog product is no longer p
   );
   assert.deepEqual(writes.productUpdates, []);
   assert.deepEqual(writes.movements, []);
+  assert.equal(state.sale.eventId, correctionEvent.eventId);
+  assert.equal(writes.payments.length, 1);
+  assert.equal(writes.payments[0].paymentType, "tunai");
 });
 
 const createTransactionEvent = ({

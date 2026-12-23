@@ -56,7 +56,7 @@ export const productApi = createApi({
       {
         saleId: string
         items: Array<{ productId: string; quantity: number }>
-        payments: Array<{ paymentType: 'tunai' | 'transfer'; amount: number }>
+        payments: [{ paymentType: 'tunai' | 'transfer'; amount: number }]
       }
     >({
       query: (body) => ({
@@ -65,6 +65,17 @@ export const productApi = createApi({
         body,
       }),
       invalidatesTags: ['Products', 'ProductSales'],
+    }),
+    updateProductSalePaymentMethod: builder.mutation<
+      ApiResponse<ProductSale>,
+      { id: string; paymentType: 'tunai' }
+    >({
+      query: ({ id, paymentType }) => ({
+        url: `/product-sales/${id}/payment-method`,
+        method: 'PATCH',
+        body: { paymentType },
+      }),
+      invalidatesTags: ['ProductSales'],
     }),
     getProductSales: builder.query<
       ApiResponse<ProductSale[]>,
@@ -86,5 +97,6 @@ export const productApi = createApi({
 export const {
   useGetProductsQuery,
   useCreateProductSaleMutation,
+  useUpdateProductSalePaymentMethodMutation,
   useGetProductSalesQuery,
 } = productApi

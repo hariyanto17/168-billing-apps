@@ -70,10 +70,9 @@ const parseRequest = (input: unknown): ProductSaleRequest => {
   }
   if (
     !Array.isArray(record.payments) ||
-    record.payments.length < 1 ||
-    record.payments.length > 10
+    record.payments.length !== 1
   ) {
-    throw new ProductSaleError("INVALID_PRODUCT_PAYMENT", "A sale needs between 1 and 10 payments.", 400);
+    throw new ProductSaleError("INVALID_PRODUCT_PAYMENT", "A sale needs exactly one payment method.", 400);
   }
   const payments = record.payments.map((entry) => {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
@@ -359,6 +358,183 @@ export const createLocalProductSale = async (
     },
     { maxWait: 10_000, timeout: 30_000 }
   );
+};
+
+export const changeLocalProductSalePaymentMethod = async (
+  principal: LocalPrincipal,
+  saleId: string
+) => {
+  if (!uuidPattern.test(saleId)) {
+    throw new ProductSaleError("INVALID_PRODUCT_SALE", "Sale ID is invalid.", 400);
+  }
+  const cashierName =
+    principal.role === "employee" ? principal.name : undefined;
+
+  return prisma.$transaction(async (client) => {
+    await client.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM local_product_sales
+      WHERE id = ${saleId}::uuid
+        AND (${cashierName ?? null}::text IS NULL OR cashier_name = ${cashierName ?? null}::text)
+      FOR UPDATE
+    `;
+    const sale = await client.localProductSale.findFirst({
+      where: {
+        id: saleId,
+        ...(cashierName ? { cashierName } : {}),
+      },
+      include: { items: true, payments: true },
+    });
+    if (!sale) {
+      throw new ProductSaleError("PRODUCT_SALE_NOT_FOUND", "Product sale was not found.", 404);
+    }
+    if (sale.payments.length !== 1) {
+      throw new ProductSaleError(
+        "SPLIT_PAYMENT_NOT_SUPPORTED",
+        "Payment-method correction is unavailable for split-payment history.",
+        409
+      );
+    }
+
+    const payment = sale.payments[0];
+    if (
+      Math.round(payment.amount.toNumber() * 100) !==
+      Math.round(sale.totalAmount.toNumber() * 100)
+    ) {
+      throw new ProductSaleError(
+        "PAYMENT_TOTAL_MISMATCH",
+        "Payment records do not match the product sale total.",
+        409
+      );
+    }
+    if (payment.paymentType === "tunai") {
+      return serializeSale(sale);
+    }
+    if (payment.paymentType !== "transfer") {
+      throw new ProductSaleError(
+        "PAYMENT_METHOD_NOT_CORRECTABLE",
+        "Only transfer payments can be changed to tunai.",
+        409
+      );
+    }
+
+    await client.localProductPayment.update({
+      where: { id: payment.id },
+      data: { paymentType: "tunai" },
+    });
+    const updatedSale = await client.localProductSale.findUnique({
+      where: { id: saleId },
+      include: { items: true, payments: true },
+    });
+    if (!updatedSale) {
+      throw new ProductSaleError(
+        "PRODUCT_SALE_NOT_FOUND",
+        "Product sale was not found.",
+        404
+      );
+    }
+
+    const priorEvent = await client.transactionOutbox.findFirst({
+      where: {
+        aggregateId: saleId,
+        eventType: "product_sale.completed",
+      },
+      orderBy: { aggregateVersion: "desc" },
+      select: { aggregateVersion: true },
+    });
+    if (!priorEvent) {
+      throw new ProductSaleError(
+        "PRODUCT_SALE_SYNC_STATE_MISSING",
+        "The product sale synchronization snapshot is unavailable.",
+        409
+      );
+    }
+    const aggregateVersion = priorEvent.aggregateVersion + 1n;
+    if (!Number.isSafeInteger(Number(aggregateVersion))) {
+      throw new ProductSaleError(
+        "PRODUCT_SALE_SYNC_VERSION_INVALID",
+        "The product sale synchronization version is invalid.",
+        409
+      );
+    }
+
+    const [sequenceRow] = await client.$queryRaw<Array<{ sequence: bigint }>>`
+      SELECT nextval('local_sync_event_sequence') AS sequence
+    `;
+    const sequence = Number(sequenceRow?.sequence);
+    if (!Number.isSafeInteger(sequence) || sequence <= 0) {
+      throw new Error("Local product sale sync sequence is outside the supported range.");
+    }
+
+    const movements = await client.localProductInventoryMovement.findMany({
+      where: { referenceId: saleId, movementType: "sale" },
+      select: { id: true, productId: true },
+    });
+    const movementIds = new Map(
+      movements.map((movement) => [movement.productId, movement.id])
+    );
+    const items = updatedSale.items.map((item) => {
+      const inventoryMovementId = movementIds.get(item.productId);
+      if (!inventoryMovementId) {
+        throw new ProductSaleError(
+          "PRODUCT_SALE_SYNC_STATE_MISSING",
+          "A product sale inventory snapshot is unavailable.",
+          409
+        );
+      }
+      return {
+        id: item.id,
+        inventoryMovementId,
+        productId: item.productId,
+        productName: item.productName,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice.toNumber(),
+        lineTotal: item.lineTotal.toNumber(),
+      };
+    });
+    const occurredAt = new Date();
+    const event = {
+      eventId: randomUUID(),
+      installationId: principal.installationId,
+      deviceId: principal.deviceId,
+      sequence,
+      eventType: "product_sale.completed",
+      schemaVersion: 1,
+      aggregateId: saleId,
+      aggregateVersion: Number(aggregateVersion),
+      occurredAt: occurredAt.toISOString(),
+      payload: {
+        productSale: {
+          id: updatedSale.id,
+          cashierGlobalId: updatedSale.cashierGlobalId,
+          cashierName: updatedSale.cashierName,
+          totalAmount: updatedSale.totalAmount.toNumber(),
+          note: updatedSale.note,
+          createdAt: updatedSale.createdAt.toISOString(),
+          items,
+          payments: updatedSale.payments.map((entry) => ({
+            id: entry.id,
+            paymentType: entry.paymentType,
+            amount: entry.amount.toNumber(),
+            createdAt: entry.createdAt.toISOString(),
+          })),
+        },
+      },
+    };
+    await client.transactionOutbox.create({
+      data: {
+        eventId: event.eventId,
+        sequence: BigInt(sequence),
+        eventType: event.eventType,
+        schemaVersion: event.schemaVersion,
+        aggregateId: saleId,
+        aggregateVersion,
+        occurredAt,
+        payload: event as Prisma.InputJsonValue,
+        syncStatus: "pending",
+      },
+    });
+    return serializeSale(updatedSale);
+  });
 };
 
 export const getLocalProductSales = async (

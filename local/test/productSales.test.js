@@ -3,6 +3,7 @@ const { test } = require("node:test");
 
 const { prisma } = require("../dist/local/src/db/prisma");
 const {
+  changeLocalProductSalePaymentMethod,
   ProductSaleError,
   createLocalProductSale,
 } = require("../dist/local/src/services/productSales");
@@ -97,6 +98,98 @@ test("Local product sales atomically decrement stock and queue an offline sync e
   assert.equal(writes.outbox.length, 1);
   assert.equal(writes.outbox[0].syncStatus, "pending");
   assert.equal(writes.outbox[0].payload.eventType, "product_sale.completed");
+});
+
+test("Local product sales reject split payment methods", async (t) => {
+  const writes = mockSalePersistence(t);
+
+  await assert.rejects(
+    createLocalProductSale(principal, {
+      saleId,
+      items: [{ productId, quantity: 2 }],
+      payments: [
+        { paymentType: "tunai", amount: 10_000 },
+        { paymentType: "transfer", amount: 15_000 },
+      ],
+    }),
+    (error) =>
+      error instanceof ProductSaleError &&
+      error.code === "INVALID_PRODUCT_PAYMENT"
+  );
+  assert.deepEqual(writes, {
+    productUpdates: [],
+    movements: [],
+    outbox: [],
+  });
+});
+
+test("Local product sale payment correction keeps the amount and queues a new snapshot", async (t) => {
+  const transactionMethod = Object.getOwnPropertyDescriptor(prisma, "$transaction");
+  const paymentId = "00000000-0000-4000-8000-000000000006";
+  const movementId = "00000000-0000-4000-8000-000000000007";
+  const createdAt = new Date("2026-12-06T10:00:00.000Z");
+  const sale = {
+    id: saleId,
+    cashierGlobalId: principal.globalUserId,
+    cashierName: principal.name,
+    totalAmount: decimal(25_000),
+    note: null,
+    createdAt,
+    items: [
+      {
+        id: "00000000-0000-4000-8000-000000000008",
+        productId,
+        productName: "Air mineral",
+        quantity: 2,
+        unitPrice: decimal(12_500),
+        lineTotal: decimal(25_000),
+      },
+    ],
+    payments: [
+      {
+        id: paymentId,
+        paymentType: "transfer",
+        amount: decimal(25_000),
+        createdAt,
+      },
+    ],
+  };
+  const outbox = [];
+  prisma.$transaction = async (callback) =>
+    callback({
+      $queryRaw: async (strings) =>
+        strings.join("").includes("nextval") ? [{ sequence: 2n }] : [],
+      localProductSale: {
+        findFirst: async () => sale,
+        findUnique: async () => sale,
+      },
+      localProductPayment: {
+        update: async ({ data }) => {
+          sale.payments[0].paymentType = data.paymentType;
+        },
+      },
+      transactionOutbox: {
+        findFirst: async () => ({ aggregateVersion: 1n }),
+        create: async ({ data }) => outbox.push(data),
+      },
+      localProductInventoryMovement: {
+        findMany: async () => [{ id: movementId, productId }],
+      },
+    });
+  t.after(() => {
+    Object.defineProperty(prisma, "$transaction", transactionMethod);
+  });
+
+  const result = await changeLocalProductSalePaymentMethod(principal, saleId);
+
+  assert.equal(result.payments[0].paymentType, "tunai");
+  assert.equal(result.payments[0].amount, 25_000);
+  assert.equal(outbox.length, 1);
+  assert.equal(outbox[0].aggregateVersion, 2n);
+  assert.equal(
+    outbox[0].payload.payload.productSale.payments[0].paymentType,
+    "tunai"
+  );
 });
 
 test("replayed product sales are marked as existing", async (t) => {

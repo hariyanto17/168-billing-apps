@@ -11,16 +11,24 @@ import FilterButton from './filterButton'
 import Modal from '@/components/modal'
 import { getSafeDate } from '@shared-utils/getSafeDate'
 import { Transaction } from '@shared-types/index'
+import { useAppDispatch } from '@/hooks/useAppDispatch'
+import { useChangeTransactionPaymentMethodMutation } from '@/lib/redux/api/transactionApi'
+import { useUpdateProductSalePaymentMethodMutation } from '@/lib/redux/api/productApi'
 
 const TransactionDetailsPage = () => {
   const params = useParams()
   const router = useRouter()
   const { currentUser: user } = useSelector((state: RootState) => state.user)
+  const { showErrorAlert, showSuccessAlert } = useAppDispatch()
   const [showFilter, setShowFilter] = useState(false)
   const [filterPaymentType, setFilterPaymentType] = useState<string>('')
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [filterCreator, setFilterCreator] = useState<string>('all')
+  const [changeTablePaymentMethod, { isLoading: isChangingTablePayment }] =
+    useChangeTransactionPaymentMethodMutation()
+  const [changeProductPaymentMethod, { isLoading: isChangingProductPayment }] =
+    useUpdateProductSalePaymentMethodMutation()
 
   const date = params.date as string
   const reportRange = useMemo(() => {
@@ -117,6 +125,50 @@ const TransactionDetailsPage = () => {
       return acc
     }, {} as Record<string, number>)
   }, [filteredTransactions, filterPaymentType])
+
+  const canCorrectPaymentMethod = (transaction: Transaction) => {
+    if (!user?.permissions?.includes('transaction:resolve')) return false
+    if (transaction.transactionKind !== 'product' && transaction.paymentStatus !== 'paid') {
+      return false
+    }
+    const payments = transaction.payments ?? []
+    if (payments.length === 0) {
+      return transaction.transactionKind !== 'product' && transaction.paymentType === 'transfer'
+    }
+    return (
+      payments.length === 1 &&
+      payments[0].paymentType === 'transfer' &&
+      Math.round(payments[0].amount * 100) ===
+        Math.round(transaction.totalAmount * 100)
+    )
+  }
+
+  const handleChangePaymentMethod = async (transaction: Transaction) => {
+    if (
+      !window.confirm(
+        'Ubah metode pembayaran dari Transfer ke Tunai? Nominal transaksi tidak berubah.'
+      )
+    ) {
+      return
+    }
+    try {
+      if (transaction.transactionKind === 'product') {
+        await changeProductPaymentMethod({
+          id: transaction.id,
+          paymentType: 'tunai',
+        }).unwrap()
+      } else {
+        await changeTablePaymentMethod({
+          id: transaction.id,
+          paymentType: 'tunai',
+        }).unwrap()
+      }
+      showSuccessAlert('Metode pembayaran berhasil diubah ke Tunai')
+    } catch (error) {
+      console.error('Payment method correction failed:', error)
+      showErrorAlert('Metode pembayaran gagal diubah. Muat ulang data dan coba lagi.')
+    }
+  }
 
   // Process API response
   useEffect(() => {
@@ -324,6 +376,18 @@ const TransactionDetailsPage = () => {
                       </span>
                     )}
                   </div>
+                  {canCorrectPaymentMethod(trx) && (
+                    <button
+                      type="button"
+                      onClick={() => void handleChangePaymentMethod(trx)}
+                      disabled={isChangingTablePayment || isChangingProductPayment}
+                      className="mt-2 rounded-md border border-emerald-700 px-3 py-2 text-sm font-semibold text-emerald-300 hover:bg-emerald-900/30 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {isChangingTablePayment || isChangingProductPayment
+                        ? 'Menyimpan...'
+                        : 'Ubah metode ke Tunai'}
+                    </button>
+                  )}
                 </div>
               </div>
               <div className="mt-4 flex items-center justify-between border-t border-gray-700 pt-3">

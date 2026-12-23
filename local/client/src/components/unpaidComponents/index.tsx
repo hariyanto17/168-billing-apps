@@ -3,14 +3,12 @@
 import Button from '@/components/button'
 
 import { useState } from 'react'
-import { PaymentMethodEnum } from '@/utils/interface'
 import Input from '@/components/input'
 import PaymentOption from '@/components/paymentOption'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
 import {
   useGetOpenBillTransactionsQuery,
   useUpdateTransactionPaymentMutation,
-  useProcessSplitPaymentMutation,
 } from '@/lib/redux/api/transactionApi'
 import { Transaction } from '@shared-types/transaction'
 
@@ -27,89 +25,14 @@ const OpenBillCard = ({
   const [paymentMethod, setPaymentMethod] = useState<'tunai' | 'transfer' | 'bb'>(
     'tunai'
   )
-  const [isSplitPayment, setIsSplitPayment] = useState(false)
-  const [splitPayments, setSplitPayments] = useState<
-    { amount: string; method: 'tunai' | 'transfer' | 'bb' }[]
-  >([{ amount: '', method: 'tunai' }])
   const [customerName, setCustomerName] = useState(
     transaction.customerName || ''
   )
 
   const [updatePayment, { isLoading: isUpdating }] =
     useUpdateTransactionPaymentMutation()
-  const [processSplitPayment, { isLoading: isProcessingSplit }] =
-    useProcessSplitPaymentMutation()
-
-  const addSplitRow = () => {
-    setSplitPayments([...splitPayments, { amount: '', method: 'tunai' }])
-  }
-
-  const removeSplitRow = (index: number) => {
-    const newSplits = [...splitPayments]
-    newSplits.splice(index, 1)
-    setSplitPayments(newSplits)
-  }
-
-  const updateSplitRow = (
-    index: number,
-    field: 'amount' | 'method',
-    value: string
-  ) => {
-    const newSplits = [...splitPayments]
-    if (field === 'amount') {
-      newSplits[index].amount = value
-    } else {
-      newSplits[index].method = value as PaymentMethodEnum
-    }
-    setSplitPayments(newSplits)
-  }
 
   const handlePay = async () => {
-    if (isSplitPayment) {
-      // Calculate total
-      const totalPaid = splitPayments.reduce(
-        (sum, p) => sum + (Number(p.amount) || 0),
-        0
-      )
-
-      // Validate total matches
-      if (totalPaid !== transaction.totalAmount) {
-        showErrorAlert(
-          `Total pembayaran (${totalPaid}) tidak sama dengan tagihan (${transaction.totalAmount})`
-        )
-        return
-      }
-
-      // Filter out empty amounts
-      const validPayments = splitPayments.filter(
-        (p) => p.amount && Number(p.amount) > 0
-      )
-
-      if (validPayments.length === 0) {
-        showErrorAlert('Masukkan jumlah pembayaran')
-        return
-      }
-
-      try {
-        await processSplitPayment({
-          id: transaction.id,
-          data: {
-            payments: validPayments.map((p) => ({
-              paymentType: p.method as 'tunai' | 'transfer',
-              amount: Number(p.amount),
-            })),
-            customerName: customerName,
-          },
-        }).unwrap()
-        showSuccessAlert('Berhasil memproses pembayaran split')
-        onSuccess(transaction.id)
-      } catch (error) {
-        showErrorAlert('Gagal memproses pembayaran split')
-        console.error('Error processing split payment:', error)
-      }
-      return
-    }
-
     if (paymentMethod === 'bb') {
       showErrorAlert('Pilih Tunai atau Transfer untuk memproses pembayaran')
       return
@@ -227,109 +150,16 @@ const OpenBillCard = ({
           </p>
         </div>
 
-        <div className="mb-2 flex gap-2">
-          <button
-            onClick={() => setIsSplitPayment(false)}
-            className={`flex-1 rounded p-1 text-xs ${
-              !isSplitPayment
-                ? 'bg-blue-600 text-white'
-                : 'bg-gray-700 text-gray-300'
-            }`}
-          >
-            Full Payment
-          </button>
-          <button
-            onClick={() => {
-              setIsSplitPayment(true)
-              if (
-                splitPayments.length === 1 &&
-                splitPayments[0].amount === ''
-              ) {
-                setSplitPayments([
-                  {
-                    amount: transaction.totalAmount.toString(),
-                    method: 'tunai',
-                  },
-                ])
-              }
-            }}
-            className={`flex-1 rounded p-1 text-xs ${
-              isSplitPayment
-                ? 'bg-blue-600 text-white'
-                : 'bg-gray-700 text-gray-300'
-            }`}
-          >
-            Split Payment
-          </button>
-        </div>
-
         <div className="flex flex-col gap-3">
-          {isSplitPayment ? (
-            <div className="mb-2 flex flex-col gap-2">
-              {splitPayments.map((split, idx) => (
-                <div key={idx} className="flex flex-col gap-1">
-                  <Input
-                    type="number"
-                    placeholder="Rp"
-                    value={split.amount}
-                    onChange={(e) =>
-                      updateSplitRow(idx, 'amount', e.target.value)
-                    }
-                  />
-                  <PaymentOption
-                    paymentType={split.method}
-                    setPaymentType={(val: PaymentMethodEnum) =>
-                      updateSplitRow(idx, 'method', val)
-                    }
-                  />
-                  {splitPayments.length > 1 && (
-                    <button
-                      onClick={() => removeSplitRow(idx)}
-                      className="px-1 text-sm text-red-400 hover:text-red-300"
-                    >
-                      ✕ Hapus
-                    </button>
-                  )}
-                </div>
-              ))}
-              <div className="flex justify-between text-xs text-gray-300">
-                <button
-                  onClick={addSplitRow}
-                  className="text-blue-400 hover:text-blue-300"
-                >
-                  + Tambah
-                </button>
-                <span
-                  className={
-                    splitPayments.reduce(
-                      (a, b) => a + (Number(b.amount) || 0),
-                      0
-                    ) === transaction.totalAmount
-                      ? 'text-green-400'
-                      : 'text-red-400'
-                  }
-                >
-                  Total:{' '}
-                  {formatMoney(
-                    splitPayments.reduce(
-                      (a, b) => a + (Number(b.amount) || 0),
-                      0
-                    )
-                  )}
-                </span>
-              </div>
-            </div>
-          ) : (
-            <PaymentOption
-              paymentType={paymentMethod}
-              setPaymentType={setPaymentMethod}
-            />
-          )}
+          <PaymentOption
+            paymentType={paymentMethod}
+            setPaymentType={setPaymentMethod}
+          />
           <Button
             onClick={handlePay}
-            disabled={isUpdating || isProcessingSplit}
+            disabled={isUpdating}
           >
-            {isUpdating || isProcessingSplit ? 'Memproses...' : 'Bayar'}
+            {isUpdating ? 'Memproses...' : 'Bayar'}
           </Button>
         </div>
       </div>

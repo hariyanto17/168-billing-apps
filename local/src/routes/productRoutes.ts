@@ -5,6 +5,7 @@ import {
 } from "../middleware/auth";
 import {
   ProductSaleError,
+  changeLocalProductSalePaymentMethod,
   createLocalProductSale,
   getLocalProductSales,
   getLocalProducts,
@@ -86,6 +87,40 @@ router.post(
       });
     } catch (error) {
       sendProductError(response, error, "Product sale could not be completed.");
+    }
+  }
+);
+
+router.patch(
+  "/product-sales/:saleId/payment-method",
+  requireLocalAuth,
+  requireLocalPermission("transaction:resolve"),
+  async (request: Request, response: Response) => {
+    try {
+      const principal = request.localPrincipal;
+      if (!principal) {
+        throw new ProductSaleError("UNAUTHORIZED", "A Local session is required.", 401);
+      }
+      if (request.body?.paymentType !== "tunai") {
+        throw new ProductSaleError(
+          "INVALID_PAYMENT_TYPE",
+          "The correction target must be tunai.",
+          400
+        );
+      }
+      const saleId = request.params.saleId;
+      const sale = await changeLocalProductSalePaymentMethod(
+        principal,
+        Array.isArray(saleId) ? saleId[0] ?? "" : saleId
+      );
+      response.json({
+        status: "success",
+        message: "Product sale payment method changed to tunai.",
+        data: sale,
+        meta: {},
+      });
+    } catch (error) {
+      sendProductError(response, error, "Product sale payment method could not be changed.");
     }
   }
 );

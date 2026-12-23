@@ -196,26 +196,9 @@ const parseCustomerName = (value: unknown): string | undefined => {
   return value.trim();
 };
 
-const parsePaymentAmount = (value: unknown): number => {
-  if (
-    typeof value !== "number" ||
-    !Number.isFinite(value) ||
-    value <= 0 ||
-    value > 1_000_000_000
-  ) {
-    throw new TransactionRouteError(
-      "INVALID_PAYMENT_AMOUNT",
-      "Payment amounts must be positive finite numbers.",
-      400
-    );
-  }
-  return Math.round(value * 100) / 100;
-};
-
 const runPaymentMutation = async (
   request: Request,
-  response: Response,
-  mode: "single" | "split"
+  response: Response
 ): Promise<void> => {
   const transactionId = request.params.transactionId;
   if (typeof transactionId !== "string" || !uuidPattern.test(transactionId)) {
@@ -242,53 +225,23 @@ const runPaymentMutation = async (
 
   const customerName = parseCustomerName(request.body?.customerName);
   let paymentType: "tunai" | "transfer" | undefined;
-  let splitPayments: Array<{ paymentType: "tunai" | "transfer"; amount: number }> = [];
-  if (mode === "single") {
-    const suppliedPaymentType = request.body?.paymentType;
-    if (suppliedPaymentType !== undefined) {
-      if (!isPaymentMethod(suppliedPaymentType)) {
-        throw new TransactionRouteError(
-          "INVALID_PAYMENT_TYPE",
-          "Payment type must be tunai or transfer.",
-          400
-        );
-      }
-      paymentType = suppliedPaymentType;
-    }
-    if (paymentType === undefined && customerName === undefined) {
+  const suppliedPaymentType = request.body?.paymentType;
+  if (suppliedPaymentType !== undefined) {
+    if (!isPaymentMethod(suppliedPaymentType)) {
       throw new TransactionRouteError(
-        "INVALID_PAYMENT_UPDATE",
-        "A payment type or customer name is required.",
+        "INVALID_PAYMENT_TYPE",
+        "Payment type must be tunai or transfer.",
         400
       );
     }
-  } else {
-    const values: unknown = request.body?.payments;
-    if (!Array.isArray(values) || values.length < 1 || values.length > 10) {
-      throw new TransactionRouteError(
-        "INVALID_SPLIT_PAYMENT",
-        "Split payment must contain between 1 and 10 payments.",
-        400
-      );
-    }
-    splitPayments = values.map((value) => {
-      if (
-        !value ||
-        typeof value !== "object" ||
-        !isPaymentMethod((value as Record<string, unknown>).paymentType)
-      ) {
-        throw new TransactionRouteError(
-          "INVALID_SPLIT_PAYMENT",
-          "Each split payment must use tunai or transfer.",
-          400
-        );
-      }
-      const item = value as Record<string, unknown>;
-      return {
-        paymentType: item.paymentType as "tunai" | "transfer",
-        amount: parsePaymentAmount(item.amount),
-      };
-    });
+    paymentType = suppliedPaymentType;
+  }
+  if (paymentType === undefined && customerName === undefined) {
+    throw new TransactionRouteError(
+      "INVALID_PAYMENT_UPDATE",
+      "A payment type or customer name is required.",
+      400
+    );
   }
 
   let changed = false;
@@ -340,7 +293,6 @@ const runPaymentMutation = async (
         );
       }
       if (
-        mode === "single" &&
         transaction.paymentStatus !== "paid" &&
         paymentType
       ) {
@@ -353,42 +305,15 @@ const runPaymentMutation = async (
           },
         });
         changed = true;
-      } else if (mode === "split" && transaction.paymentStatus !== "paid") {
-        const splitTotal = splitPayments.reduce(
-          (sum, payment) => sum + Math.round(payment.amount * 100),
-          0
-        );
-        if (splitTotal !== dueCents) {
-          throw new TransactionRouteError(
-            "SPLIT_PAYMENT_TOTAL_MISMATCH",
-            "Split payment amounts must equal the remaining transaction balance.",
-            400
-          );
-        }
-        await client.payment.createMany({
-          data: splitPayments.map((payment) => ({
-            id: randomUUID(),
-            transactionId,
-            paymentType: payment.paymentType,
-            amount: payment.amount,
-          })),
-        });
-        changed = true;
       }
 
       const nextCustomerName = customerName ?? transaction.customerName;
       if (changed || nextCustomerName !== transaction.customerName) {
-        const nextPaymentType =
-          mode === "single"
-            ? paymentType
-            : changed
-              ? splitPayments[0].paymentType
-              : undefined;
         await client.transaction.update({
           where: { id: transactionId },
           data: {
             customerName: nextCustomerName,
-            ...(nextPaymentType ? { paymentType: nextPaymentType } : {}),
+            ...(paymentType ? { paymentType } : {}),
             ...(changed ? { paymentStatus: "paid" } : {}),
             updatedAt: new Date(),
           },
@@ -408,13 +333,129 @@ const runPaymentMutation = async (
     });
     response.json({
       status: "success",
-      message: mode === "split" ? "Split payment processed." : "Transaction updated.",
+      message: "Transaction updated.",
       data: rows[0] ?? null,
       meta: {},
     });
   } catch (error) {
     sendMutationError(response, error);
   }
+};
+
+const changeTransactionPaymentMethod = async (
+  request: Request,
+  response: Response
+): Promise<void> => {
+  const transactionId = request.params.transactionId;
+  if (typeof transactionId !== "string" || !uuidPattern.test(transactionId)) {
+    throw new TransactionRouteError(
+      "INVALID_TRANSACTION_ID",
+      "Transaction ID must be a UUID.",
+      400
+    );
+  }
+  const principal = request.localPrincipal;
+  if (!principal) {
+    throw new TransactionRouteError(
+      "UNAUTHORIZED",
+      "A Local session is required.",
+      401
+    );
+  }
+  if (request.body?.paymentType !== "tunai") {
+    throw new TransactionRouteError(
+      "INVALID_PAYMENT_TYPE",
+      "The correction target must be tunai.",
+      400
+    );
+  }
+
+  const cashierName = principal.role === "employee" ? principal.name : null;
+  await prisma.$transaction(async (client) => {
+    await client.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM transactions
+      WHERE id = ${transactionId}::uuid
+        AND (${cashierName}::text IS NULL OR cashier_name = ${cashierName}::text)
+      FOR UPDATE
+    `;
+    const transaction = await client.transaction.findFirst({
+      where: {
+        id: transactionId,
+        ...(cashierName === null ? {} : { cashierName }),
+      },
+      include: { payments: true },
+    });
+    if (!transaction) {
+      throw new TransactionRouteError(
+        "TRANSACTION_NOT_FOUND",
+        "Transaction was not found.",
+        404
+      );
+    }
+    if (transaction.paymentStatus !== "paid") {
+      throw new TransactionRouteError(
+        "PAYMENT_NOT_SETTLED",
+        "Only settled transactions can have their payment method corrected.",
+        409
+      );
+    }
+    if (transaction.payments.length > 1) {
+      throw new TransactionRouteError(
+        "SPLIT_PAYMENT_NOT_SUPPORTED",
+        "Payment-method correction is unavailable for split-payment history.",
+        409
+      );
+    }
+
+    const payment = transaction.payments[0];
+    const currentPaymentType = payment?.paymentType ?? transaction.paymentType;
+    if (currentPaymentType === "tunai") return;
+    if (currentPaymentType !== "transfer") {
+      throw new TransactionRouteError(
+        "PAYMENT_METHOD_NOT_CORRECTABLE",
+        "Only transfer payments can be changed to tunai.",
+        409
+      );
+    }
+    if (
+      payment &&
+      Math.round(payment.amount.toNumber() * 100) !==
+        Math.round(transaction.totalAmount.toNumber() * 100)
+    ) {
+      throw new TransactionRouteError(
+        "PAYMENT_TOTAL_MISMATCH",
+        "Payment records do not match the transaction total.",
+        409
+      );
+    }
+
+    if (payment) {
+      await client.payment.update({
+        where: { id: payment.id },
+        data: { paymentType: "tunai" },
+      });
+    }
+    await client.transaction.update({
+      where: { id: transaction.id },
+      data: { paymentType: "tunai", updatedAt: new Date() },
+    });
+    await enqueueTransactionSnapshot(client, transaction.id);
+  });
+
+  const rows = await getTransactions(principal, {
+    startDate: null,
+    endDate: null,
+    cashierName: null,
+    paymentStatus: null,
+    syncStatus: null,
+    transactionId,
+  });
+  response.json({
+    status: "success",
+    message: "Payment method changed to tunai.",
+    data: rows[0] ?? null,
+    meta: {},
+  });
 };
 
 router.get(
@@ -569,8 +610,19 @@ router.patch(
   requireLocalAuth,
   requireLocalPermission("transaction:resolve"),
   (request: Request, response: Response) => {
-    void runPaymentMutation(request, response, "single").catch((error: unknown) =>
+    void runPaymentMutation(request, response).catch((error: unknown) =>
       sendMutationError(response, error)
+    );
+  }
+);
+
+router.patch(
+  "/transactions/:transactionId/payment-method",
+  requireLocalAuth,
+  requireLocalPermission("transaction:resolve"),
+  (request: Request, response: Response) => {
+    void changeTransactionPaymentMethod(request, response).catch(
+      (error: unknown) => sendMutationError(response, error)
     );
   }
 );
@@ -579,10 +631,14 @@ router.post(
   "/transactions/:transactionId/split-payment",
   requireLocalAuth,
   requireLocalPermission("transaction:resolve"),
-  (request: Request, response: Response) => {
-    void runPaymentMutation(request, response, "split").catch((error: unknown) =>
-      sendMutationError(response, error)
-    );
+  (_request: Request, response: Response) => {
+    response.status(410).json({
+      status: "error",
+      code: "SPLIT_PAYMENT_DISABLED",
+      message: "Split payments are no longer supported.",
+      data: null,
+      meta: {},
+    });
   }
 );
 

@@ -980,19 +980,10 @@ test(
           }),
         }
       );
-      assert.equal(splitPayment.status, 200);
-      const splitPaymentBody = await splitPayment.json();
-      assert.equal(splitPaymentBody.data.paymentStatus, "paid");
-      assert.equal(splitPaymentBody.data.payments.length, 2);
-      assert.deepEqual(
-        splitPaymentBody.data.payments.map((payment) => [
-          payment.paymentType,
-          payment.amount,
-        ]),
-        [
-          ["tunai", 2000],
-          ["transfer", 3000],
-        ]
+      assert.equal(splitPayment.status, 410);
+      assert.equal(
+        (await splitPayment.json()).code,
+        "SPLIT_PAYMENT_DISABLED"
       );
       const paymentEvents = await pool.query(
         `SELECT aggregate_version, payload
@@ -1013,6 +1004,41 @@ test(
         paymentEvents.rows[1].payload.payload.transaction.payments[0].paymentType,
         "transfer"
       );
+      const paymentMethodCorrection = await originalFetch(
+        `${localAuthUrl}/transactions/${paymentTestTransactionId}/payment-method`,
+        {
+          method: "PATCH",
+          headers: {
+            cookie: cashierCookie,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ paymentType: "tunai" }),
+        }
+      );
+      assert.equal(paymentMethodCorrection.status, 200);
+      const correctedPaymentBody = await paymentMethodCorrection.json();
+      assert.equal(correctedPaymentBody.data.paymentStatus, "paid");
+      assert.equal(correctedPaymentBody.data.paymentType, "tunai");
+      assert.equal(correctedPaymentBody.data.payments[0].paymentType, "tunai");
+      assert.equal(correctedPaymentBody.data.payments[0].amount, 5000);
+      const paymentCorrectionEvents = await pool.query(
+        `SELECT aggregate_version, payload
+         FROM transaction_outbox
+         WHERE aggregate_id = $1
+         ORDER BY aggregate_version`,
+        [paymentTestTransactionId]
+      );
+      assert.deepEqual(
+        paymentCorrectionEvents.rows.map((row) =>
+          Number(row.aggregate_version)
+        ),
+        [1, 2, 3]
+      );
+      assert.equal(
+        paymentCorrectionEvents.rows[2].payload.payload.transaction.payments[0]
+          .paymentType,
+        "tunai"
+      );
       const splitEvents = await pool.query(
         `SELECT aggregate_version, payload
          FROM transaction_outbox
@@ -1022,11 +1048,7 @@ test(
       );
       assert.deepEqual(
         splitEvents.rows.map((row) => Number(row.aggregate_version)),
-        [1, 2]
-      );
-      assert.equal(
-        splitEvents.rows[1].payload.payload.transaction.payments.length,
-        2
+        [1]
       );
 
       await pool.query(
@@ -1157,6 +1179,11 @@ test(
         headers: { cookie: secondCookie },
       });
       assert.equal(currentSession.status, 200);
+      const currentSessionBody = await currentSession.json();
+      assert.deepEqual(
+        currentSessionBody.data.user.permissions,
+        secondPrincipal.permissions
+      );
       const logout = await originalFetch(`${localAuthUrl}/auth/logout`, {
         method: "POST",
         headers: { cookie: secondCookie },
