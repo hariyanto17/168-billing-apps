@@ -22,25 +22,18 @@ const hourlyAmount = (runningTimeSeconds, hourlyRate = 45000) =>
     startTimeMs,
   ).amount;
 
-test("preserves existing hourly billing at duration boundaries", async (t) => {
+test("charges at least one hour and adds an hour after each extra minute", async (t) => {
   const cases = [
-    [1, 0],
-    [30, 0],
-    [59, 0],
-    [60, 0],
-    [61, 0],
-    [5 * 60, 0],
-    [10 * 60, 0],
-    [10 * 60 + 1, 15000],
-    [15 * 60, 15000],
-    [30 * 60, 23000],
-    [45 * 60, 38000],
-    [59 * 60, 45000],
+    [0, 45000],
+    [30 * 60, 45000],
     [60 * 60, 45000],
-    [61 * 60, 45000],
-    [90 * 60, 68000],
-    [120 * 60, 90000],
-    [30 * 24 * 60 * 60, 32400000],
+    [60 * 60 + 59, 45000],
+    [61 * 60, 90000],
+    [61 * 60 + 59, 90000],
+    [2 * 60 * 60, 90000],
+    [2 * 60 * 60 + 59, 90000],
+    [121 * 60, 135000],
+    [30 * 60 * 60, 1350000],
   ];
 
   for (const [seconds, expectedAmount] of cases) {
@@ -50,9 +43,9 @@ test("preserves existing hourly billing at duration boundaries", async (t) => {
   }
 });
 
-test("applies existing Rp1,000 rounding only when needed", () => {
-  assert.equal(hourlyAmount(30 * 60, 42000), 21000);
-  assert.equal(hourlyAmount(30 * 60, 45000), 23000);
+test("rounds the total hourly charge up to Rp1,000", () => {
+  assert.equal(hourlyAmount(30 * 60, 42001), 43000);
+  assert.equal(hourlyAmount(61 * 60, 42001), 85000);
 });
 
 test("promotional pricing stays fixed regardless of elapsed duration", () => {
@@ -136,14 +129,17 @@ test("uses a table-specific hourly override instead of the branch default", () =
   );
 });
 
-test("accepts the Unix epoch as an explicit session start", () => {
+test("applies hourly rounding to a Unix epoch session start", () => {
   const tiers = [
     { from: "08:00", to: "20:00", price: 45000 },
     { from: "20:00", to: "08:00", price: 60000 },
   ];
 
   assert.equal(
-    calculateCurrentPayment(null, [], 60 * 60, 60000, tiers, 0).amount,
-    45000,
+    calculateFinalPayment(
+      { startTime: 0, pricingTiers: tiers, promos: [] },
+      61 * 60,
+    ).amount,
+    90000,
   );
 });

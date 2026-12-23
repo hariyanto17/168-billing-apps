@@ -71,8 +71,8 @@ interface LegacyRelayRecord {
 }
 
 const BILLING_RULE_SNAPSHOT: Prisma.InputJsonObject = {
-  remainderThresholdMinutes: 10,
-  billingBlockMinutes: 10,
+  minimumBillableHours: 1,
+  additionalHourGraceMinutes: 1,
   roundingIncrement: 1000,
   roundingMode: "ceil",
   businessTimezone: BUSINESS_TIMEZONE,

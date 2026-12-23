@@ -129,30 +129,11 @@ export const calculateHourlyRate = (pricingTiers: PricingTier[], timeMs?: number
     : pricingTiers[pricingTiers.length - 1]?.price || 0;
 };
 
-/**
- * Calculate price for a time segment that falls within a single tier
- */
-const calculateSegmentPrice = (seconds: number, hourlyRate: number): number => {
-  const minutes = seconds / 60;
-  const completedHours = Math.floor(minutes / 60);
-  const priceForCompletedHours = completedHours * hourlyRate;
-  const remainingMinutes = minutes % 60;
-
-  let priceForRemainingMinutes = 0;
-  if (remainingMinutes > 10) {
-    const billableBlocks = Math.ceil(remainingMinutes / 10);
-    priceForRemainingMinutes = billableBlocks * (hourlyRate / 6);
-  }
-
-  return priceForCompletedHours + priceForRemainingMinutes;
-};
-
-/**
- * Calculate the hourly rate for a specific time segment
- */
-const getHourlyRateForTime = (pricingTiers: PricingTier[], timeMs: number): number => {
-  const tier = findTierForTime(pricingTiers, getHourInHours(timeMs));
-  return tier ? tier.price : pricingTiers[pricingTiers.length - 1]?.price || 0;
+const getBillableHours = (runningTimeSeconds: number): number => {
+  const elapsedSeconds = Number.isFinite(runningTimeSeconds)
+    ? Math.max(0, runningTimeSeconds)
+    : 0;
+  return Math.max(1, Math.floor((elapsedSeconds - 60) / 3600) + 1);
 };
 
 /**
@@ -187,48 +168,26 @@ export const calculateCurrentPayment = (
     // Get the hourly rate based on START TIME only (not time segments)
     const startTimeRate = calculateHourlyRate(pricingTiers, startTimeMs);
 
-    // Calculate total price using the start time rate for entire duration
-    const totalMinutes = runningTimeSeconds / 60;
-    const completedHours = Math.floor(totalMinutes / 60);
-    const priceForCompletedHours = completedHours * startTimeRate;
-    const remainingMinutes = totalMinutes % 60;
-
-    let priceForRemainingMinutes = 0;
-    if (remainingMinutes > 10) {
-      const billableBlocks = Math.ceil(remainingMinutes / 10);
-      priceForRemainingMinutes = billableBlocks * (startTimeRate / 6);
-    }
-
-    const basePayment = priceForCompletedHours + priceForRemainingMinutes;
-    const amount = Math.ceil(basePayment / 1000) * 1000;
+    const billableHours = getBillableHours(runningTimeSeconds);
+    const amount = Math.ceil((billableHours * startTimeRate) / 1000) * 1000;
 
     return {
       amount,
       pricingType: "hourly",
+      completedHours: billableHours,
+      remainingMinutes: 0,
       hourlyRate: startTimeRate,
     };
   }
 
-  // Fallback to original single-rate calculation
-  const totalMinutes = runningTimeSeconds / 60;
-  const completedHours = Math.floor(totalMinutes / 60);
-  const priceForCompletedHours = completedHours * hourlyRate;
-  const remainingMinutes = totalMinutes % 60;
-
-  let priceForRemainingMinutes = 0;
-  if (remainingMinutes > 10) {
-    const billableBlocks = Math.ceil(remainingMinutes / 10);
-    priceForRemainingMinutes = billableBlocks * (hourlyRate / 6);
-  }
-
-  const basePayment = priceForCompletedHours + priceForRemainingMinutes;
-  const amount = Math.ceil(basePayment / 1000) * 1000;
+  const billableHours = getBillableHours(runningTimeSeconds);
+  const amount = Math.ceil((billableHours * hourlyRate) / 1000) * 1000;
 
   return {
     amount,
     pricingType: "hourly",
-    completedHours,
-    remainingMinutes,
+    completedHours: billableHours,
+    remainingMinutes: 0,
     hourlyRate,
   };
 };
@@ -252,7 +211,7 @@ export const calculateFinalPayment = (
 
   // Get startTime as timestamp
   let startTimeMs: number | undefined;
-  if (startTime) {
+  if (startTime !== undefined && startTime !== null) {
     if (typeof startTime === 'number') {
       startTimeMs = startTime;
     } else if (startTime instanceof Date) {
