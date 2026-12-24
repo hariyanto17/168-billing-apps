@@ -54,10 +54,26 @@ export default function ProductOrderForm({
   const [customerName, setCustomerName] = useState('')
   const [message, setMessage] = useState('')
   const [hasError, setHasError] = useState(false)
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(
+    null
+  )
   const { data, isLoading, isError, refetch } = useGetProductsQuery(undefined, {
     pollingInterval: 30_000,
   })
   const products = data?.data ?? []
+  const categories = useMemo(() => {
+    const categoriesById = new Map<string, { id: string; name: string }>()
+    products.forEach((product) => {
+      categoriesById.set(product.category.id, product.category)
+    })
+    return [...categoriesById.values()].sort((first, second) =>
+      first.name.localeCompare(second.name, 'id')
+    )
+  }, [products])
+  const visibleProducts =
+    selectedCategoryId === null
+      ? products
+      : products.filter((product) => product.category.id === selectedCategoryId)
   const cartItems = useMemo(
     () =>
       products
@@ -186,13 +202,51 @@ export default function ProductOrderForm({
         </p>
       )}
 
+      {mode === 'sales' && (
+        <div className="mb-5 overflow-x-auto pb-1">
+          <div
+            role="group"
+            aria-label="Filter kategori produk"
+            className="flex min-w-max gap-2"
+          >
+            <button
+              type="button"
+              aria-pressed={selectedCategoryId === null}
+              onClick={() => setSelectedCategoryId(null)}
+              className={`shrink-0 rounded-full border px-4 py-2 text-sm font-semibold transition ${
+                selectedCategoryId === null
+                  ? 'border-cyan-300 bg-cyan-700 text-white'
+                  : 'border-white/10 bg-slate-900 text-slate-300 hover:bg-slate-800'
+              }`}
+            >
+              Semua
+            </button>
+            {categories.map((category) => (
+              <button
+                key={category.id}
+                type="button"
+                aria-pressed={selectedCategoryId === category.id}
+                onClick={() => setSelectedCategoryId(category.id)}
+                className={`shrink-0 rounded-full border px-4 py-2 text-sm font-semibold transition ${
+                  selectedCategoryId === category.id
+                    ? 'border-cyan-300 bg-cyan-700 text-white'
+                    : 'border-white/10 bg-slate-900 text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                {category.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <section>
           <h2 className="mb-3 text-lg font-semibold text-white">
             Produk tersedia
           </h2>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {products.map((product) => (
+            {visibleProducts.map((product) => (
               <article
                 key={product.id}
                 className="rounded-xl border border-white/10 bg-slate-900 p-4 shadow-lg"
@@ -216,9 +270,11 @@ export default function ProductOrderForm({
                 </button>
               </article>
             ))}
-            {products.length === 0 && (
+            {visibleProducts.length === 0 && (
               <p className="col-span-full rounded-xl bg-slate-900 p-5 text-slate-300">
-                Belum ada produk aktif yang tersinkron.
+                {products.length === 0
+                  ? 'Belum ada produk aktif yang tersinkron.'
+                  : 'Tidak ada produk pada kategori ini.'}
               </p>
             )}
           </div>

@@ -339,23 +339,19 @@ const FinanceComponent = () => {
             month: 'short',
           })
           return (
-            <div key={dateString} className="flex flex-col gap-2">
-              <div
-                role="button"
-                tabIndex={0}
-                onClick={() => handleRowClick(dateString)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault()
-                    handleRowClick(dateString)
-                  }
-                }}
-                className="group relative cursor-pointer overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950 p-5 shadow-lg shadow-black/25 transition duration-200 hover:-translate-y-0.5 hover:border-cyan-300/25 hover:shadow-xl hover:shadow-cyan-950/25 focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:outline-none"
-              >
+            <article
+              key={dateString}
+              className="group relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950 p-5 shadow-lg shadow-black/25 transition duration-200 hover:-translate-y-0.5 hover:border-cyan-300/25 hover:shadow-xl hover:shadow-cyan-950/25"
+            >
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute -top-14 -right-10 h-32 w-32 rounded-full bg-cyan-300/10 blur-3xl transition group-hover:bg-cyan-300/20"
               />
+              <button
+                type="button"
+                onClick={() => handleRowClick(dateString)}
+                className="relative block w-full cursor-pointer text-left focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:outline-none"
+              >
               <div className="relative mb-4 flex items-center justify-between border-b border-white/10 pb-4">
                 <div>
                   <p className="text-[10px] font-semibold tracking-[0.2em] text-cyan-300/70 uppercase">
@@ -444,16 +440,16 @@ const FinanceComponent = () => {
                   {formatCurrency(data.total)}
                 </span>
               </div>
-              </div>
+              </button>
               <button
                 type="button"
                 onClick={() => void handlePrintSummary(dateString)}
                 disabled={isPrintingSummary}
-                className="rounded-lg border border-cyan-300/20 bg-cyan-300/10 px-4 py-2 text-sm font-semibold text-cyan-100 transition hover:bg-cyan-300/20 disabled:cursor-not-allowed disabled:opacity-50"
+                className="relative mt-3 w-full rounded-lg border border-cyan-300/20 bg-cyan-300/10 px-4 py-2 text-sm font-semibold text-cyan-100 transition hover:bg-cyan-300/20 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isPrintingSummary ? 'Mencetak...' : 'Cetak Ringkasan'}
               </button>
-            </div>
+            </article>
           )
         })}
       </div>
