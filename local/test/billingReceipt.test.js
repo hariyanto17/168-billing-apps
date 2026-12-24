@@ -1,7 +1,10 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 
-const { buildBillingReceipt } = require("../dist/local/src/services/billingReceipt");
+const {
+  buildBillingReceipt,
+  buildBillingReceiptPreview,
+} = require("../dist/local/src/services/billingReceipt");
 
 const receiptInput = {
   cashierName: "Cashier",
@@ -54,4 +57,19 @@ test("combines the table and cafe products into one receipt total", () => {
   assert.deepEqual(receipt.productItems, [
     { productName: "Air mineral", quantity: 2, lineTotal: 25_000 },
   ]);
+});
+
+test("builds a clearly marked unpaid bill preview without a payment method", () => {
+  const preview = buildBillingReceiptPreview({
+    ...receiptInput,
+    tableAmount: 12_000,
+    productTotalAmount: 25_000,
+    productItems: [
+      { productName: "Air mineral", quantity: 2, lineTotal: 25_000 },
+    ],
+  });
+
+  assert.equal(preview.isPreview, true);
+  assert.equal(preview.paymentType, "bb");
+  assert.equal(preview.totalAmount, 37_000);
 });

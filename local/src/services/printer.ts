@@ -196,6 +196,7 @@ export const printerService = async ({
   roomName,
   table,
   productItems,
+  isPreview,
 }: PrinterData): Promise<void> => {
   if (mode === "development") {
     console.log("[Printer] 🔧 Development mode - skipping print operation");
@@ -227,10 +228,17 @@ export const printerService = async ({
     resetPrinter(activePrinter);
     await printReceiptHeader(activePrinter);
 
+    if (isPreview) {
+      activePrinter
+        .align("CT")
+        .text("BILL SEMENTARA - BELUM DIBAYAR")
+        .align("LT");
+    }
+    activePrinter.align("LT").text(`Kasir   : ${cashierName}`);
+    if (!isPreview) {
+      activePrinter.text(`Metode pembayaran: ${formatPaymentMethod(paymentType)}`);
+    }
     activePrinter
-      .align("LT")
-      .text(`Kasir   : ${cashierName}`)
-      .text(`Metode pembayaran: ${formatPaymentMethod(paymentType)}`)
       .text(`Customer: ${customerName}`)
       .text(`Tanggal : ${new Date().toLocaleString("id-ID")}`)
       .text(`Ruangan : ${roomName}`)
@@ -255,13 +263,18 @@ export const printerService = async ({
       .text(`TOTAL : Rp ${totalAmount.toLocaleString("id-ID")}`)
       .text("--------------------------------")
       .align("CT")
-      .feed(1)
-      .text("Penasaran dengan skor kemarin?")
-      .text("Balaskan dendammu di meja besok!")
-      .feed(1)
-      .text("Terima kasih telah bermain")
-      .text("Selamat datang kembali")
-      .marginLeft(0);
+      .feed(1);
+    if (isPreview) {
+      activePrinter.text("Bukan bukti pembayaran");
+    } else {
+      activePrinter
+        .text("Penasaran dengan skor kemarin?")
+        .text("Balaskan dendammu di meja besok!")
+        .feed(1)
+        .text("Terima kasih telah bermain")
+        .text("Selamat datang kembali");
+    }
+    activePrinter.marginLeft(0);
 
     resetPrinter(activePrinter);
     activePrinter.cut(false, 6);
@@ -316,6 +329,12 @@ export const printerProductSaleService = async (
     resetPrinter(activePrinter);
     await printReceiptHeader(activePrinter);
 
+    if (sale.isPreview) {
+      activePrinter
+        .align("CT")
+        .text("BILL SEMENTARA - BELUM DIBAYAR")
+        .align("LT");
+    }
     activePrinter
       .align("LT")
       .text(`Tanggal : ${new Date(sale.createdAt).toLocaleString("id-ID")}`)
@@ -324,11 +343,12 @@ export const printerProductSaleService = async (
     if (sale.customerName) {
       activePrinter.text(`Customer: ${sale.customerName}`);
     }
-    activePrinter
-      .text(
+    if (!sale.isPreview) {
+      activePrinter.text(
         `Metode pembayaran: ${[...new Set(sale.payments.map((payment) => formatPaymentMethod(payment.paymentType)))].join("/")}`
-      )
-      .text("--------------------------------");
+      );
+    }
+    activePrinter.text("--------------------------------");
 
     sale.items.forEach((item) => {
       activePrinter
@@ -346,12 +366,15 @@ export const printerProductSaleService = async (
       .align("LT");
     if (sale.note) activePrinter.text(`Catatan: ${sale.note}`);
 
-    activePrinter
-      .align("CT")
-      .feed(1)
-      .text("Terima kasih")
-      .text("Selamat datang kembali")
-      .marginLeft(0);
+    activePrinter.align("CT").feed(1);
+    if (sale.isPreview) {
+      activePrinter.text("Bukan bukti pembayaran");
+    } else {
+      activePrinter
+        .text("Terima kasih")
+        .text("Selamat datang kembali");
+    }
+    activePrinter.marginLeft(0);
 
     resetPrinter(activePrinter);
     activePrinter.cut(false, 6);

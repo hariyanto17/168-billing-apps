@@ -8,10 +8,12 @@ import PaymentOption from '@/components/paymentOption'
 import { useAppDispatch } from '@/hooks/useAppDispatch'
 import {
   useGetOpenBillTransactionsQuery,
+  usePrintOpenBillPreviewMutation,
   useUpdateTransactionPaymentMutation,
 } from '@/lib/redux/api/transactionApi'
 import {
   useGetProductOpenBillsQuery,
+  usePrintProductBillPreviewMutation,
   usePayProductSaleMutation,
 } from '@/lib/redux/api/productApi'
 import { Transaction } from '@shared-types/transaction'
@@ -37,6 +39,24 @@ const OpenBillCard = ({
     useUpdateTransactionPaymentMutation()
   const [payProductSale, { isLoading: isPayingProduct }] =
     usePayProductSaleMutation()
+  const [printOpenBillPreview, { isLoading: isPrintingOpenBill }] =
+    usePrintOpenBillPreviewMutation()
+  const [printProductBillPreview, { isLoading: isPrintingProductBill }] =
+    usePrintProductBillPreviewMutation()
+
+  const handlePrintPreview = async () => {
+    try {
+      if (transaction.transactionKind === 'product') {
+        await printProductBillPreview(transaction.id).unwrap()
+      } else {
+        await printOpenBillPreview(transaction.id).unwrap()
+      }
+      showSuccessAlert('Bill sementara berhasil dicetak')
+    } catch (error) {
+      console.error('Error printing temporary bill:', error)
+      showErrorAlert('Gagal mencetak bill sementara')
+    }
+  }
 
   const handlePay = async () => {
     if (paymentMethod === 'bb') {
@@ -81,6 +101,7 @@ const OpenBillCard = ({
     }
   }
   const paymentIsUpdating = isUpdating || isPayingProduct
+  const isPrinting = isPrintingOpenBill || isPrintingProductBill
   const isProductBill = transaction.transactionKind === 'product'
 
   // Helper for date display
@@ -126,7 +147,7 @@ const OpenBillCard = ({
             <Button
               extraClasses="max-h-11 text-sm max-w-full"
               onClick={handleUpdateCustomerName}
-              disabled={paymentIsUpdating}
+              disabled={paymentIsUpdating || isPrinting}
             >
               Perbarui Nama Customer
             </Button>
@@ -222,13 +243,19 @@ const OpenBillCard = ({
         </div>
 
         <div className="flex flex-col gap-3">
+          <Button
+            onClick={handlePrintPreview}
+            disabled={paymentIsUpdating || isPrinting}
+          >
+            {isPrinting ? 'Mencetak bill...' : 'Cetak Bill Sementara'}
+          </Button>
           <PaymentOption
             paymentType={paymentMethod}
             setPaymentType={setPaymentMethod}
           />
           <Button
             onClick={handlePay}
-            disabled={paymentIsUpdating}
+            disabled={paymentIsUpdating || isPrinting}
           >
             {paymentIsUpdating ? 'Memproses...' : 'Bayar'}
           </Button>

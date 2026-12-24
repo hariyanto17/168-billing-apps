@@ -43,6 +43,7 @@ export interface PrinterData {
   runningTimeSeconds: number;
   cashierName: string;
   paymentType: PaymentMethodEnum;
+  isPreview?: boolean;
   customerName: string;
   totalAmount: number;
   roomName: string;
@@ -56,6 +57,7 @@ export interface PrinterData {
 
 export interface ProductSaleReceiptData {
   id: string;
+  isPreview?: boolean;
   orderType?: string;
   customerName?: string | null;
   cashierName: string;

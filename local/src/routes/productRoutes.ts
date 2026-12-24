@@ -13,7 +13,10 @@ import {
   getLocalProducts,
   payLocalProductSale,
 } from "../services/productSales";
-import { printProductSaleReceipt } from "../services/productSaleReceipt";
+import {
+  printProductSalePreview,
+  printProductSaleReceipt,
+} from "../services/productSaleReceipt";
 
 const router = Router();
 
@@ -139,6 +142,40 @@ router.get(
       });
     } catch (error) {
       sendProductError(response, error, "Open product bills are unavailable.");
+    }
+  }
+);
+
+router.post(
+  "/product-sales/:saleId/print-preview",
+  requireLocalAuth,
+  requireLocalPermission("transaction:resolve"),
+  async (request: Request, response: Response) => {
+    try {
+      const principal = request.localPrincipal;
+      if (!principal) {
+        throw new ProductSaleError("UNAUTHORIZED", "A Local session is required.", 401);
+      }
+      const saleId = Array.isArray(request.params.saleId)
+        ? request.params.saleId[0] ?? ""
+        : request.params.saleId;
+      const [sale] = await getLocalProductOpenBills(principal, saleId);
+      if (!sale) {
+        throw new ProductSaleError(
+          "PRODUCT_BILL_NOT_FOUND",
+          "Open product bill was not found.",
+          404
+        );
+      }
+      await printProductSalePreview(sale);
+      response.json({
+        status: "success",
+        message: "Temporary product bill printed.",
+        data: { id: sale.id },
+        meta: {},
+      });
+    } catch (error) {
+      sendProductError(response, error, "Temporary product bill could not be printed.");
     }
   }
 );

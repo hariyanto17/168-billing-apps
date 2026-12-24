@@ -95,6 +95,15 @@ export const productApi = createApi({
       query: () => '/product-sales/open-bills',
       providesTags: ['ProductSales'],
     }),
+    printProductBillPreview: builder.mutation<
+      ApiResponse<{ id: string }>,
+      string
+    >({
+      query: (id) => ({
+        url: `/product-sales/${id}/print-preview`,
+        method: 'POST',
+      }),
+    }),
     payProductSale: builder.mutation<
       ApiResponse<ProductSale>,
       { id: string; paymentType: 'tunai' | 'transfer' }
@@ -139,6 +148,7 @@ export const {
   useCreateProductSaleMutation,
   useCreateTableCafeOrderMutation,
   useGetProductOpenBillsQuery,
+  usePrintProductBillPreviewMutation,
   usePayProductSaleMutation,
   useUpdateProductSalePaymentMethodMutation,
   useGetProductSalesQuery,

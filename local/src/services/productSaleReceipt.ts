@@ -9,3 +9,12 @@ export const printProductSaleReceipt = (
     logger.error("[Printer] Could not print the product sale receipt:", error)
   );
 };
+
+export const printProductSalePreview = async (
+  sale: ProductSaleReceiptData
+): Promise<void> => {
+  if (sale.payments.length > 0) {
+    throw new Error("A temporary bill can only be printed before payment.");
+  }
+  await printerProductSaleService({ ...sale, isPreview: true });
+};

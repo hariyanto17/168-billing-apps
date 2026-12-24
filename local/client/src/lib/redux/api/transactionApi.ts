@@ -45,6 +45,13 @@ export const transactionApi = createApi({
       providesTags: ['Transaction'],
     }),
 
+    printOpenBillPreview: builder.mutation<ApiResponse<{ id: string }>, string>({
+      query: (id) => ({
+        url: `/transactions/${id}/print-preview`,
+        method: 'POST',
+      }),
+    }),
+
     // Get unsynced transactions
     getUnsyncedTransactions: builder.query<ApiResponse<Transaction[]>, void>({
       query: () => '/transactions/unsynced',
@@ -89,6 +96,7 @@ export const {
   useGetTransactionsQuery,
   useGetTransactionByIdQuery,
   useGetOpenBillTransactionsQuery,
+  usePrintOpenBillPreviewMutation,
   useGetUnsyncedTransactionsQuery,
   useUpdateTransactionPaymentMutation,
   useChangeTransactionPaymentMethodMutation,

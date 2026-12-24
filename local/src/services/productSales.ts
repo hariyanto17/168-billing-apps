@@ -849,10 +849,19 @@ export const settleTableCafeOrders = async (
 };
 
 export const getLocalProductOpenBills = async (
-  principal: LocalPrincipal
+  principal: LocalPrincipal,
+  saleId?: string
 ) => {
+  if (saleId !== undefined && !uuidPattern.test(saleId)) {
+    throw new ProductSaleError(
+      "INVALID_PRODUCT_SALE",
+      "Sale ID is invalid.",
+      400
+    );
+  }
   const sales = await prisma.localProductSale.findMany({
     where: {
+      ...(saleId ? { id: saleId } : {}),
       ...(principal.role === "employee"
         ? { cashierName: principal.name }
         : {}),

@@ -15,7 +15,11 @@ import {
   getPendingTableCafeOrders,
   settleTableCafeOrders,
 } from "../services/productSales";
-import { printPaidOpenBillReceipt } from "../services/billingReceipt";
+import {
+  BillingReceiptError,
+  printPaidOpenBillReceipt,
+  printUnpaidTableBillPreview,
+} from "../services/billingReceipt";
 import { enqueueTransactionSnapshot } from "../services/transactionOutbox";
 
 const router = Router();
@@ -208,7 +212,10 @@ const sendQueryError = (response: Response, error: unknown): void => {
 };
 
 const sendMutationError = (response: Response, error: unknown): void => {
-  if (error instanceof TransactionRouteError) {
+  if (
+    error instanceof TransactionRouteError ||
+    error instanceof BillingReceiptError
+  ) {
     response.status(error.httpStatus).json({
       status: "error",
       code: error.code,
@@ -673,6 +680,44 @@ router.patch(
     void runPaymentMutation(request, response).catch((error: unknown) =>
       sendMutationError(response, error)
     );
+  }
+);
+
+router.post(
+  "/transactions/:transactionId/print-preview",
+  requireLocalAuth,
+  requireLocalPermission("transaction:resolve"),
+  async (request: Request, response: Response) => {
+    try {
+      const transactionId = request.params.transactionId;
+      if (
+        typeof transactionId !== "string" ||
+        !uuidPattern.test(transactionId)
+      ) {
+        throw new TransactionRouteError(
+          "INVALID_TRANSACTION_ID",
+          "Transaction ID must be a UUID.",
+          400
+        );
+      }
+      const principal = request.localPrincipal;
+      if (!principal) {
+        throw new TransactionRouteError(
+          "UNAUTHORIZED",
+          "A Local session is required.",
+          401
+        );
+      }
+      await printUnpaidTableBillPreview(transactionId, principal);
+      response.json({
+        status: "success",
+        message: "Temporary table bill printed.",
+        data: { id: transactionId },
+        meta: {},
+      });
+    } catch (error) {
+      sendMutationError(response, error);
+    }
   }
 );
 
