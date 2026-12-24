@@ -3,7 +3,11 @@
 import escpos from "escpos";
 import USB from "escpos-usb";
 import path from "path";
-import { PrinterData, ProductSaleReceiptData } from "../utils/interface";
+import {
+  DailyFinanceSummaryPrintData,
+  PrinterData,
+  ProductSaleReceiptData,
+} from "../utils/interface";
 import { mode } from "../config/constants";
 import { windowsPrinterName, WindowsPrinterQueue } from "./windowsPrinterQueue";
 
@@ -12,6 +16,18 @@ escpos.USB = USB;
 let device: any = null;
 let printer: escpos.Printer | null = null;
 let isPrinterAvailable = false;
+let printerQueue: Promise<void> = Promise.resolve();
+
+export const enqueuePrinterTask = <T>(
+  task: () => Promise<T>
+): Promise<T> => {
+  const result = printerQueue.then(task, task);
+  printerQueue = result.then(
+    () => undefined,
+    () => undefined
+  );
+  return result;
+};
 
 /**
  * Initialize printer on startup
@@ -382,6 +398,78 @@ export const printerProductSaleService = async (
     console.log("[Printer] Product sale receipt sent to printer.");
   } catch (error) {
     console.error("[Printer] Product sale receipt failed:", error);
+    device = null;
+    printer = null;
+    isPrinterAvailable = false;
+    throw error;
+  }
+};
+
+export const printerDailyFinanceSummaryService = async (
+  summary: DailyFinanceSummaryPrintData
+): Promise<void> => {
+  if (mode === "development") {
+    console.log("[Printer] 🔧 Development mode - skipping print operation");
+    return;
+  }
+
+  if (!isPrinterAvailable || !device || !printer) {
+    try {
+      device = createPrinterDevice();
+      printer = new escpos.Printer(device);
+      isPrinterAvailable = true;
+    } catch (error) {
+      isPrinterAvailable = false;
+      device = null;
+      printer = null;
+      throw error;
+    }
+  }
+
+  const activeDevice = device;
+  const activePrinter = printer;
+  const printAmountLine = (label: string, amount: number): void => {
+    const formattedAmount = `Rp ${amount.toLocaleString("id-ID")}`;
+    const paddingLength = 32 - label.length - formattedAmount.length;
+    if (paddingLength > 0) {
+      activePrinter
+        .align("LT")
+        .text(`${label}${" ".repeat(paddingLength)}${formattedAmount}`);
+      return;
+    }
+    activePrinter.align("LT").text(label).align("RT").text(formattedAmount);
+  };
+
+  try {
+    await openPrinter(activeDevice);
+    resetPrinter(activePrinter);
+    await printReceiptHeader(activePrinter);
+    activePrinter
+      .align("CT")
+      .text("RINGKASAN HARIAN")
+      .text(summary.dateLabel)
+      .align("LT")
+      .text(`Kasir: ${summary.cashierName}`)
+      .text("--------------------------------");
+    const rows: Array<[string, number]> = [
+      ["Meja (Tunai)", summary.meja.tunai],
+      ["Meja (Transfer)", summary.meja.transfer],
+      ["Alcohol (Tunai)", summary.alcohol.tunai],
+      ["Alcohol (Transfer)", summary.alcohol.transfer],
+      ["Produk (Tunai)", summary.produk.tunai],
+      ["Produk (Transfer)", summary.produk.transfer],
+    ];
+    rows.forEach(([label, amount]) => printAmountLine(label, amount));
+    activePrinter.text("--------------------------------");
+    printAmountLine("TOTAL HARIAN", summary.total);
+    activePrinter.align("CT").feed(1).text("Rekap pemasukan").marginLeft(0);
+
+    resetPrinter(activePrinter);
+    activePrinter.cut(false, 6);
+    await closePrinter(activePrinter);
+    console.log("[Printer] Daily finance summary sent to printer.");
+  } catch (error) {
+    console.error("[Printer] Daily finance summary failed:", error);
     device = null;
     printer = null;
     isPrinterAvailable = false;

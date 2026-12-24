@@ -74,3 +74,12 @@ export interface ProductSaleReceiptData {
     amount: number;
   }>;
 }
+
+export interface DailyFinanceSummaryPrintData {
+  dateLabel: string;
+  cashierName: string;
+  meja: { tunai: number; transfer: number };
+  alcohol: { tunai: number; transfer: number };
+  produk: { tunai: number; transfer: number };
+  total: number;
+}

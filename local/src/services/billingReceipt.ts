@@ -6,7 +6,7 @@ import {
 } from "./priceCalculator";
 import { BUSINESS_TIMEZONE } from "../config/constants";
 import { prisma } from "../db/prisma";
-import { printerService } from "./printer";
+import { enqueuePrinterTask, printerService } from "./printer";
 import { PaymentMethodEnum, PrinterData } from "../utils/interface";
 import { logger } from "./logger";
 import type { LocalPrincipal } from "./authService";
@@ -155,8 +155,11 @@ export const printBillingReceipt = (input: BillingReceiptInput): void => {
     return;
   }
 
-  void printerService(receipt).catch((error) =>
-    logger.error("[Printer] Could not print the billing receipt:", error)
+  void enqueuePrinterTask(async () => {
+    await printerService(receipt);
+    await printerService(receipt);
+  }).catch((error) =>
+    logger.error("[Printer] Could not print both billing receipt copies:", error)
   );
 };
 
@@ -229,7 +232,7 @@ export const printUnpaidTableBillPreview = async (
     productTotalAmount,
   });
 
-  await printerService(preview);
+  await enqueuePrinterTask(() => printerService(preview));
 };
 
 export const printPaidOpenBillReceipt = async (

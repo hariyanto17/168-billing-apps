@@ -1,10 +1,14 @@
 'use client'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
-import { useGetTransactionsQuery } from '@/lib/redux/api/transactionApi'
+import {
+  useGetTransactionsQuery,
+  usePrintFinanceDailySummaryMutation,
+} from '@/lib/redux/api/transactionApi'
 import { useGetProductSalesQuery } from '@/lib/redux/api/productApi'
 import { RootState } from '@/lib/redux/store'
 import { toYYYYMMDD } from '@/utils/toYYYYMMDD'
 import { allocateProductPayment } from '@shared-utils/finance'
+import { useAppDispatch } from '@/hooks/useAppDispatch'
 import DateTimePicker from '@/components/ui/DateTimePicker'
 import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
@@ -18,6 +22,9 @@ const getCurrentMonth = () => {
 const FinanceComponent = () => {
   const { currentUser: user } = useSelector((state: RootState) => state.user)
   const router = useRouter()
+  const { showErrorAlert, showSuccessAlert } = useAppDispatch()
+  const [printFinanceSummary, { isLoading: isPrintingSummary }] =
+    usePrintFinanceDailySummaryMutation()
   const [selectedMonth, setSelectedMonth] = useState(getCurrentMonth)
   const now = new Date()
   const currentMonth = getCurrentMonth()
@@ -179,6 +186,16 @@ const FinanceComponent = () => {
     router.push(`/admin/transaction/${date}`)
   }
 
+  const handlePrintSummary = async (date: string) => {
+    try {
+      await printFinanceSummary(date).unwrap()
+      showSuccessAlert('Ringkasan harian berhasil dicetak')
+    } catch (error) {
+      console.error('Error printing daily finance summary:', error)
+      showErrorAlert('Gagal mencetak ringkasan harian')
+    }
+  }
+
   const sortedDates = Object.keys(dailyData).sort(
     (a, b) => new Date(b).getTime() - new Date(a).getTime()
   )
@@ -322,19 +339,19 @@ const FinanceComponent = () => {
             month: 'short',
           })
           return (
-            <div
-              key={dateString}
-              role="button"
-              tabIndex={0}
-              onClick={() => handleRowClick(dateString)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault()
-                  handleRowClick(dateString)
-                }
-              }}
-              className="group relative cursor-pointer overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950 p-5 shadow-lg shadow-black/25 transition duration-200 hover:-translate-y-0.5 hover:border-cyan-300/25 hover:shadow-xl hover:shadow-cyan-950/25 focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:outline-none"
-            >
+            <div key={dateString} className="flex flex-col gap-2">
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => handleRowClick(dateString)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    handleRowClick(dateString)
+                  }
+                }}
+                className="group relative cursor-pointer overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950 p-5 shadow-lg shadow-black/25 transition duration-200 hover:-translate-y-0.5 hover:border-cyan-300/25 hover:shadow-xl hover:shadow-cyan-950/25 focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:outline-none"
+              >
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute -top-14 -right-10 h-32 w-32 rounded-full bg-cyan-300/10 blur-3xl transition group-hover:bg-cyan-300/20"
@@ -427,6 +444,15 @@ const FinanceComponent = () => {
                   {formatCurrency(data.total)}
                 </span>
               </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handlePrintSummary(dateString)}
+                disabled={isPrintingSummary}
+                className="rounded-lg border border-cyan-300/20 bg-cyan-300/10 px-4 py-2 text-sm font-semibold text-cyan-100 transition hover:bg-cyan-300/20 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {isPrintingSummary ? 'Mencetak...' : 'Cetak Ringkasan'}
+              </button>
             </div>
           )
         })}

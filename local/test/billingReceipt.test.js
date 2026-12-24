@@ -1,9 +1,11 @@
 const assert = require("node:assert/strict");
-const { test } = require("node:test");
+const { mock, test } = require("node:test");
 
+const printer = require("../dist/local/src/services/printer");
 const {
   buildBillingReceipt,
   buildBillingReceiptPreview,
+  printBillingReceipt,
 } = require("../dist/local/src/services/billingReceipt");
 
 const receiptInput = {
@@ -72,4 +74,21 @@ test("builds a clearly marked unpaid bill preview without a payment method", () 
   assert.equal(preview.isPreview, true);
   assert.equal(preview.paymentType, "bb");
   assert.equal(preview.totalAmount, 37_000);
+});
+
+test("prints two identical copies for a paid table bill", async () => {
+  const printedReceipts = [];
+  const printerMock = mock.method(printer, "printerService", async (receipt) => {
+    printedReceipts.push(receipt);
+  });
+
+  try {
+    printBillingReceipt(receiptInput);
+    await printer.enqueuePrinterTask(async () => undefined);
+    assert.equal(printedReceipts.length, 2);
+    assert.deepEqual(printedReceipts[0], printedReceipts[1]);
+    assert.equal("copyLabel" in printedReceipts[0], false);
+  } finally {
+    printerMock.mock.restore();
+  }
 });

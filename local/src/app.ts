@@ -36,6 +36,7 @@ import productRoutes from "./routes/productRoutes";
 import syncRoutes from "./routes/syncRoutes";
 import tableRoutes from "./routes/tableRoutes";
 import transactionRoutes from "./routes/transactionRoutes";
+import financeRoutes from "./routes/financeRoutes";
 import { initializeDatabase } from "./db/initializeDatabase";
 import { validateAuthConfig } from "./services/authService";
 import {
@@ -160,6 +161,7 @@ const io = new Server(httpServer, {
   app.use("/api", authRoutes);
   app.use("/api", printerRoutes);
   app.use("/api", productRoutes);
+  app.use("/api", financeRoutes);
   app.use("/api", syncRoutes);
   app.use("/api", tableRoutes);
   app.use("/api", transactionRoutes);

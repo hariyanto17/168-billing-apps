@@ -8,6 +8,15 @@ export interface UpdateTransactionPaymentRequest {
   customerName?: string
 }
 
+export interface FinanceDailySummary {
+  dateLabel: string
+  cashierName: string
+  meja: { tunai: number; transfer: number }
+  alcohol: { tunai: number; transfer: number }
+  produk: { tunai: number; transfer: number }
+  total: number
+}
+
 export const transactionApi = createApi({
   reducerPath: 'transactionApi',
   baseQuery: localBaseQuery,
@@ -49,6 +58,17 @@ export const transactionApi = createApi({
       query: (id) => ({
         url: `/transactions/${id}/print-preview`,
         method: 'POST',
+      }),
+    }),
+
+    printFinanceDailySummary: builder.mutation<
+      ApiResponse<FinanceDailySummary>,
+      string
+    >({
+      query: (date) => ({
+        url: '/finance/daily-summary/print',
+        method: 'POST',
+        body: { date },
       }),
     }),
 
@@ -97,6 +117,7 @@ export const {
   useGetTransactionByIdQuery,
   useGetOpenBillTransactionsQuery,
   usePrintOpenBillPreviewMutation,
+  usePrintFinanceDailySummaryMutation,
   useGetUnsyncedTransactionsQuery,
   useUpdateTransactionPaymentMutation,
   useChangeTransactionPaymentMethodMutation,
