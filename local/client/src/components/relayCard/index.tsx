@@ -47,6 +47,10 @@ const RelayCard = ({
   const [showCafeModal, setShowCafeModal] = useState(false)
   const [createCafeOrder, { isLoading: isSavingCafeOrder }] =
     useCreateTableCafeOrderMutation()
+  const isNearTimeout =
+    status === 'on' &&
+    remainingTimeSeconds > 0 &&
+    remainingTimeSeconds <= 10 * 60
 
   useEffect(() => {
     if (!socket) {
@@ -230,7 +234,11 @@ const RelayCard = ({
   }
 
   return (
-    <div className="card flex flex-col justify-between rounded-lg p-4 shadow-md transition-all duration-300 hover:shadow-xl">
+    <div
+      className={`card flex flex-col justify-between rounded-lg p-4 shadow-md transition-all duration-300 hover:shadow-xl ${
+        isNearTimeout ? 'table-warning-card' : ''
+      }`}
+    >
       <div>
         <h3 className="mb-2 text-xl font-semibold text-white"> {name}</h3>
 

@@ -47,6 +47,7 @@ import { startAuthorizationSync } from "./services/authService";
 import { startSyncWorker, stopSyncWorker } from "./services/syncWorker";
 import { createSleepPreventionController } from "./services/sleepPrevention";
 import { getRelayState } from "./services/relayState";
+import { createRelayWarningFlasher } from "./services/relayWarningFlasher";
 
 const sleepPrevention = createSleepPreventionController();
 const BILLING_RECOVERY_RETRY_MS = 5000;
@@ -190,6 +191,8 @@ const io = new Server(httpServer, {
   // Load state dari file saat startup (setelah serial port terbuka)
   await loadStateFromFile(broadcast, io);
   await restoreBillingSessionLinks();
+  const relayWarningFlasher = createRelayWarningFlasher();
+  relayWarningFlasher.start();
 
   // ===== SETUP BROADCAST LOOP =====
   // Broadcast setiap X interval jika ada relay yang aktif
@@ -235,6 +238,7 @@ const io = new Server(httpServer, {
     if (billingRecoveryTimer) clearTimeout(billingRecoveryTimer);
     stopSyncWorker();
     sleepPrevention.stop();
+    await relayWarningFlasher.stop();
     saveStateToFile();
     try {
       await closeSerialPort();
