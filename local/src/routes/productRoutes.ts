@@ -6,9 +6,12 @@ import {
 import {
   ProductSaleError,
   changeLocalProductSalePaymentMethod,
+  createTableCafeOrder,
   createLocalProductSale,
+  getLocalProductOpenBills,
   getLocalProductSales,
   getLocalProducts,
+  payLocalProductSale,
 } from "../services/productSales";
 import { printProductSaleReceipt } from "../services/productSaleReceipt";
 
@@ -78,7 +81,9 @@ router.post(
         throw new ProductSaleError("UNAUTHORIZED", "A Local session is required.", 401);
       }
       const result = await createLocalProductSale(principal, request.body);
-      if (result.created) printProductSaleReceipt(result.sale);
+      if (result.created && result.sale.payments.length > 0) {
+        printProductSaleReceipt(result.sale);
+      }
       response.status(result.created ? 201 : 200).json({
         status: "success",
         message: "Product sale completed.",
@@ -87,6 +92,90 @@ router.post(
       });
     } catch (error) {
       sendProductError(response, error, "Product sale could not be completed.");
+    }
+  }
+);
+
+router.post(
+  "/product-sales/cafe-order",
+  requireLocalAuth,
+  requireLocalPermission("relay:control"),
+  async (request: Request, response: Response) => {
+    try {
+      const principal = request.localPrincipal;
+      if (!principal) {
+        throw new ProductSaleError("UNAUTHORIZED", "A Local session is required.", 401);
+      }
+      const result = await createTableCafeOrder(principal, request.body);
+      if (result.created && result.sale.payments.length > 0) {
+        printProductSaleReceipt(result.sale);
+      }
+      response.status(result.created ? 201 : 200).json({
+        status: "success",
+        message: "Cafe order added to the active table bill.",
+        data: result.sale,
+        meta: {},
+      });
+    } catch (error) {
+      sendProductError(response, error, "Cafe order could not be added.");
+    }
+  }
+);
+
+router.get(
+  "/product-sales/open-bills",
+  requireLocalAuth,
+  async (request: Request, response: Response) => {
+    try {
+      const principal = request.localPrincipal;
+      if (!principal) {
+        throw new ProductSaleError("UNAUTHORIZED", "A Local session is required.", 401);
+      }
+      response.json({
+        status: "success",
+        message: "Open product bills loaded.",
+        data: await getLocalProductOpenBills(principal),
+        meta: {},
+      });
+    } catch (error) {
+      sendProductError(response, error, "Open product bills are unavailable.");
+    }
+  }
+);
+
+router.post(
+  "/product-sales/:saleId/payment",
+  requireLocalAuth,
+  requireLocalPermission("relay:control"),
+  async (request: Request, response: Response) => {
+    try {
+      const principal = request.localPrincipal;
+      if (!principal) {
+        throw new ProductSaleError("UNAUTHORIZED", "A Local session is required.", 401);
+      }
+      const paymentType = request.body?.paymentType;
+      if (paymentType !== "tunai" && paymentType !== "transfer") {
+        throw new ProductSaleError(
+          "INVALID_PRODUCT_PAYMENT",
+          "Payment type must be tunai or transfer.",
+          400
+        );
+      }
+      const saleId = request.params.saleId;
+      const result = await payLocalProductSale(
+        principal,
+        Array.isArray(saleId) ? saleId[0] ?? "" : saleId,
+        paymentType
+      );
+      if (result.paid) printProductSaleReceipt(result.sale);
+      response.json({
+        status: "success",
+        message: "Product bill paid.",
+        data: result.sale,
+        meta: {},
+      });
+    } catch (error) {
+      sendProductError(response, error, "Product bill could not be paid.");
     }
   }
 );

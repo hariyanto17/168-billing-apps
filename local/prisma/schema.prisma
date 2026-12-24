@@ -61,6 +61,7 @@ model BillingSession {
   relayStates     RelayState[]
   pricingRevisions BillingSessionPricingRevision[]
   transaction    Transaction?
+  productSales   LocalProductSale[]
 
   @@index([status, updatedAt], map: "billing_sessions_status_updated_idx")
   @@map("billing_sessions")
@@ -342,15 +343,21 @@ model LocalProductInventoryMovement {
 
 model LocalProductSale {
   id              String   @id(map: "local_product_sales_pkey") @db.Uuid
+  billingSessionId String?  @map("billing_session_id") @db.Uuid
+  orderType       String   @default("cafe") @map("order_type") @db.Text
+  paymentOption   String   @default("now") @map("payment_option") @db.Text
+  customerName    String?  @map("customer_name") @db.Text
   cashierGlobalId String?  @map("cashier_global_id") @db.Uuid
   cashierName     String   @map("cashier_name") @db.Text
   totalAmount     Decimal  @map("total_amount") @db.Decimal(14, 2)
   note            String?  @db.Text
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  items    LocalProductSaleItem[]
-  payments LocalProductPayment[]
+  billingSession BillingSession? @relation(fields: [billingSessionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  items          LocalProductSaleItem[]
+  payments       LocalProductPayment[]
 
+  @@index([billingSessionId], map: "local_product_sales_billing_session_idx")
   @@index([createdAt(sort: Desc)], map: "local_product_sales_created_idx")
   @@map("local_product_sales")
 }

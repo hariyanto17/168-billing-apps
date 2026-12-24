@@ -23,6 +23,9 @@ interface SalesReportEnvelope {
     >
     productSales: Array<{
       id: string
+      billingSessionId?: string | null
+      orderType: 'table' | 'cafe' | 'courier'
+      customerName: string | null
       cashierName: string
       totalAmount: number | string
       note: string | null
@@ -124,8 +127,9 @@ const transformTransactions = (
       }))
       return {
         id: sale.id,
+        billingSessionId: sale.billingSessionId ?? undefined,
         cashierName: sale.cashierName,
-        customerName: '-',
+        customerName: sale.customerName ?? '-',
         switch: 0,
         startTime: createdAt,
         endTime: createdAt,
@@ -141,6 +145,7 @@ const transformTransactions = (
         updatedAt: createdAt,
         payments,
         transactionKind: 'product',
+        orderType: sale.orderType,
         items: sale.items.map((item) => ({
           productId: item.productId,
           productName: item.productName,

@@ -7,7 +7,7 @@ import { prisma } from "../db/prisma";
 import { calculateFinalPayment } from "./priceCalculator";
 import { enqueueTransactionSnapshot } from "./transactionOutbox";
 import { getRelayState, updateRelayState } from "./relayState";
-import { printBillingReceipt } from "./billingReceipt";
+import { settleTableCafeOrders } from "./productSales";
 
 type RelayRecord = Omit<RelayData, "timer">;
 
@@ -528,7 +528,6 @@ export const completeBillingSession = async (
   }
 
   const transactionId = randomUUID();
-  let deferredReceipt: Parameters<typeof printBillingReceipt>[0] | null = null;
 
   await withTransaction(async (client) => {
     await lockBillingSession(client, relay.billingSessionId);
@@ -716,24 +715,18 @@ export const completeBillingSession = async (
         });
       }
     }
-
     await enqueueTransactionSnapshot(client, finalizedTransaction.id, endedAt);
-    if (!isPaid) {
-      deferredReceipt = {
-        cashierName: session.cashier_name,
-        paymentType: session.payment_type,
-        customerName: session.customer_name,
-        relayNumber: session.relay_number,
-        startTime: session.started_at,
-        durationSeconds: seconds,
-        pricingTiers: snapshot.pricingTiers,
-        promos: snapshot.promos,
-        selectedPromoId: snapshot.selectedPromoId,
-        billingTimezone:
-          typeof session.billing_rule_snapshot.businessTimezone === "string"
-            ? session.billing_rule_snapshot.businessTimezone
-            : BUSINESS_TIMEZONE,
-      };
+    if (
+      isPaid &&
+      (session.payment_type === "tunai" ||
+        session.payment_type === "transfer")
+    ) {
+      await settleTableCafeOrders(
+        client,
+        session.id,
+        session.payment_type,
+        "now"
+      );
     }
 
     await client.billingSession.update({
@@ -753,9 +746,6 @@ export const completeBillingSession = async (
       "vacant"
     );
   });
-  if (deferredReceipt) {
-    printBillingReceipt(deferredReceipt);
-  }
 };
 
 export const transferBillingSession = async (

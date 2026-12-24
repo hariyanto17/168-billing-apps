@@ -34,6 +34,7 @@ export interface ActionButtonsProps {
   paymentType: PaymentType
   setPaymentType: React.Dispatch<React.SetStateAction<PaymentType>>
   handleTurnOff: () => void
+  handleCafe: () => void
 }
 
 export interface UpdateSplitRowAmount {

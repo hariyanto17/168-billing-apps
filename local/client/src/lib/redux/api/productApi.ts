@@ -15,6 +15,11 @@ export interface LocalProduct {
 
 export interface ProductSale {
   id: string
+  billingSessionId?: string | null
+  orderType: 'table' | 'cafe' | 'courier'
+  paymentOption: 'now' | 'later'
+  customerName: string | null
+  relayNumber?: number | null
   cashierName: string
   totalAmount: number
   note: string | null
@@ -56,7 +61,10 @@ export const productApi = createApi({
       {
         saleId: string
         items: Array<{ productId: string; quantity: number }>
-        payments: [{ paymentType: 'tunai' | 'transfer'; amount: number }]
+        payments: Array<{ paymentType: 'tunai' | 'transfer'; amount: number }>
+        orderType: 'cafe' | 'courier'
+        paymentOption: 'now' | 'later'
+        customerName: string
       }
     >({
       query: (body) => ({
@@ -65,6 +73,38 @@ export const productApi = createApi({
         body,
       }),
       invalidatesTags: ['Products', 'ProductSales'],
+    }),
+    createTableCafeOrder: builder.mutation<
+      ApiResponse<ProductSale>,
+      {
+        saleId: string
+        tableId: string
+        items: Array<{ productId: string; quantity: number }>
+        paymentOption?: 'now' | 'later'
+        paymentType?: 'tunai' | 'transfer'
+      }
+    >({
+      query: (body) => ({
+        url: '/product-sales/cafe-order',
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['Products', 'ProductSales'],
+    }),
+    getProductOpenBills: builder.query<ApiResponse<ProductSale[]>, void>({
+      query: () => '/product-sales/open-bills',
+      providesTags: ['ProductSales'],
+    }),
+    payProductSale: builder.mutation<
+      ApiResponse<ProductSale>,
+      { id: string; paymentType: 'tunai' | 'transfer' }
+    >({
+      query: ({ id, paymentType }) => ({
+        url: `/product-sales/${id}/payment`,
+        method: 'POST',
+        body: { paymentType },
+      }),
+      invalidatesTags: ['ProductSales', 'Products'],
     }),
     updateProductSalePaymentMethod: builder.mutation<
       ApiResponse<ProductSale>,
@@ -97,6 +137,9 @@ export const productApi = createApi({
 export const {
   useGetProductsQuery,
   useCreateProductSaleMutation,
+  useCreateTableCafeOrderMutation,
+  useGetProductOpenBillsQuery,
+  usePayProductSaleMutation,
   useUpdateProductSalePaymentMethodMutation,
   useGetProductSalesQuery,
 } = productApi

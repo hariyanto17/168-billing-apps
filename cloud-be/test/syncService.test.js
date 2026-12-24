@@ -21,6 +21,7 @@ test("Cloud accepts product sale snapshots when a catalog product is no longer p
   const state = { events: new Map(), sale: null };
   const decimal = (value) => ({ toNumber: () => value });
   const installationId = "00000000-0000-4000-8000-000000000001";
+  const billingSessionId = "00000000-0000-4000-8000-000000000010";
   const event = {
     eventId: "00000000-0000-4000-8000-000000000002",
     installationId,
@@ -34,6 +35,9 @@ test("Cloud accepts product sale snapshots when a catalog product is no longer p
     payload: {
       productSale: {
         id: "00000000-0000-4000-8000-000000000004",
+        billingSessionId,
+        orderType: "table",
+        customerName: "Rina",
         cashierGlobalId: null,
         cashierName: "Cashier",
         totalAmount: 25_000,
@@ -123,6 +127,9 @@ test("Cloud accepts product sale snapshots when a catalog product is no longer p
   });
 
   const result = await ingestTransactionEvents([event]);
+  assert.equal(writes.sales[0].billingSessionId, billingSessionId);
+  assert.equal(writes.sales[0].orderType, "table");
+  assert.equal(writes.sales[0].customerName, "Rina");
   const correctionEvent = {
     ...event,
     eventId: "00000000-0000-4000-8000-000000000009",

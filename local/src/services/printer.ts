@@ -195,6 +195,7 @@ export const printerService = async ({
   totalAmount,
   roomName,
   table,
+  productItems,
 }: PrinterData): Promise<void> => {
   if (mode === "development") {
     console.log("[Printer] 🔧 Development mode - skipping print operation");
@@ -237,6 +238,18 @@ export const printerService = async ({
       .text("--------------------------------")
       .text("Meja Billiard")
       .text(`${hours} Jam, ${minutes} Menit x ${peiceHour.toLocaleString("id-ID")}`)
+      .text("--------------------------------");
+    if (productItems?.length) {
+      activePrinter.align("LT").text("Cafe");
+      productItems.forEach((item) => {
+        activePrinter
+          .align("LT")
+          .text(`${item.quantity}x ${item.productName}`)
+          .align("RT")
+          .text(`Rp ${item.lineTotal.toLocaleString("id-ID")}`);
+      });
+    }
+    activePrinter
       .text("--------------------------------")
       .align("RT")
       .text(`TOTAL : Rp ${totalAmount.toLocaleString("id-ID")}`)
@@ -286,6 +299,17 @@ export const printerProductSaleService = async (
 
   const activeDevice = device;
   const activePrinter = printer;
+  const orderTypeLabels: Record<string, string> = {
+    table: "Meja",
+    cafe: "Cafe",
+    courier: "Kurir",
+  };
+  const orderTypeLabel = sale.orderType
+    ? orderTypeLabels[sale.orderType]
+    : "Cafe";
+  if (!orderTypeLabel) {
+    throw new Error("Product sale has an invalid order type.");
+  }
 
   try {
     await openPrinter(activeDevice);
@@ -296,6 +320,11 @@ export const printerProductSaleService = async (
       .align("LT")
       .text(`Tanggal : ${new Date(sale.createdAt).toLocaleString("id-ID")}`)
       .text(`Kasir   : ${sale.cashierName}`)
+      .text(`Jenis   : ${orderTypeLabel}`);
+    if (sale.customerName) {
+      activePrinter.text(`Customer: ${sale.customerName}`);
+    }
+    activePrinter
       .text(
         `Metode pembayaran: ${[...new Set(sale.payments.map((payment) => formatPaymentMethod(payment.paymentType)))].join("/")}`
       )

@@ -11,6 +11,11 @@ import {
   authorizeLocalAction,
   LocalPrincipal,
 } from "../services/authService";
+import {
+  getPendingTableCafeOrders,
+  settleTableCafeOrders,
+} from "../services/productSales";
+import { printPaidOpenBillReceipt } from "../services/billingReceipt";
 import { enqueueTransactionSnapshot } from "../services/transactionOutbox";
 
 const router = Router();
@@ -105,6 +110,7 @@ const getTransactions = async (
   });
   return transactions.map((transaction) => ({
     id: transaction.id,
+    billingSessionId: transaction.billingSessionId,
     cashierName: transaction.cashierName,
     customerName: transaction.customerName,
     switch: transaction.relayNumber,
@@ -130,6 +136,40 @@ const getTransactions = async (
       createdAt: payment.createdAt,
     })),
   }));
+};
+
+const attachPendingCafeOrders = async <
+  T extends {
+    billingSessionId: string;
+    totalAmount: number;
+  },
+>(
+  transactions: T[]
+) => {
+  const orders = await getPendingTableCafeOrders(
+    transactions.map((transaction) => transaction.billingSessionId)
+  );
+  const ordersBySession = new Map<string, typeof orders>();
+  for (const order of orders) {
+    const sessionOrders = ordersBySession.get(order.billingSessionId) ?? [];
+    sessionOrders.push(order);
+    ordersBySession.set(order.billingSessionId, sessionOrders);
+  }
+  return transactions.map((transaction) => {
+    const cafeOrders = ordersBySession.get(transaction.billingSessionId) ?? [];
+    const cafeTotalCents = cafeOrders.reduce(
+      (sum, order) => sum + Math.round(order.totalAmount * 100),
+      0
+    );
+    return {
+      ...transaction,
+      tableTotalAmount: transaction.totalAmount,
+      cafeTotalAmount: cafeTotalCents / 100,
+      totalAmount:
+        (Math.round(transaction.totalAmount * 100) + cafeTotalCents) / 100,
+      cafeItems: cafeOrders.flatMap((order) => order.items),
+    };
+  });
 };
 
 const sendQueryError = (response: Response, error: unknown): void => {
@@ -262,6 +302,7 @@ const runPaymentMutation = async (
         },
         select: {
           id: true,
+          billingSessionId: true,
           totalAmount: true,
           paymentStatus: true,
           customerName: true,
@@ -319,9 +360,27 @@ const runPaymentMutation = async (
           },
         });
         await enqueueTransactionSnapshot(client, transactionId);
+        if (changed && paymentType) {
+          await settleTableCafeOrders(
+            client,
+            transaction.billingSessionId,
+            paymentType
+          );
+        }
         changed = true;
       }
     });
+
+    if (changed && paymentType) {
+      try {
+        await printPaidOpenBillReceipt(transactionId, paymentType);
+      } catch (error) {
+        console.error(
+          "[Billing] Payment was saved, but the Open Bill receipt could not be prepared:",
+          error
+        );
+      }
+    }
 
     const rows = await getTransactions(principal, {
       startDate: null,
@@ -514,10 +573,11 @@ router.get(
         syncStatus: null,
         transactionId: null,
       });
+      const billsWithCafeOrders = await attachPendingCafeOrders(rows);
       response.json({
         status: "success",
         message: "Local open-bill transactions loaded.",
-        data: rows,
+        data: billsWithCafeOrders,
         meta: {},
       });
     } catch (error) {

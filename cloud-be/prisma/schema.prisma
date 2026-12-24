@@ -223,6 +223,7 @@ model CloudSyncEvent {
 
 model CloudTransaction {
   transactionId       String   @id(map: "cloud_transactions_pkey") @map("transaction_id") @db.Uuid
+  billingSessionId    String?  @map("billing_session_id") @db.Uuid
   installationId      String   @map("installation_id") @db.Uuid
   deviceId            String   @map("device_id") @db.Uuid
   eventId             String   @unique(map: "cloud_transactions_event_id_key") @map("event_id") @db.Uuid
@@ -253,6 +254,7 @@ model CloudTransaction {
 
   @@index([endTime(sort: Desc)], map: "cloud_transactions_end_time_idx")
   @@index([paymentStatus, endTime(sort: Desc)], map: "cloud_transactions_status_idx")
+  @@index([installationId, billingSessionId], map: "cloud_transactions_billing_session_idx")
   @@map("cloud_transactions")
 }
 
@@ -331,6 +333,9 @@ model ProductInventoryMovement {
 
 model CloudProductSale {
   id              String   @id(map: "cloud_product_sales_pkey") @db.Uuid
+  billingSessionId String? @map("billing_session_id") @db.Uuid
+  orderType       String   @default("cafe") @map("order_type") @db.Text
+  customerName    String?  @map("customer_name") @db.Text
   installationId  String   @map("installation_id") @db.Uuid
   eventId         String   @unique(map: "cloud_product_sales_event_id_key") @map("event_id") @db.Uuid
   cashierGlobalId String?  @map("cashier_global_id") @db.Uuid
@@ -345,6 +350,7 @@ model CloudProductSale {
   items        CloudProductSaleItem[]
   payments     CloudProductPayment[]
 
+  @@index([installationId, billingSessionId], map: "cloud_product_sales_billing_session_idx")
   @@index([installationId, sourceCreatedAt(sort: Desc)], map: "cloud_product_sales_installation_created_idx")
   @@map("cloud_product_sales")
 }

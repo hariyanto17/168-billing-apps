@@ -10,6 +10,10 @@ import {
   useGetOpenBillTransactionsQuery,
   useUpdateTransactionPaymentMutation,
 } from '@/lib/redux/api/transactionApi'
+import {
+  useGetProductOpenBillsQuery,
+  usePayProductSaleMutation,
+} from '@/lib/redux/api/productApi'
 import { Transaction } from '@shared-types/transaction'
 
 type OpenBillTransaction = Transaction
@@ -31,6 +35,8 @@ const OpenBillCard = ({
 
   const [updatePayment, { isLoading: isUpdating }] =
     useUpdateTransactionPaymentMutation()
+  const [payProductSale, { isLoading: isPayingProduct }] =
+    usePayProductSaleMutation()
 
   const handlePay = async () => {
     if (paymentMethod === 'bb') {
@@ -39,13 +45,20 @@ const OpenBillCard = ({
     }
 
     try {
-      await updatePayment({
-        id: transaction.id,
-        data: {
+      if (transaction.transactionKind === 'product') {
+        await payProductSale({
+          id: transaction.id,
           paymentType: paymentMethod,
-          customerName: customerName,
-        },
-      }).unwrap()
+        }).unwrap()
+      } else {
+        await updatePayment({
+          id: transaction.id,
+          data: {
+            paymentType: paymentMethod,
+            customerName: customerName,
+          },
+        }).unwrap()
+      }
       showSuccessAlert('Berhasil memproses pembayaran')
       onSuccess(transaction.id)
     } catch (error) {
@@ -67,6 +80,8 @@ const OpenBillCard = ({
       showErrorAlert('Gagal memperbarui nama customer')
     }
   }
+  const paymentIsUpdating = isUpdating || isPayingProduct
+  const isProductBill = transaction.transactionKind === 'product'
 
   // Helper for date display
   const getDisplayDate = (dateVal: Date | string) => {
@@ -95,30 +110,44 @@ const OpenBillCard = ({
   return (
     <div className="card flex flex-col justify-between rounded-lg bg-gray-800 p-4 shadow-md transition-all duration-300 hover:shadow-xl">
       <div>
-        <div className="mb-4 flex flex-col gap-2">
-          <Input
-            placeholder="Cari Nama Customer"
-            label="Nama customer"
-            value={customerName}
-            onChange={(e) => setCustomerName(e.target.value)}
-            extraContainerClasses="w-full"
-          />
-          <Button
-            extraClasses="max-h-11 text-sm max-w-full"
-            onClick={handleUpdateCustomerName}
-            disabled={isUpdating}
-          >
-            Perbarui Nama Customer
-          </Button>
-        </div>
+        {isProductBill ? (
+          <p className="mb-4 text-sm text-gray-300">
+            Customer: <span className="font-medium">{customerName || '-'}</span>
+          </p>
+        ) : (
+          <div className="mb-4 flex flex-col gap-2">
+            <Input
+              placeholder="Cari Nama Customer"
+              label="Nama customer"
+              value={customerName}
+              onChange={(e) => setCustomerName(e.target.value)}
+              extraContainerClasses="w-full"
+            />
+            <Button
+              extraClasses="max-h-11 text-sm max-w-full"
+              onClick={handleUpdateCustomerName}
+              disabled={paymentIsUpdating}
+            >
+              Perbarui Nama Customer
+            </Button>
+          </div>
+        )}
 
         <h3 className="mb-2 text-xl font-semibold text-white">
           Kasir: {transaction.cashierName || 'Unknown'}
         </h3>
         <div className="mb-4 space-y-1 text-sm text-gray-300">
           <p>
-            Meja:{' '}
-            <span className="font-medium">{transaction.switch}</span>
+            {isProductBill ? 'Pesanan:' : 'Meja:'}{' '}
+            <span className="font-medium">
+              {isProductBill
+                ? transaction.orderType === 'table'
+                  ? `Meja ${transaction.switch}`
+                  : transaction.orderType === 'courier'
+                    ? 'Kurir (takeaway)'
+                    : 'Cafe'
+                : transaction.switch}
+            </span>
           </p>
           <p>
             Tanggal :{' '}
@@ -126,28 +155,70 @@ const OpenBillCard = ({
               {getDisplayDate(transaction.createdAt)}
             </span>
           </p>
-          <p>
-            Jam Mulai :{' '}
-            <span className="font-medium">
-              {formatTime(transaction.startTime)}
-            </span>
-          </p>
-          <p>
-            Jam Selesai :{' '}
-            <span className="font-medium">
-              {formatTime(transaction.endTime)}
-            </span>
-          </p>
+          {!isProductBill && (
+            <>
+              <p>
+                Jam Mulai :{' '}
+                <span className="font-medium">
+                  {formatTime(transaction.startTime)}
+                </span>
+              </p>
+              <p>
+                Jam Selesai :{' '}
+                <span className="font-medium">
+                  {formatTime(transaction.endTime)}
+                </span>
+              </p>
+            </>
+          )}
 
-          <p>
-            Tipe: <span className="font-medium">{transaction.pricingType}</span>
-          </p>
-          <p>
-            Tagihan:{' '}
-            <span className="font-medium">
-              {formatMoney(transaction.totalAmount)}
-            </span>
-          </p>
+          {!isProductBill && (
+            <p>
+              Tipe: <span className="font-medium">{transaction.pricingType}</span>
+            </p>
+          )}
+          <div className="space-y-1">
+            {!isProductBill && (
+              <p>
+                Meja:{' '}
+                <span className="font-medium">
+                  {formatMoney(transaction.tableTotalAmount ?? transaction.totalAmount)}
+                </span>
+              </p>
+            )}
+            {isProductBill && transaction.items?.length ? (
+              <div>
+                <p className="font-medium">Produk:</p>
+                {transaction.items.map((item) => (
+                  <p key={item.productId} className="pl-2 text-xs">
+                    {item.quantity}x {item.productName} - {formatMoney(item.lineTotal)}
+                  </p>
+                ))}
+              </div>
+            ) : null}
+            {transaction.cafeItems?.length ? (
+              <div>
+                <p className="font-medium">Cafe:</p>
+                {transaction.cafeItems.map((item) => (
+                  <p key={item.id} className="pl-2 text-xs">
+                    {item.quantity}x {item.productName} - {formatMoney(item.lineTotal)}
+                  </p>
+                ))}
+                <p className="pl-2">
+                  Subtotal Cafe:{' '}
+                  <span className="font-medium">
+                    {formatMoney(transaction.cafeTotalAmount ?? 0)}
+                  </span>
+                </p>
+              </div>
+            ) : null}
+            <p>
+              {isProductBill ? 'Tagihan produk:' : 'Tagihan:'}{' '}
+              <span className="font-medium">
+                {formatMoney(transaction.totalAmount)}
+              </span>
+            </p>
+          </div>
         </div>
 
         <div className="flex flex-col gap-3">
@@ -157,9 +228,9 @@ const OpenBillCard = ({
           />
           <Button
             onClick={handlePay}
-            disabled={isUpdating}
+            disabled={paymentIsUpdating}
           >
-            {isUpdating ? 'Memproses...' : 'Bayar'}
+            {paymentIsUpdating ? 'Memproses...' : 'Bayar'}
           </Button>
         </div>
       </div>
@@ -173,16 +244,67 @@ const OpenBills = () => {
   // Fetch open bills from Local BE.
   const {
     data: transactionsData,
-    isLoading,
+    isLoading: isLoadingTransactions,
+    isError: isTransactionsError,
     refetch,
   } = useGetOpenBillTransactionsQuery()
+  const {
+    data: productBillsData,
+    isLoading: isLoadingProductBills,
+    isError: isProductBillsError,
+    refetch: refetchProductBills,
+  } = useGetProductOpenBillsQuery()
 
-  const transactions: OpenBillTransaction[] =
+  const tableTransactions: OpenBillTransaction[] =
     transactionsData && 'data' in transactionsData ? transactionsData.data : []
+  const productTransactions: OpenBillTransaction[] =
+    productBillsData && 'data' in productBillsData
+      ? productBillsData.data.map((sale) => {
+          const createdAt = new Date(sale.createdAt)
+          return {
+            id: sale.id,
+            billingSessionId: sale.billingSessionId ?? undefined,
+            cashierName: sale.cashierName,
+            customerName: sale.customerName ?? '-',
+            switch: sale.relayNumber ?? 0,
+            startTime: createdAt,
+            endTime: createdAt,
+            durationSeconds: 0,
+            paymentType: 'bb',
+            paymentOption: 'later',
+            paymentStatus: 'unpaid',
+            pricingType: 'product',
+            tableId: sale.billingSessionId ?? 'product',
+            totalAmount: sale.totalAmount,
+            note: sale.note ?? undefined,
+            createdAt,
+            updatedAt: createdAt,
+            payments: [],
+            transactionKind: 'product',
+            orderType: sale.orderType,
+            items: sale.items.map((item) => ({
+              productId: item.productId,
+              productName: item.productName,
+              quantity: item.quantity,
+              unitPrice: item.unitPrice,
+              lineTotal: item.lineTotal,
+            })),
+          }
+        })
+      : []
+  const transactions: OpenBillTransaction[] = [
+    ...tableTransactions,
+    ...productTransactions,
+  ].sort(
+    (left, right) =>
+      new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime()
+  )
+  const isLoading = isLoadingTransactions || isLoadingProductBills
 
   const handlePaymentSuccess = () => {
     // Refetch the open bills after successful payment.
     refetch()
+    refetchProductBills()
   }
 
   // Filter by customer name
@@ -227,6 +349,11 @@ const OpenBills = () => {
   return (
     <div className="container mx-auto py-4">
       <h1 className="mb-5 text-2xl font-bold text-white">Open Bill</h1>
+      {(isTransactionsError || isProductBillsError) && (
+        <p role="alert" className="mb-5 rounded-lg bg-red-900/40 p-4 text-red-200">
+          Sebagian Open Bill gagal dimuat. Coba muat ulang halaman.
+        </p>
+      )}
       <Input
         placeholder="Cari Nama Customer"
         value={searchCustomer}

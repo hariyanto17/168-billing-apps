@@ -4,6 +4,8 @@ import {
   PricingTier,
   Promo,
 } from "./priceCalculator";
+import { BUSINESS_TIMEZONE } from "../config/constants";
+import { prisma } from "../db/prisma";
 import { printerService } from "./printer";
 import { PaymentMethodEnum, PrinterData } from "../utils/interface";
 import { logger } from "./logger";
@@ -19,7 +21,73 @@ export interface BillingReceiptInput {
   promos: Promo[];
   selectedPromoId: string | null;
   billingTimezone: string;
+  tableAmount?: number;
+  productItems?: Array<{
+    productName: string;
+    quantity: number;
+    lineTotal: number;
+  }>;
+  productTotalAmount?: number;
 }
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
+const parsePricingSnapshot = (value: unknown): {
+  pricingTiers: PricingTier[];
+  promos: Promo[];
+  selectedPromoId: string | null;
+} => {
+  if (!isRecord(value)) {
+    throw new Error("The paid transaction has an invalid pricing snapshot.");
+  }
+  if (!Array.isArray(value.pricingTiers) || !Array.isArray(value.promos)) {
+    throw new Error("The paid transaction has an invalid pricing snapshot.");
+  }
+  const pricingTiers = value.pricingTiers.map((entry): PricingTier => {
+    if (
+      !isRecord(entry) ||
+      typeof entry.price !== "number" ||
+      !Number.isFinite(entry.price) ||
+      !(
+        (typeof entry.from === "string" && typeof entry.to === "string") ||
+        (typeof entry.fromHour === "number" &&
+          typeof entry.toHour === "number")
+      )
+    ) {
+      throw new Error("The paid transaction has an invalid pricing tier.");
+    }
+    return {
+      ...(typeof entry.from === "string" ? { from: entry.from } : {}),
+      ...(typeof entry.to === "string" ? { to: entry.to } : {}),
+      ...(typeof entry.fromHour === "number"
+        ? { fromHour: entry.fromHour }
+        : {}),
+      ...(typeof entry.toHour === "number" ? { toHour: entry.toHour } : {}),
+      price: entry.price,
+    };
+  });
+  const promos = value.promos.map((entry): Promo => {
+    if (
+      !isRecord(entry) ||
+      typeof entry.id !== "string" ||
+      typeof entry.name !== "string" ||
+      typeof entry.price !== "number" ||
+      !Number.isFinite(entry.price)
+    ) {
+      throw new Error("The paid transaction has an invalid pricing promo.");
+    }
+    return { id: entry.id, name: entry.name, price: entry.price };
+  });
+  return {
+    pricingTiers,
+    promos,
+    selectedPromoId:
+      typeof value.selectedPromoId === "string"
+        ? value.selectedPromoId
+        : null,
+  };
+};
 
 export const buildBillingReceipt = (
   input: BillingReceiptInput
@@ -34,6 +102,12 @@ export const buildBillingReceipt = (
     },
     input.durationSeconds
   );
+  const productTotalAmount =
+    input.productTotalAmount ??
+    (input.productItems ?? []).reduce(
+      (sum, item) => sum + item.lineTotal,
+      0
+    );
 
   return {
     cashierName: input.cashierName,
@@ -45,9 +119,10 @@ export const buildBillingReceipt = (
       input.billingTimezone
     ),
     runningTimeSeconds: input.durationSeconds,
-    totalAmount: payment.amount,
+    totalAmount: (input.tableAmount ?? payment.amount) + productTotalAmount,
     roomName: "Meja Billiard",
     table: `Meja ${input.relayNumber}`,
+    ...(input.productItems ? { productItems: input.productItems } : {}),
   };
 };
 
@@ -63,4 +138,71 @@ export const printBillingReceipt = (input: BillingReceiptInput): void => {
   void printerService(receipt).catch((error) =>
     logger.error("[Printer] Could not print the billing receipt:", error)
   );
+};
+
+export const printPaidOpenBillReceipt = async (
+  transactionId: string,
+  paymentType: PaymentMethodEnum
+): Promise<void> => {
+  const transaction = await prisma.transaction.findUnique({
+    where: { id: transactionId },
+    select: {
+      id: true,
+      billingSessionId: true,
+      cashierName: true,
+      customerName: true,
+      relayNumber: true,
+      startTime: true,
+      durationSeconds: true,
+      totalAmount: true,
+      pricingSnapshot: true,
+      billingRuleSnapshot: true,
+      paymentStatus: true,
+    },
+  });
+  if (!transaction || transaction.paymentStatus !== "paid") {
+    throw new Error("A paid transaction is required before printing its receipt.");
+  }
+  const snapshot = parsePricingSnapshot(transaction.pricingSnapshot);
+  const billingRule = isRecord(transaction.billingRuleSnapshot)
+    ? transaction.billingRuleSnapshot
+    : {};
+  const cafeSales = await prisma.localProductSale.findMany({
+    where: {
+      billingSessionId: transaction.billingSessionId,
+      payments: { some: {} },
+    },
+    include: { items: true },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
+  const productItems = cafeSales.flatMap((sale) =>
+    sale.items.map((item) => ({
+      productName: item.productName,
+      quantity: item.quantity,
+      lineTotal: item.lineTotal.toNumber(),
+    }))
+  );
+  const productTotalAmount = cafeSales.reduce(
+    (sum, sale) => sum + sale.totalAmount.toNumber(),
+    0
+  );
+
+  printBillingReceipt({
+    cashierName: transaction.cashierName,
+    paymentType,
+    customerName: transaction.customerName,
+    relayNumber: transaction.relayNumber,
+    startTime: transaction.startTime,
+    durationSeconds: transaction.durationSeconds,
+    pricingTiers: snapshot.pricingTiers,
+    promos: snapshot.promos,
+    selectedPromoId: snapshot.selectedPromoId,
+    billingTimezone:
+      typeof billingRule.businessTimezone === "string"
+        ? billingRule.businessTimezone
+        : BUSINESS_TIMEZONE,
+    tableAmount: transaction.totalAmount.toNumber(),
+    productItems,
+    productTotalAmount,
+  });
 };

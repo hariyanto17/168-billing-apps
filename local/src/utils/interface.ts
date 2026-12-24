@@ -47,10 +47,17 @@ export interface PrinterData {
   totalAmount: number;
   roomName: string;
   table: string;
+  productItems?: Array<{
+    productName: string;
+    quantity: number;
+    lineTotal: number;
+  }>;
 }
 
 export interface ProductSaleReceiptData {
   id: string;
+  orderType?: string;
+  customerName?: string | null;
   cashierName: string;
   totalAmount: number;
   note: string | null;

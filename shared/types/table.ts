@@ -19,4 +19,7 @@ export interface Table {
     createdAt: string;
     updatedAt: string;
     pricingTiers: PricingTier[];
+    isActive?: boolean;
+    customerName?: string | null;
+    paymentOption?: "now" | "later" | null;
 }

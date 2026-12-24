@@ -13,6 +13,7 @@ export interface Payment {
 
 export interface Transaction {
     id: string;
+    billingSessionId?: string;
     cashierName: string;
     customerName: string;
     switch: number;
@@ -31,6 +32,7 @@ export interface Transaction {
     updatedAt: Date;
     payments?: Payment[];
     transactionKind?: "table" | "product";
+    orderType?: "table" | "cafe" | "courier";
     items?: Array<{
         productId: string;
         productName: string;
@@ -38,6 +40,16 @@ export interface Transaction {
         unitPrice: number;
         lineTotal: number;
         categoryName?: string;
+    }>;
+    tableTotalAmount?: number;
+    cafeTotalAmount?: number;
+    cafeItems?: Array<{
+        id: string;
+        productId: string;
+        productName: string;
+        quantity: number;
+        unitPrice: number;
+        lineTotal: number;
     }>;
 }
 

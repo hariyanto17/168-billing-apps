@@ -64,6 +64,7 @@ export const enqueueTransactionSnapshot = async (
     payload: {
       transaction: {
         id: transaction.id,
+        billingSessionId: transaction.billingSessionId,
         tableId: transaction.tableId,
         relayNumber: transaction.relayNumber,
         cashierName: transaction.cashierName,

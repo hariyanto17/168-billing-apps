@@ -39,3 +39,19 @@ test("uses the selected promo amount on the receipt", () => {
 
   assert.equal(receipt.totalAmount, 20000);
 });
+
+test("combines the table and cafe products into one receipt total", () => {
+  const receipt = buildBillingReceipt({
+    ...receiptInput,
+    tableAmount: 12_000,
+    productTotalAmount: 25_000,
+    productItems: [
+      { productName: "Air mineral", quantity: 2, lineTotal: 25_000 },
+    ],
+  });
+
+  assert.equal(receipt.totalAmount, 37_000);
+  assert.deepEqual(receipt.productItems, [
+    { productName: "Air mineral", quantity: 2, lineTotal: 25_000 },
+  ]);
+});

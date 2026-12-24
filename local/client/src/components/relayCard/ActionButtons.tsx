@@ -22,6 +22,7 @@ const ActionButtons = ({
   paymentType,
   setPaymentType,
   handleTurnOff,
+  handleCafe,
 }: ActionButtonsProps) => {
   if (isAddingTime) {
     return (
@@ -112,6 +113,12 @@ const ActionButtons = ({
           setPaymentType={setPaymentType}
         />
       )}
+      <button
+        onClick={handleCafe}
+        className="bg-primary-cta text-accent-silver flex-1 cursor-pointer rounded-xl p-2 text-xs font-semibold hover:font-bold"
+      >
+        Cafe
+      </button>
       <button
         onClick={() => setIsAddingTime(true)}
         className="bg-primary-cta text-accent-silver flex-1 cursor-pointer rounded-xl p-2 text-xs font-semibold hover:font-bold"

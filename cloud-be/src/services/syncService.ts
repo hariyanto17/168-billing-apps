@@ -8,6 +8,7 @@ type JsonRecord = Record<string, unknown>;
 
 interface TransactionPayload extends JsonRecord {
   id: string;
+  billingSessionId?: string | null;
   tableId: string;
   relayNumber: number;
   cashierName: string;
@@ -61,6 +62,9 @@ interface ProductSalePaymentPayload extends JsonRecord {
 
 interface ProductSalePayload extends JsonRecord {
   id: string;
+  billingSessionId?: string | null;
+  orderType: "table" | "cafe" | "courier";
+  customerName: string | null;
   cashierGlobalId: string | null;
   cashierName: string;
   totalAmount: number;
@@ -233,6 +237,10 @@ const validateTransaction = (value: unknown, aggregateId: string): TransactionPa
     typeof value.tableId !== "string" ||
     value.tableId.trim().length === 0 ||
     value.tableId.length > 120 ||
+    (value.billingSessionId !== null &&
+      value.billingSessionId !== undefined &&
+      (typeof value.billingSessionId !== "string" ||
+        !uuidPattern.test(value.billingSessionId))) ||
     !Number.isSafeInteger(value.relayNumber) ||
     Number(value.relayNumber) <= 0 ||
     typeof value.cashierName !== "string" ||
@@ -263,6 +271,10 @@ const validateTransaction = (value: unknown, aggregateId: string): TransactionPa
   return {
     ...value,
     id: value.id,
+    billingSessionId:
+      typeof value.billingSessionId === "string"
+        ? value.billingSessionId
+        : null,
     tableId: value.tableId.trim(),
     relayNumber: Number(value.relayNumber),
     cashierName: value.cashierName,
@@ -332,10 +344,20 @@ const validateProductSaleEvent = (value: unknown): IncomingProductSaleEvent => {
   }
   const sale = value.payload.productSale;
   const aggregateId = typeof value.aggregateId === "string" ? value.aggregateId : "";
+  const orderType =
+    sale.orderType === undefined
+      ? sale.billingSessionId
+        ? "table"
+        : "cafe"
+      : sale.orderType;
   if (
     sale.id !== aggregateId ||
     typeof sale.id !== "string" ||
     !uuidPattern.test(sale.id) ||
+    (sale.billingSessionId !== null &&
+      sale.billingSessionId !== undefined &&
+      (typeof sale.billingSessionId !== "string" ||
+        !uuidPattern.test(sale.billingSessionId))) ||
     (sale.cashierGlobalId !== null &&
       sale.cashierGlobalId !== undefined &&
       (typeof sale.cashierGlobalId !== "string" ||
@@ -343,6 +365,13 @@ const validateProductSaleEvent = (value: unknown): IncomingProductSaleEvent => {
     typeof sale.cashierName !== "string" ||
     !sale.cashierName.trim() ||
     sale.cashierName.length > 200 ||
+    (orderType !== "table" &&
+      orderType !== "cafe" &&
+      orderType !== "courier") ||
+    (sale.customerName !== null &&
+      sale.customerName !== undefined &&
+      (typeof sale.customerName !== "string" ||
+        sale.customerName.trim().length > 200)) ||
     !isFiniteNonNegative(sale.totalAmount) ||
     !isValidDate(sale.createdAt) ||
     (sale.note !== null && sale.note !== undefined && typeof sale.note !== "string") ||
@@ -459,6 +488,15 @@ const validateProductSaleEvent = (value: unknown): IncomingProductSaleEvent => {
     payload: {
       productSale: {
         id: sale.id,
+        billingSessionId:
+          typeof sale.billingSessionId === "string"
+            ? sale.billingSessionId
+            : null,
+        orderType,
+        customerName:
+          typeof sale.customerName === "string"
+            ? sale.customerName.trim() || null
+            : null,
         cashierGlobalId:
           typeof sale.cashierGlobalId === "string" ? sale.cashierGlobalId : null,
         cashierName: sale.cashierName.trim(),
@@ -571,6 +609,7 @@ const persistTransaction = async (
     deviceId: event.deviceId,
     eventId: event.eventId,
     aggregateVersion: BigInt(event.aggregateVersion),
+    billingSessionId: transaction.billingSessionId ?? null,
     tableId: transaction.tableId,
     relayNumber: transaction.relayNumber,
     cashierName: transaction.cashierName,
@@ -598,6 +637,7 @@ const persistTransaction = async (
         deviceId: createData.deviceId,
         eventId: createData.eventId,
         aggregateVersion: createData.aggregateVersion,
+        billingSessionId: createData.billingSessionId,
         tableId: createData.tableId,
         relayNumber: createData.relayNumber,
         cashierName: createData.cashierName,
@@ -703,6 +743,7 @@ const persistProductSale = async (
       existingSale.installationId !== identity.installation_id ||
       existingSale.cashierGlobalId !== sale.cashierGlobalId ||
       existingSale.cashierName !== sale.cashierName ||
+      existingSale.billingSessionId !== (sale.billingSessionId ?? null) ||
       Math.round(existingSale.totalAmount.toNumber() * 100) !==
         Math.round(sale.totalAmount * 100) ||
       existingSale.note !== sale.note ||
@@ -750,7 +791,12 @@ const persistProductSale = async (
   if (existingSale) {
     await client.cloudProductSale.update({
       where: { id: sale.id },
-      data: { eventId: event.eventId },
+      data: {
+        eventId: event.eventId,
+        billingSessionId: sale.billingSessionId ?? null,
+        orderType: sale.orderType,
+        customerName: sale.customerName,
+      },
     });
     await client.cloudProductPayment.deleteMany({
       where: { saleId: sale.id },
@@ -769,6 +815,9 @@ const persistProductSale = async (
   await client.cloudProductSale.create({
     data: {
       id: sale.id,
+      billingSessionId: sale.billingSessionId ?? null,
+      orderType: sale.orderType,
+      customerName: sale.customerName,
       installationId: identity.installation_id,
       eventId: event.eventId,
       cashierGlobalId: sale.cashierGlobalId,
@@ -907,6 +956,7 @@ export const getCloudSalesReport = async (
     orderBy: { endTime: "desc" },
     select: {
       transactionId: true,
+      billingSessionId: true,
       tableId: true,
       relayNumber: true,
       cashierName: true,
@@ -987,6 +1037,7 @@ export const getCloudSalesReport = async (
     }
     return {
       id: row.transactionId,
+      billingSessionId: row.billingSessionId ?? undefined,
       tableId: row.tableId,
       relayNumber: row.relayNumber,
       cashierName: row.cashierName,
@@ -1011,6 +1062,9 @@ export const getCloudSalesReport = async (
     grossSalesCents += Math.round(sale.totalAmount.mul(100).toNumber());
     return {
       id: sale.id,
+      billingSessionId: sale.billingSessionId ?? undefined,
+      orderType: sale.orderType,
+      customerName: sale.customerName,
       cashierName: sale.cashierName,
       totalAmount: sale.totalAmount.toNumber(),
       note: sale.note,

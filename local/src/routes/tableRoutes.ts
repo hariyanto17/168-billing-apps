@@ -24,16 +24,26 @@ router.get(
       );
       const configuredTables = activeConfiguration?.configuration.tables;
       const tables = configuredTables
-        ? configuredTables.map((table) => ({
-            id: existingTables.get(table.switch)?.tableId ?? table.id,
-            name: table.name,
-            switch: table.switch,
-            createdAt: activeConfiguration.activatedAt,
-            updatedAt: activeConfiguration.activatedAt,
-            pricingTiers:
-              table.pricingTiers ??
-              activeConfiguration.configuration.pricingTiers,
-          }))
+        ? configuredTables.map((table) => {
+            const relay = existingTables.get(table.switch);
+            return {
+              id: relay?.tableId ?? table.id,
+              name: table.name,
+              switch: table.switch,
+              createdAt: activeConfiguration.activatedAt,
+              updatedAt: activeConfiguration.activatedAt,
+              pricingTiers:
+                table.pricingTiers ??
+                activeConfiguration.configuration.pricingTiers,
+              isActive: relay?.on ?? false,
+              customerName: relay?.customerName ?? null,
+              paymentOption:
+                relay?.paymentOption === "now" ||
+                relay?.paymentOption === "later"
+                  ? relay.paymentOption
+                  : null,
+            };
+          })
         : Array.from({ length: RELAY_COUNT }, (_, index) => {
             const relayNumber = index + 1;
             const relay = existingTables.get(relayNumber);
@@ -45,6 +55,13 @@ router.get(
               updatedAt: activeConfiguration?.activatedAt ?? "",
               pricingTiers:
                 activeConfiguration?.configuration.pricingTiers ?? [],
+              isActive: relay?.on ?? false,
+              customerName: relay?.customerName ?? null,
+              paymentOption:
+                relay?.paymentOption === "now" ||
+                relay?.paymentOption === "later"
+                  ? relay.paymentOption
+                  : null,
             };
           });
       response.json({

@@ -191,7 +191,7 @@ const TransactionDetailsPage = () => {
               return {
                 id: sale.id,
                 cashierName: sale.cashierName,
-                customerName: '-',
+                customerName: sale.customerName ?? '-',
                 switch: 0,
                 startTime: createdAt,
                 endTime: createdAt,
@@ -207,6 +207,7 @@ const TransactionDetailsPage = () => {
                 updatedAt: createdAt,
                 payments,
                 transactionKind: 'product',
+                orderType: sale.orderType,
                 items: sale.items.map((item) => ({
                   productId: item.productId,
                   productName: item.productName,
@@ -307,16 +308,28 @@ const TransactionDetailsPage = () => {
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between">
                     <span className="text-gray-400">
-                      {trx.transactionKind === 'product' ? 'Jenis:' : 'Nomor Meja:'}
+                      {trx.transactionKind === 'product'
+                        ? 'Jenis pesanan:'
+                        : 'Nomor Meja:'}
                     </span>
                     <span className="font-medium text-gray-200">
                       {trx.transactionKind === 'product'
-                        ? 'Produk'
+                        ? trx.orderType === 'courier'
+                          ? 'Kurir (takeaway)'
+                          : trx.orderType === 'table'
+                            ? 'Meja'
+                            : 'Cafe'
                         : `Meja ${trx.switch}`}
                     </span>
                   </div>
                   {trx.transactionKind === 'product' ? (
                     <div className="space-y-1">
+                      <div className="flex justify-between">
+                        <span className="text-gray-400">Nama Customer:</span>
+                        <span className="font-medium text-gray-200">
+                          {trx.customerName || '-'}
+                        </span>
+                      </div>
                       <span className="text-gray-400">Produk:</span>
                       {trx.items?.map((item) => (
                         <p key={item.productId} className="font-medium text-gray-200">

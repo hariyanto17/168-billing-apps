@@ -9,6 +9,9 @@ import { RelayCardProps } from './interfce'
 import { getValidTransferTargets } from '@shared-types/table'
 import PaymentForm from './paymentForm'
 import RelayCardDisplay from './RelayCardDisplay'
+import Modal from '@/components/modal'
+import ProductOrderForm from '@/components/productOrderForm'
+import { useCreateTableCafeOrderMutation } from '@/lib/redux/api/productApi'
 import {
   PaymentOption,
   PaymentType,
@@ -41,6 +44,9 @@ const RelayCard = ({
   const [status, setStatus] = useState<'off' | 'on'>('off')
   const [hourlyRate, setHourlyRate] = useState(0)
   const [currentPayment, setCurrentPayment] = useState(0)
+  const [showCafeModal, setShowCafeModal] = useState(false)
+  const [createCafeOrder, { isLoading: isSavingCafeOrder }] =
+    useCreateTableCafeOrderMutation()
 
   useEffect(() => {
     if (!socket) {
@@ -186,6 +192,22 @@ const RelayCard = ({
     emitSocketEvent(false, 0)
   }
 
+  const handleCafeOrder = async ({
+    saleId,
+    items,
+  }: {
+    saleId: string
+    items: Array<{ productId: string; quantity: number }>
+    totalCents: number
+    paymentType: 'tunai' | 'transfer'
+  }) => {
+    await createCafeOrder({
+      saleId,
+      tableId: id,
+      items,
+    }).unwrap()
+  }
+
   const handleTransfer = () => {
     if (!targetTableId) {
       return showErrorAlert('Pilih meja tujuan.')
@@ -275,10 +297,39 @@ const RelayCard = ({
               paymentType={paymentType}
               setPaymentType={setPaymentType}
               handleTurnOff={handleTurnOff}
+              handleCafe={() => setShowCafeModal(true)}
             />
           </>
         )}
       </div>
+      <Modal
+        show={showCafeModal}
+        onClose={() => setShowCafeModal(false)}
+        extraClasses="max-h-full overflow-y-auto"
+      >
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-bold text-white">Cafe - {name}</h2>
+            <p className="text-sm text-slate-300">
+              Pesanan akan ditagihkan bersama bill meja.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowCafeModal(false)}
+            className="rounded-md bg-slate-700 px-3 py-2 text-sm text-white"
+          >
+            Tutup
+          </button>
+        </div>
+        {showCafeModal && (
+          <ProductOrderForm
+            mode="table-cafe"
+            isSaving={isSavingCafeOrder}
+            onSubmit={handleCafeOrder}
+          />
+        )}
+      </Modal>
     </div>
   )
 }
