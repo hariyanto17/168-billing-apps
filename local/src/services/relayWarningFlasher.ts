@@ -8,8 +8,8 @@ const FLASH_INTERVAL_MS = 500;
 type FlashState = {
   sessionKey: string
   relay: number
-  startedAt: number
   physicalOn: boolean
+  turnedOffAt: number | null
   completed: boolean
 }
 
@@ -122,17 +122,17 @@ export const createRelayWarningFlasher = (
         ({
           sessionKey,
           relay: relayState.relay,
-          startedAt: now,
           physicalOn: true,
+          turnedOffAt: null,
           completed: false,
         } satisfies FlashState)
       if (!activeFlash) flashStates.set(tableId, flashState)
 
       if (flashState.completed) continue
-      const elapsedMs = now - flashState.startedAt
       const desiredPhysicalState = flashState.physicalOn
-        ? elapsedMs < FLASH_INTERVAL_MS
-        : elapsedMs >= FLASH_INTERVAL_MS * 2
+        ? false
+        : flashState.turnedOffAt !== null &&
+            now - flashState.turnedOffAt >= FLASH_INTERVAL_MS
 
       if (desiredPhysicalState === flashState.physicalOn) continue
 
@@ -153,8 +153,11 @@ export const createRelayWarningFlasher = (
           await deps.sendRelay(flashState.relay, desiredPhysicalState)
           flashState.physicalOn = desiredPhysicalState
           if (desiredPhysicalState) {
+            flashState.turnedOffAt = null
             flashState.completed = true
             warnedSessions.add(warningSessionKey)
+          } else {
+            flashState.turnedOffAt = deps.now()
           }
         })
       } catch (error) {

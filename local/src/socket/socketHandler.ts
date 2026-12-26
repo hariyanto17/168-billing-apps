@@ -1,5 +1,4 @@
 import { ControlRelay, RelayData } from "@shared-types/index";
-import { getSafeDate } from "../../../shared/utils/getSafeDate";
 import { randomUUID } from "crypto";
 import { Server, Socket } from "socket.io";
 import { BUSINESS_TIMEZONE } from "../config/constants";
@@ -25,8 +24,11 @@ import {
   cancelBillingSession,
   markBillingSessionStopping,
   prepareBillingSession,
-  transferBillingSession,
 } from "../services/billingPersistence";
+import {
+  RelayTransferError,
+  transferRelaySession,
+} from "../services/relayTransfer";
 import {
   AuthError,
   authorizeLocalAction,
@@ -579,11 +581,14 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
     socket.on(
       "transfer_table",
       async (data: { fromTableId: string; toTableId: string }) => {
-        const { fromTableId, toTableId } = data;
-        if (typeof fromTableId !== "string" || typeof toTableId !== "string") {
+        if (
+          !data ||
+          typeof data.fromTableId !== "string" ||
+          typeof data.toTableId !== "string"
+        ) {
           return;
         }
-        await withRelayLocks([fromTableId, toTableId], async () => {
+        const { fromTableId, toTableId } = data;
         if (!(await authorizeLocalAction(principal, "table:transfer"))) {
           socket.emit("relay_error", {
             tableId: fromTableId,
@@ -591,115 +596,29 @@ export const setupSocketHandlers = (io: Server, broadcastFn: () => void) => {
           });
           return;
         }
-        const relayState = getRelayState();
-
-        const fromData = relayState[fromTableId];
-        const toData = relayState[toTableId];
-
-        if (!toData) {
-          logger.warn(`[Transfer] Refusing transfer to unknown local table ${toTableId}`);
-          return;
+        try {
+          await transferRelaySession(
+            fromTableId,
+            toTableId,
+            broadcastFn,
+            io
+          );
+          logger.info(
+            `[Transfer] Successfully transferred table ${fromTableId} to ${toTableId}`
+          );
+        } catch (error) {
+          logger.error(
+            `[Transfer] Could not transfer table ${fromTableId} to ${toTableId}:`,
+            error
+          );
+          socket.emit("relay_error", {
+            tableId: fromTableId,
+            error:
+              error instanceof RelayTransferError
+                ? error.userMessage
+                : "Hasil pindah meja belum dapat dipastikan. Periksa status meja asal, tujuan, dan Open Bill sebelum mencoba lagi.",
+          });
         }
-        if (!fromData) {
-          logger.warn(`[Transfer] Refusing transfer from inactive table ${fromTableId}`);
-          return;
-        }
-        const toRelayNumber = toData.relay;
-
-        if (
-          fromData &&
-          fromData.on &&
-          (!toData || !toData.on) &&
-          toRelayNumber
-        ) {
-          // Simpan data dari meja asal sebelum di-reset
-          const sourceData = { ...fromData };
-          const now = new Date();
-          try {
-            // Nyalakan relay tujuan dengan state yang sama (wait for hardware)
-            await sendRelay(toRelayNumber, true);
-            logger.info(`[Transfer] Turned on relay ${toRelayNumber} for table ${toTableId}`);
-
-            updateRelayState(toTableId, {
-              ...sourceData,
-              tableId: toTableId, // pastikan tableId tujuan
-              relay: toRelayNumber,
-              on: true,
-              startTime: sourceData.startTime || now,
-              endTime: sourceData.endTime,
-              pricingTiers: sourceData.pricingTiers,
-              promos: sourceData.promos,
-            });
-
-            // Matikan relay asal (wait for hardware) - don't create transaction
-            await sendRelay(fromData.relay, false);
-            logger.info(`[Transfer] Turned off relay ${fromData.relay} for table ${fromTableId}`);
-
-            // Clear timer untuk meja asal
-            clearRelayTimer(fromTableId);
-
-            // Reset state meja asal (tanpa memicu transaksi baru)
-            resetRelay(fromTableId);
-
-            await transferBillingSession(fromTableId, {
-              ...sourceData,
-              tableId: toTableId,
-              relay: toRelayNumber,
-              on: true,
-              endTime: sourceData.endTime,
-              startTime: sourceData.startTime || now,
-            });
-
-            // Set timer baru untuk relay tujuan
-            const endTime = getSafeDate(sourceData.endTime);
-            const remainingDuration = endTime
-              ? endTime.getTime() - now.getTime()
-              : 0;
-
-            if (remainingDuration > 0) {
-              // Clear existing timer for destination if any
-              clearRelayTimer(toTableId);
-
-              scheduleRelayTimeout(
-                toTableId,
-                endTime.getTime(),
-                broadcastFn,
-                io
-              );
-
-              updateRelayState(toTableId, {
-                endTime: sourceData.endTime,
-              });
-            }
-
-            // Simpan state dan broadcast perubahan
-            saveStateToFile();
-            broadcastFn();
-
-            logger.info(`[Transfer] Successfully transferred table ${fromTableId} to ${toTableId}`);
-          } catch (err: any) {
-            logger.error(`[Transfer] Error during table transfer:`, err.message || err);
-
-            // Attempt to recover - reset both tables to safe state
-            try {
-              // Clear timers to prevent orphaned timers from running
-              clearRelayTimer(fromTableId);
-              clearRelayTimer(toTableId);
-
-              await sendRelay(toRelayNumber, false).catch(() => { });
-              await sendRelay(fromData.relay, false).catch(() => { });
-              resetRelay(fromTableId);
-              if (toData) {
-                resetRelay(toTableId);
-              }
-              saveStateToFile();
-              broadcastFn();
-            } catch (recoveryErr) {
-              logger.error(`[Transfer] Failed to recover from transfer error:`, recoveryErr);
-            }
-          }
-        }
-        });
       },
     );
 
